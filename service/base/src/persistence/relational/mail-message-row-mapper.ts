@@ -11,7 +11,7 @@ import type {
 } from "../../domain/mail-message.js";
 import { sanitizeMailHtml } from "../../service/mail-html-sanitizer.js";
 
-export interface RawMailMessageRow {
+export interface RawMailMessageSummaryRow {
   id: string;
   rfc_message_id: string | null;
   thread_key: string | null;
@@ -19,9 +19,6 @@ export interface RawMailMessageRow {
   from_address: string;
   from_name: string | null;
   snippet: string;
-  body_text: string | null;
-  body_html: string | null;
-  body_cache_state: "none" | "cached";
   has_attachments: number;
   classification: MailMessageClassification;
   newsletter_list_id: string | null;
@@ -42,6 +39,12 @@ export interface RawMailMessageRow {
   is_important: number;
   local_folder: string;
   labels_json: string;
+}
+
+export interface RawMailMessageRow extends RawMailMessageSummaryRow {
+  body_text: string | null;
+  body_html: string | null;
+  body_cache_state: "none" | "cached";
   draft_cc_json: string;
   draft_bcc_json: string;
 }
@@ -82,7 +85,7 @@ export function parseStringArrayJson(rawJson: string | null | undefined): string
   }
 }
 
-export function mapMailMessageSummaryRow(row: RawMailMessageRow): MailMessageSummary {
+export function mapMailMessageSummaryRow(row: RawMailMessageSummaryRow): MailMessageSummary {
   const labels = parseStringArrayJson(row.labels_json);
   const isNewsletter =
     row.classification === "newsletter"

@@ -4,11 +4,44 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { SqliteRelationalDatabase } from "../../src/persistence/relational/database.js";
+import { openRelationalDatabase } from "../../src/persistence/relational/database-bootstrap.js";
+import { buildListMailMessagesSql } from "../../src/persistence/relational/mail-message-query-sql.js";
+import { SqliteMailMessageRepository } from "../../src/persistence/relational/mail-message-repository.js";
 import { MailAccountService } from "../../src/service/accounts.js";
 import { MailMessageService } from "../../src/service/mail-messages.js";
 import { MailVerificationService } from "../../src/service/mail-verifications.js";
 
 describe("mail message relational persistence and M4 invariants", () => {
+  it("does not materialize detail fields for list rows or their pagination lookahead", async () => {
+    const { database } = openRelationalDatabase({ databasePath: ":memory:" });
+    const repository = new SqliteMailMessageRepository(database);
+    const now = "2026-09-03T00:02:00.000Z";
+    const body = "x".repeat(200_000);
+    try {
+      for (const id of ["one", "two"]) {
+        await repository.ingestMailMessage({
+          messageId: id, externalMessageId: id, sourceKind: "temporary_session", sourceRefId: "test-inbox",
+          receivedAddress: "reader@example.test", providerLabel: "fixture", lifecycleState: "active",
+          subject: id, fromAddress: "sender@example.test", snippet: `preview ${id}`,
+          bodyText: body, bodyHtml: body, now, observedAt: now,
+        });
+      }
+      const { sql, params } = buildListMailMessagesSql({ scope: "anonymous", limit: 1, includeArchived: false });
+      const rows = database.prepare(sql).all(...params);
+      expect(rows.map(row => row.snippet)).toEqual(["preview two", "preview one"]);
+      const bodyBytes = rows.reduce((total, row) => total + Buffer.byteLength(String(row.body_text ?? ""))
+        + Buffer.byteLength(String(row.body_html ?? "")), 0);
+      expect(bodyBytes).toBe(0);
+      for (const row of rows) {
+        const detailFields = ["body_text", "body_html", "body_cache_state", "draft_cc_json", "draft_bcc_json"];
+        expect(Object.keys(row).filter(key => detailFields.includes(key))).toEqual([]);
+      }
+      const detail = await repository.getMailMessageDetail("one");
+      expect(detail?.detail.bodyText).toBe(body);
+      expect(detail?.rawBodyHtml).toBe(body);
+    } finally { database.close(); }
+  });
+
   it("deduplicates cross-source RFC Message-IDs without merging across agent scope, decodes MIME headers, sanitizes HTML, and paginates", async () => {
     const database = new SqliteRelationalDatabase({
       databasePath: ":memory:",

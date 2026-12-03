@@ -233,6 +233,26 @@ describe("M6 HTTP IMAP folder discovery, sync, lazy body hydration, remote actio
       // UIDVALIDITY change + folder rename: re-sync must NOT duplicate deploy-1 or summary-2
       imapServer.renameFolder("Projects", "WorkProjects", 502);
       imapServer.resetUidValidity("INBOX", 102, [
+        { uid: 2, subject: "Unrelated replacement", fromAddress: "other@example.com", flags: [],
+          rawRfc822: "Subject: Unrelated replacement\r\n\r\nThis body belongs to a different message." },
+      ]);
+      const staleUrl = `${runtime.server.baseUrl}/mail/messages/${summaryMsg.id}`;
+      const beforeActions = imapServer.getTelemetry().commands.length;
+      const staleDetail = await fetch(staleUrl, { headers });
+      expect(staleDetail.status).toBe(200);
+      expect(await staleDetail.json()).toMatchObject({ message: { subject: "Quarterly Summary", bodyCacheState: "none" } });
+      for (const [suffix, method, body] of [
+        ["/flags", "PATCH", { flagName: "starred", enabled: true }],
+        ["/folder", "PATCH", { folderName: "Archive" }],
+        ["", "DELETE", undefined],
+      ] as const) {
+        const rejected = await fetch(staleUrl + suffix, { method, headers, body: JSON.stringify(body) });
+        expect(rejected.status).toBe(409);
+        expect(await rejected.json()).toMatchObject({ code: "IMAP_UIDVALIDITY_CHANGED" });
+      }
+      expect(imapServer.getTelemetry().commands.slice(beforeActions).filter(command => command.startsWith("UID "))).toEqual([]);
+      expect(imapServer.getFolder("INBOX")?.messages).toMatchObject([{ uid: 2, flags: [] }]);
+      imapServer.resetUidValidity("INBOX", 103, [
         {
           uid: 101,
           flags: ["\\Seen"],

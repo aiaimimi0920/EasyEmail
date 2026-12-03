@@ -17,6 +17,31 @@ async function open(page, t) {
 }
 const reviewDetail = region => region.getByRole("article", { name: "Agent 邮件详情", exact: true });
 
+test("Chrome: changing Agent review scope hides stale mail through failure and rechecks detail after external review", { timeout: 90000 }, async () => {
+  const t = await agentReviewFixture({ browser: true }); let browser;
+  try {
+    browser = await chromium.launch({ executablePath, headless: true }); const page = await browser.newPage(); page.setDefaultTimeout(10000);
+    const region = await open(page, t), filter = region.getByRole("combobox", { name: "Agent 处理筛选", exact: true });
+    const row = region.getByRole("button", { name: "任务回复", exact: true }), detail = reviewDetail(region);
+    await row.click(); await detail.waitFor();
+    const pattern = `**${t.base}/messages?*`, blocked = Promise.withResolvers();
+    await page.route(pattern, route => new URL(route.request().url()).searchParams.get("review") === "handled" ? blocked.resolve(route) : route.continue());
+    await filter.selectOption("handled"); const route = await blocked.promise;
+    assert.equal(await row.count(), 0, "a pending filter must not offer a row from the previous result");
+    assert.equal(await detail.count(), 0);
+    await route.fulfill({ status: 503, json: { error: { code: "synthetic_filter_failed" } } });
+    await region.getByRole("alert").filter({ hasText: "synthetic_filter_failed" }).waitFor();
+    assert.equal(await row.count(), 0); assert.equal(await detail.count(), 0);
+    await page.unroute(pattern); await region.getByRole("button", { name: "刷新 Agent 缓存", exact: true }).click();
+    const empty = region.getByText("暂无 Agent 邮件", { exact: true }); await empty.waitFor();
+    await filter.selectOption("attention"); await row.waitFor();
+    expect(await t.review(t.input("dismissed")));
+    await row.click(); await empty.waitFor();
+    assert.equal(await detail.count(), 0, "a concurrently handled message no longer belongs to the attention queue");
+    assert.equal(t.opens.length, 1, "changing a view must not reconnect to IMAP");
+  } finally { await browser?.close(); await t.close(); }
+});
+
 test("Chrome: attention queue, explicit manual linking, relinking and dismissal leave dispatch and original headers untouched", { timeout: 90000 }, async () => {
   const t = await agentReviewFixture({ browser: true }); let browser, page;
   try {

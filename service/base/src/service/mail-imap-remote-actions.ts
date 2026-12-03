@@ -78,6 +78,7 @@ export class MailImapRemoteActions {
         secret,
         context.folderPath,
         context.imapUid,
+        context.imapUidValidity,
       );
       if (!fetched) {
         return;
@@ -96,10 +97,10 @@ export class MailImapRemoteActions {
       );
       await verificationService?.classifyStoredMessage(messageId, { missingIsError: false });
     } catch (error) {
-      // Offline / transient network errors during detail open leave cached header/snippet readable.
+      // Offline or no longer bound to this UID: the cached header remains readable without a body.
       if (
         error instanceof EasyEmailError
-        && (error.code === "IMAP_UNAVAILABLE" || error.code === "ACCOUNT_CREDENTIAL_UNAVAILABLE")
+        && (error.code === "IMAP_UNAVAILABLE" || error.code === "ACCOUNT_CREDENTIAL_UNAVAILABLE" || error.code === "IMAP_UIDVALIDITY_CHANGED")
       ) {
         return;
       }
@@ -212,6 +213,7 @@ export class MailImapRemoteActions {
         context.imapUid,
         remoteAtom,
         enabled,
+        context.imapUidValidity,
       );
       const changed = await this.messageRepository.setMailMessageLocalFlag(
         messageId,
@@ -248,6 +250,7 @@ export class MailImapRemoteActions {
         context.folderPath,
         context.imapUid,
         targetFolder.path,
+        context.imapUidValidity,
       );
       await imapRepository.updateImapMessageSourceFolderAndUid(
         context.sourceRowId,
@@ -307,6 +310,7 @@ export class MailImapRemoteActions {
         context.folderPath,
         context.imapUid,
         targetFolder.path,
+        context.imapUidValidity,
       );
       await imapRepository.updateImapMessageSourceFolderAndUid(
         context.sourceRowId,
@@ -357,6 +361,7 @@ export class MailImapRemoteActions {
       context.imapUid,
       "\\Deleted",
       true,
+      context.imapUidValidity,
     );
     const changed = await this.messageRepository.softDeleteMailMessage(messageId, nowIso);
     if (changed === undefined) {

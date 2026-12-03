@@ -50,15 +50,61 @@ test("Chrome: allocate, sync, text-only mail, fresh extraction, scoped key and r
     const htmlOnly = { ...cfMail(mailbox.address, 2, ""), subject: "HTML-only safety" };
     htmlOnly.html = '<style>.private{color:red}</style><script>window.mailExecuted=true</script>'
       + '<p>取件码：<b>724681</b></p><p>A &amp; B<br>请在前台领取</p>'
+      + '<article><section>First paragraph</section><section>Second paragraph</section></article>'
       + '<img src="https://untrusted.invalid/track" onerror="window.mailExecuted=true">';
     fixture.messages.get(mailbox.address).push(htmlOnly);
     await page.getByRole("button", { name: "刷新收信", exact: true }).click();
     await page.getByRole("button", { name: "HTML-only safety", exact: true }).click();
     await page.locator("article").getByRole("heading", { name: "HTML-only safety", exact: true }).waitFor();
-    assert.equal(await page.getByTestId("mail-body").textContent(), "取件码：724681\nA & B\n请在前台领取");
+    const body = page.getByTestId("mail-body");
+    const original = "取件码：724681\nA & B\n请在前台领取\nFirst paragraph\nSecond paragraph";
+    assert.equal(await body.textContent(), original);
+    let translations = 0;
+    await page.route("**/api/v1/ai/translate", route => {
+      translations++;
+      const { segments } = route.request().postDataJSON();
+      return route.fulfill({ json: { sourceLanguage: "en", translations: segments.map(
+        line => line === "First paragraph" ? "第一段" : line === "Second paragraph" ? "第二段 <em>注</em>" : line,
+      ) } });
+    });
+    await page.getByRole("button", { name: "译文", exact: true }).click();
+    await page.getByRole("button", { name: "译文", exact: true, pressed: true }).waitFor();
+    assert.equal(await body.textContent(), original.replace("First paragraph\nSecond paragraph", "第一段\n第二段 <em>注</em>"));
+    for (const view of ["安全 HTML", "保真排版"]) {
+      await page.getByRole("button", { name: view, exact: true }).click();
+      const frame = page.frameLocator('iframe[title="安全邮件正文"]');
+      if (view === "保真排版") await frame.locator("style").waitFor({ state: "attached" });
+      await frame.getByText("第一段", { exact: true }).waitFor();
+      assert.deepEqual(await frame.locator("article > section").allTextContents(), ["第一段", "第二段 <em>注</em>"]);
+      assert.equal(await frame.locator("img[src],script,em").count(), 0);
+    }
+    await page.getByRole("button", { name: "纯文本", exact: true }).click();
+    await page.getByRole("button", { name: "双语对照", exact: true }).click();
+    assert.equal(await body.textContent(), original.replace("First paragraph\nSecond paragraph", "First paragraph\n第一段\nSecond paragraph\n第二段 <em>注</em>"));
+    await page.getByRole("button", { name: "原文", exact: true }).click();
+    assert.equal(await body.textContent(), original);
+    assert.equal(translations, 1, "display changes reuse the translation without another request");
     assert.equal(await page.locator("article script, article img, article a").count(), 0);
     assert.equal(await page.evaluate(() => window.mailExecuted), undefined);
     assert.deepEqual(externalRequests, []);
+
+    // Hold a new translation until its caller cancels; no live provider is involved.
+    await page.getByLabel("翻译目标语言").selectOption("ja");
+    await page.evaluate(() => {
+      const fetch = window.fetch;
+      window.fetch = function (input, init) {
+        if (input !== "/api/v1/ai/translate") return fetch.call(this, input, init);
+        window.fetch = fetch;
+        window.translationSignal = init?.signal;
+        return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal.reason), { once: true }));
+      };
+    });
+    await page.getByRole("button", { name: "译文", exact: true }).click();
+    await page.getByRole("button", { name: "翻译中…", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Verify your account", exact: true }).click();
+    await page.locator("article").getByRole("heading", { name: "Verify your account", exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.translationSignal?.aborted), true);
+    assert.equal(await body.textContent(), "Your verification code is 724681.");
 
     // Lost success -> throttled status check -> successful replay must retain one request key.
     const beforeCreates = fixture.calls.filter((call) => call.path === "/cf/admin/new_address").length;

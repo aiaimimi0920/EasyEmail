@@ -141,6 +141,33 @@ describe("IMAP folder classifier and RFC 5322 MIME parser", () => {
 });
 
 describe("ImapFlowTransport over stateful loopback TLS 1.2+", () => {
+  it("drains incremental headers oldest-first without transferring the rest of the backlog", async () => {
+    const { generateEphemeralLoopbackTlsCertificate } = (await import(
+      pathToFileURL(resolve(fixturesDir, "ephemeral-loopback-tls-cert.mjs")).href
+    )) as CertModule;
+    const { certPem, keyPem } = generateEphemeralLoopbackTlsCertificate();
+    const username = "batch@example.com", secret = "local-batch-fixture";
+    const server = await startStatefulLoopbackTlsImapServer({ certPem, keyPem, expectedUsername: username, expectedPassword: secret });
+    try {
+      for (const uid of [10, 11, 12, 13, 9000, 9002]) {
+        server.appendMessage("INBOX", { uid, subject: `Mail ${uid}`, fromAddress: username, flags: [], rawRfc822: `Subject: Mail ${uid}\r\n\r\nBody` });
+      }
+      const transport = new ImapFlowTransport({ ca: certPem });
+      const profile = { protocol: "imap" as const, security: "tls" as const, host: "127.0.0.1", port: server.port, username };
+      let lastSeenUid = "10";
+      for (const expected of [[12, 11], [9000, 13], [9002], []]) {
+        const before = server.getTelemetry().headerUids.length;
+        const batch = await transport.syncFolderHeaders(profile, secret, {
+          folderPath: "INBOX", knownUidValidity: "100", lastSeenUid, limit: 2,
+        });
+        expect(batch.headers.map(header => Number(header.uid))).toEqual(expected);
+        expect(server.getTelemetry().headerUids.slice(before).sort((a, b) => b - a)).toEqual(expected);
+        expect(batch.highestSeenUid).toBe(expected.length ? String(expected[0]) : undefined);
+        lastSeenUid = batch.highestSeenUid ?? lastSeenUid;
+      }
+    } finally { await server.close(); }
+  });
+
   it("discovers folders, performs initial and incremental UID sync, fetches bodies, mutates flags, and moves messages", async () => {
     const { generateEphemeralLoopbackTlsCertificate } = (await import(
       pathToFileURL(resolve(fixturesDir, "ephemeral-loopback-tls-cert.mjs")).href
@@ -253,23 +280,23 @@ describe("ImapFlowTransport over stateful loopback TLS 1.2+", () => {
       expect(incrementalBatch.headers[0]?.isNewsletter).toBe(true);
 
       // Lazy body fetch
-      const hydrated = await transport.fetchMessageBody(profile, canarySecret, "INBOX", "12");
+      const hydrated = await transport.fetchMessageBody(profile, canarySecret, "INBOX", "12", initialBatch.uidValidity);
       expect(hydrated?.bodyHtml).toContain("592014");
 
       // Flag toggle
-      await transport.setMessageFlag(profile, canarySecret, "INBOX", "10", "\\Flagged", true);
+      await transport.setMessageFlag(profile, canarySecret, "INBOX", "10", "\\Flagged", true, initialBatch.uidValidity);
       expect(server.getFolder("INBOX")?.messages.find((m) => m.uid === 10)?.flags).toContain("\\Flagged");
-      await transport.setMessageFlag(profile, canarySecret, "INBOX", "10", "\\Flagged", false);
+      await transport.setMessageFlag(profile, canarySecret, "INBOX", "10", "\\Flagged", false, initialBatch.uidValidity);
       expect(server.getFolder("INBOX")?.messages.find((m) => m.uid === 10)?.flags).not.toContain("\\Flagged");
 
       // UID MOVE to Archive
-      const moved = await transport.moveMessage(profile, canarySecret, "INBOX", "10", "Archive");
+      const moved = await transport.moveMessage(profile, canarySecret, "INBOX", "10", "Archive", initialBatch.uidValidity);
       expect(moved).toEqual({ targetUid: "1", targetUidValidity: "200" });
       expect(server.getFolder("INBOX")?.messages.map((m) => m.uid)).toEqual([12, 15]);
       expect(server.getFolder("Archive")?.messages.map((m) => m.uid)).toEqual([1]);
 
       // Permanent delete (\Deleted + EXPUNGE)
-      await transport.setMessageFlag(profile, canarySecret, "INBOX", "15", "\\Deleted", true);
+      await transport.setMessageFlag(profile, canarySecret, "INBOX", "15", "\\Deleted", true, initialBatch.uidValidity);
       expect(server.getFolder("INBOX")?.messages.map((m) => m.uid)).toEqual([12]);
 
       // Wrong password fails closed without leaking secret
@@ -312,7 +339,7 @@ describe("ImapFlowTransport over stateful loopback TLS 1.2+", () => {
         security: "tls" as const,
         username: "copy@example.com",
       };
-      const result = await transport.moveMessage(profile, secret, "INBOX", "5", "Trash");
+      const result = await transport.moveMessage(profile, secret, "INBOX", "5", "Trash", "100");
       expect(result.targetUid).toBe("1");
       expect(server.getFolder("INBOX")?.messages).toHaveLength(0);
       expect(server.getFolder("Trash")?.messages).toHaveLength(1);

@@ -42,12 +42,23 @@ for (const kind of ["detail", "raw", "attachment"]) test(`late ${kind} cannot re
 });
 
 test("content and raw corruption fail closed, while valid pre-summary rows remain readable without identity rewrites", async () => {
-  const t = await normalAccessFixture();
+  let gets = 0;
+  const t = await normalAccessFixture({ onObjectGet: () => { gets++; } });
   try {
-    assert.equal((await t.receive()).body.request.state, "committed"); const id = (await t.messages()).body.items[0].id;
+    assert.equal((await t.receive()).body.request.state, "committed");
+    const beforeList = gets;
+    const cachedList = await t.messages(), id = cachedList.body.items[0].id;
+    assert.equal(gets - beforeList, 0, "indexed list needs no body objects");
+    const cachedDetail = await t.message(id);
+    assert.equal(cachedDetail.status, 200); assert.equal(gets - beforeList, 1);
     const row = await t.h.db.prepare("SELECT * FROM normal_inbox_messages WHERE id=?").bind(id).first();
     await t.h.db.prepare("UPDATE normal_inbox_messages SET summary=NULL WHERE id=?").bind(id).run();
-    assert.equal((await t.messages()).status, 200); assert.equal((await t.message(id)).status, 200);
+    const beforeLegacyList = gets;
+    assert.deepEqual((await t.messages()).body, cachedList.body);
+    assert.equal(gets - beforeLegacyList, 1, "only the pre-summary list item needs its object");
+    const beforeLegacyDetail = gets;
+    assert.deepEqual((await t.message(id)).body, cachedDetail.body);
+    assert.equal(gets - beforeLegacyDetail, 1, "detail and legacy summary share the verified body");
     assert.equal((await t.h.db.prepare("SELECT id,raw_sha256,summary FROM normal_inbox_messages WHERE id=?").bind(id).first()).summary, null);
     const bucket = await t.h.bucket("INBOX"), bytes = new Uint8Array(await (await bucket.get(row.content_key)).arrayBuffer()); bytes[0] ^= 1;
     await bucket.put(row.content_key, bytes);

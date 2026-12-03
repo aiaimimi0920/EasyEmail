@@ -65,6 +65,11 @@ if ($generatedUserscript -match '__LOCAL_SECRET_[A-Z0-9_]+__') {
 Test-JavaScriptSyntax -Path $resolvedTemplateOutputPath
 Test-JavaScriptSyntax -Path $resolvedOutputPath
 
+& node --test (Resolve-EasyEmailPath -Path 'runtimes/userscript/tests/mailbox-polling.test.mjs')
+if ($LASTEXITCODE -ne 0) {
+    throw "Userscript mailbox polling tests failed with exit code $LASTEXITCODE"
+}
+
 Write-Host "Validated userscript template and generated build: $resolvedOutputPath"
 
 if (-not $KeepOutput -and (Test-Path -LiteralPath $resolvedOutputPath)) {

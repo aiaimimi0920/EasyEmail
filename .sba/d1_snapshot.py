@@ -95,7 +95,7 @@ def prove_preserved(before, path, exact=False):
     database = open_snapshot(path)
     try:
         if exact:
-            require(witness(path) == before, 'EASYEMAIL_SOURCE_DATABASE_CHANGED')
+            require(witness_database(database) == before, 'EASYEMAIL_SOURCE_DATABASE_CHANGED')
             return
         current_sequences = sequences(database)
         require(all(name in current_sequences and current_sequences[name] >= value for name, value in before['sequences'].items()),

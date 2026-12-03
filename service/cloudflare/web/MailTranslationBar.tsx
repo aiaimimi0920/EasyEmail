@@ -1,116 +1,66 @@
 import { Button, Notice, Select } from '@neuro/ui';
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  createTextNodeTranslationController,
   extractTranslatableTextSegments,
   groupSegmentsIntoBatches,
-  lookupTranslatedSegment,
   type MailTranslationDisplayMode,
-  type MinimalDomElement,
+  type MailTranslationState,
 } from "../../base/src/domain/mail-dom-translation";
 import { api, errorMessage } from "./api";
 
-export interface TranslationRenderOutput {
-  mode: MailTranslationDisplayMode;
-  plainText: string;
-  transformedHtml: string | null;
-}
-
-function applyTranslationToHtmlFragment(
-  purifiedHtml: string,
-  segmentsMap: Readonly<Record<string, string | undefined>>,
-  targetLang: string,
-  mode: MailTranslationDisplayMode,
-): string {
-  if (mode === "original" || !purifiedHtml) return purifiedHtml;
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(`<div id="ee-tx-root">${purifiedHtml}</div>`, "text/html");
-  const root = doc.getElementById("ee-tx-root");
-  if (!root) return purifiedHtml;
-  const apply = createTextNodeTranslationController(root as unknown as MinimalDomElement);
-  apply({ mode, targetLang, segments: segmentsMap });
-  return root.innerHTML;
-}
-
-function formatPlainTextWithMap(
-  rawText: string,
-  segmentsMap: Readonly<Record<string, string | undefined>>,
-  mode: MailTranslationDisplayMode,
-): string {
-  if (mode === "original" || !rawText) return rawText;
-  return rawText
-    .split(/\r?\n/)
-    .map((line) => {
-      const hit = lookupTranslatedSegment(line, segmentsMap);
-      if (!hit) return line;
-      return mode === "bilingual" ? `${line}\n${hit}` : hit;
-    })
-    .join("\n");
-}
-
 export function MailTranslationBar({
   text,
-  purifiedHtml,
+  getPurifiedHtml,
   securityLevel,
   onTranslatedChange,
 }: {
   text: string;
-  purifiedHtml: string;
+  getPurifiedHtml: () => string;
   securityLevel?: "safe" | "warning" | "danger";
-  onTranslatedChange: (next: TranslationRenderOutput | null) => void;
+  onTranslatedChange: (next: MailTranslationState | null) => void;
 }) {
   const [targetLang, setTargetLang] = useState("zh-CN");
   const [mode, setMode] = useState<MailTranslationDisplayMode>("original");
   const [segmentsMap, setSegmentsMap] = useState<Record<string, string> | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const active = useRef<AbortController | null>(null);
 
   useEffect(() => {
     setMode("original");
     setSegmentsMap(null);
     setError("");
+    setPending(false);
     onTranslatedChange(null);
-  }, [text, purifiedHtml]);
+    return () => { active.current?.abort(); active.current = null; };
+  }, [text, getPurifiedHtml, securityLevel, onTranslatedChange]);
 
-  function emitOutput(
-    nextMode: MailTranslationDisplayMode,
-    map: Record<string, string> | null,
-  ) {
-    if (!map || nextMode === "original") {
-      onTranslatedChange(null);
-      return;
-    }
-    const plain = formatPlainTextWithMap(text, map, nextMode);
-    const htmlOut = purifiedHtml
-      ? applyTranslationToHtmlFragment(purifiedHtml, map, targetLang, nextMode)
-      : null;
-    onTranslatedChange({ mode: nextMode, plainText: plain, transformedHtml: htmlOut });
+  function display(nextMode: MailTranslationDisplayMode, segments: Record<string, string> | null) {
+    setMode(nextMode);
+    onTranslatedChange(segments && nextMode !== "original" ? { mode: nextMode, targetLang, segments } : null);
   }
 
   async function runTranslate(desiredMode: MailTranslationDisplayMode) {
-    if (desiredMode === "original") {
-      setMode("original");
-      onTranslatedChange(null);
+    if (active.current) return;
+    if (desiredMode === "original" || segmentsMap) {
+      display(desiredMode, segmentsMap);
       return;
     }
-    if (segmentsMap) {
-      setMode(desiredMode);
-      emitOutput(desiredMode, segmentsMap);
-      return;
-    }
+    const request = new AbortController();
+    active.current = request;
     setPending(true);
     setError("");
     try {
       const rawSegments = extractTranslatableTextSegments({
         textBody: text,
-        htmlBody: purifiedHtml || undefined,
+        htmlBody: getPurifiedHtml() || undefined,
       });
       if (rawSegments.length === 0) {
         setError("当前邮件无可见文本段落可供翻译");
         return;
       }
       const batches = groupSegmentsIntoBatches(rawSegments);
-      const nextMap: Record<string, string> = {};
+      const nextMap: Record<string, string> = Object.create(null);
       for (const batch of batches) {
         const resp = await api<{ sourceLanguage: string; translations: string[] }>(
           "/ai/translate",
@@ -121,19 +71,20 @@ export function MailTranslationBar({
             segments: batch,
             securityLevel,
           },
+          undefined, request.signal,
         );
+        if (request.signal.aborted) return;
         batch.forEach((src, idx) => {
           const translated = resp.translations[idx]?.trim();
           if (translated) nextMap[src] = translated;
         });
       }
       setSegmentsMap(nextMap);
-      setMode(desiredMode);
-      emitOutput(desiredMode, nextMap);
+      display(desiredMode, nextMap);
     } catch (failure) {
-      setError(errorMessage(failure));
+      if (!request.signal.aborted) setError(errorMessage(failure));
     } finally {
-      setPending(false);
+      if (active.current === request) { active.current = null; setPending(false); }
     }
   }
 

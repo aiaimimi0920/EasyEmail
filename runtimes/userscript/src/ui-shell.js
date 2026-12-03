@@ -77,11 +77,11 @@
               const manualEmail = String(settings.manualQueryEmail || '').trim();
               const mailbox = await ensureManualMailboxEntry(manualEmail, settings);
               await pollMailboxUntilCode(mailbox, settings);
-            }, { polling: true, keepPollingState: true });
+            }, { polling: true });
           }
           if (action === 'poll-otp') {
             if (state.polling) { state.stopRequested = true; state.polling = false; renderActionState(); return logLine(t('logPollStopped')); }
-            return runAction(action, async () => { updateStoredSettingsFromUi(); const mailbox = currentMailbox(); if (!mailbox) throw new Error(t('logNoMailbox')); await pollMailboxUntilCode(mailbox, getSettings()); }, { polling: true, keepPollingState: true });
+            return runAction(action, async () => { updateStoredSettingsFromUi(); const mailbox = currentMailbox(); if (!mailbox) throw new Error(t('logNoMailbox')); await pollMailboxUntilCode(mailbox, getSettings()); }, { polling: true });
           }
         }
         const historyButton = event.target.closest('button[data-history-action]');

@@ -38,5 +38,16 @@
     if (explicitRow) explicitRow.style.display = isAuto ? 'none' : '';
   }
   function renderActionState() { document.querySelectorAll('#eep-panel button[data-action], #eep-mini-bar button[data-action]').forEach((button) => { const action = button.dataset.action || ''; if (action === 'toggle-panel' || action === 'poll-otp') button.disabled = false; else button.disabled = state.busy; }); const pollButton = document.getElementById('eep-side-poll-btn'); if (pollButton) { pollButton.textContent = state.polling ? '■' : '码'; pollButton.title = state.polling ? t('stop') : t('pollCode'); } }
-  async function runAction(name, fn, options = {}) { if (state.busy) return; state.busy = true; state.polling = Boolean(options.polling); state.stopRequested = false; renderActionState(); try { return await fn(); } catch (error) { const message = error instanceof Error ? error.message : String(error); setStatus(message, 'error'); logLine(message, 'error'); return undefined; } finally { state.busy = false; if (!options.keepPollingState) state.polling = false; renderActionState(); if (!state.polling && document.getElementById('eep-status')?.dataset.tone !== 'error') setStatus(t('ready')); } }
+  async function runAction(name, fn, options = {}) {
+    if (state.busy) return;
+    state.busy = true; state.polling = Boolean(options.polling); state.stopRequested = false; renderActionState();
+    try { return await fn(); }
+    catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setStatus(message, 'error'); logLine(message, 'error');
+    } finally {
+      state.busy = false; state.polling = false; renderActionState();
+      if (document.getElementById('eep-status')?.dataset.tone !== 'error') setStatus(t('ready'));
+    }
+  }
   function updateStoredSettingsFromUi() { document.querySelectorAll('[data-setting]').forEach((node) => { const key = node.dataset.setting; if (!key) return; saveSetting(key, node.type === 'checkbox' ? (node.checked ? 'true' : 'false') : (node.value || '')); }); const selected = Array.from(document.querySelectorAll('input[data-provider-pool]:checked')).map((node) => node.dataset.providerPool).filter(Boolean); saveSetting('selectedProvidersCsv', selected.join(',')); }

@@ -30,6 +30,7 @@ import {
   mapMailMessageSummaryRow,
   parseStringArrayJson,
   type RawMailMessageRow,
+  type RawMailMessageSummaryRow,
 } from "./mail-message-row-mapper.js";
 
 export class SqliteMailMessageRepository implements MailMessageRepository {
@@ -43,7 +44,7 @@ export class SqliteMailMessageRepository implements MailMessageRepository {
     query: MailMessageRepositoryListQuery,
   ): Promise<MailMessageRepositoryListResult> {
     const { sql, params } = buildListMailMessagesSql(query);
-    const rows = this.database.prepare(sql).all(...params) as unknown as RawMailMessageRow[];
+    const rows = this.database.prepare(sql).all(...params) as unknown as RawMailMessageSummaryRow[];
     const hasMore = rows.length > query.limit;
     return {
       messages: rows.slice(0, query.limit).map(mapMailMessageSummaryRow),

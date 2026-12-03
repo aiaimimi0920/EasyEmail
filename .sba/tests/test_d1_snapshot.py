@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from boundary import DeploymentError
@@ -61,6 +62,13 @@ class D1SnapshotTests(unittest.TestCase):
             connection.close()
             value = witness(file); self.assertGreater(len(value['tables']), 10 if role == 'platform' else 5)
             prove_preserved(value, file, exact=True)
+
+    def test_exact_comparison_materializes_the_candidate_snapshot_once(self):
+        file = self.sql('exact.sql', 'CREATE TABLE mail(id INTEGER); INSERT INTO mail VALUES(1);')
+        expected = witness(file)
+        with patch('d1_snapshot.open_snapshot', wraps=open_snapshot) as opened:
+            prove_preserved(expected, file, exact=True)
+            opened.assert_called_once_with(file)
 
     def test_adjacent_floating_point_values_are_not_collapsed_by_sql_text_formatting(self):
         before = self.sql('real-before.sql', 'CREATE TABLE test(value); INSERT INTO test VALUES(1.0000000000000002);')

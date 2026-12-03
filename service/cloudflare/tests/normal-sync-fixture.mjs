@@ -13,6 +13,7 @@ export async function normalSyncFixture(options = {}) {
     const send = value => { if (!response.destroyed) { response.writeHead(200, { "content-type": "application/json" }); response.end(JSON.stringify(value)); } };
     if (gate?.path === request.url) { const current = gate; gate = null; current.enter(); await current.wait; }
     if (["/put", "/head", "/get", "/after-put", "/delete", "/after-delete"].includes(request.url)) {
+      if (request.url === "/get") options.onObjectGet?.();
       if (failedPut && request.url === "/put" || failedOperations.has(request.url)) { response.writeHead(500); response.end("private-storage-error"); } else send({});
       return;
     }

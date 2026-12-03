@@ -13,6 +13,8 @@ export interface AgentIncoming {
 }
 export interface AgentInboxPage extends Page<AgentIncoming> { epochId: string | null; accountRevision: number; sourceReady: boolean }
 export const agentIncomingThreadId = (item: AgentIncoming) => item.inboundThread?.active ? item.inboundThread.id : item.review.effectiveThreadId;
+export const agentIncomingInScope = (item: AgentIncoming, threadId: string, review: string) =>
+  (!threadId || agentIncomingThreadId(item) === threadId) && (!review || item.review.needsAttention === (review === "attention"));
 export interface AgentInboxAttempt { key: string; accountId: string; revision: number; uncertain: boolean }
 export interface AgentInboxOperation {
   id: string; requestKey: string; accountId: string; accountRevision: number; state: "pending" | "failed" | "committed";
@@ -69,8 +71,8 @@ export async function agentIncomingPage(accountId: string, threadId: string, cur
     || row.epochId !== null && !uuid(row.epochId) || typeof row.sourceReady !== "boolean" || row.sourceReady !== (row.epochId !== null)
     || row.nextCursor !== null && (typeof row.nextCursor !== "string" || row.nextCursor.length > 180)) throw invalid();
   const items = row.items.map(item => readAgentIncoming(item, accountId));
-  if (items.some(item => item.epochId !== row.epochId || threadId && agentIncomingThreadId(item) !== threadId
-    || review && item.review.needsAttention !== (review === "attention")) || new Set(items.map(item => item.id)).size !== items.length) throw invalid();
+  if (items.some(item => item.epochId !== row.epochId || !agentIncomingInScope(item, threadId, review))
+    || new Set(items.map(item => item.id)).size !== items.length) throw invalid();
   return { items, accountRevision: row.accountRevision as number, epochId: row.epochId as string | null,
     sourceReady: row.sourceReady, nextCursor: row.nextCursor as string | null };
 }
