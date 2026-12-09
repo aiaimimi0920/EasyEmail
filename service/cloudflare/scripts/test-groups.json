@@ -377,6 +377,7 @@
     "tests/contacts-web.test.mjs",
     "tests/contacts-compose-web.test.mjs",
     "tests/conversations-web.test.mjs",
+    "tests/conversations-workspace-web.test.mjs",
     "tests/subscriptions-web.test.mjs",
     "tests/recipients-web.test.mjs",
     "tests/outbox-web.test.mjs",

@@ -21,10 +21,12 @@ export function UnifiedInboxResults({ query, onCompose, labels, folders, action,
   const [page, setPage] = useState<Page<UnifiedMessageSummary> | null>(null), [selected, setSelected] = useState<UnifiedMessageSummary | null>(null);
   const [error, setError] = useState(""), [pending, setPending] = useState(true), [selection, setSelection] = useState<string[]>([]);
   const [pageIds, setPageIds] = useState<string[]>([]), generation = useRef(0), path = `/messages?${query}`;
+  const activeRequest = useRef<AbortController | null>(null), busy = useRef(false);
   const normal = useNormalOrganization(), mixed = useMixedOrganization(), locked = action.locked || normal.locked || mixed.locked;
   useEffect(() => {
     const current = ++generation.current; setPending(true); setError(""); setSelection([]); setPage(null);
-    api<Page<UnifiedMessageSummary>>(path).then(value => {
+    const controller = new AbortController(); activeRequest.current = controller; busy.current = true;
+    api<Page<UnifiedMessageSummary>>(path, "GET", undefined, undefined, controller.signal).then(value => {
       if (current !== generation.current) return;
       setPage(value); setPageIds(value.items.filter(canOrganizeMessage).map(messageSelectionKey));
       setSelected(previous => {
@@ -33,17 +35,18 @@ export function UnifiedInboxResults({ query, onCompose, labels, folders, action,
         return value.items.find(item => messageSelectionKey(item) === key) ?? null;
       });
     }).catch(failure => { if (current === generation.current) setError(errorMessage(failure)); })
-      .finally(() => { if (current === generation.current) setPending(false); });
-    return () => { generation.current++; };
+      .finally(() => { if (current === generation.current) { busy.current = false; setPending(false); } });
+    return () => { generation.current++; controller.abort(); activeRequest.current?.abort(); activeRequest.current = null; };
   }, [path, revision]);
   async function more() {
-    if (pending || !page?.nextCursor) return; const current = ++generation.current; setPending(true); setError("");
+    if (busy.current || !page?.nextCursor) return; const current = ++generation.current; busy.current = true; setPending(true); setError("");
+    const controller = new AbortController(); activeRequest.current = controller;
     try {
-      const next = await api<Page<UnifiedMessageSummary>>(`${path}&cursor=${encodeURIComponent(page.nextCursor)}`);
+      const next = await api<Page<UnifiedMessageSummary>>(`${path}&cursor=${encodeURIComponent(page.nextCursor)}`, "GET", undefined, undefined, controller.signal);
       if (current === generation.current) { setPage(old => ({ ...next, items: [...(old?.items ?? []), ...next.items] }));
         setPageIds(next.items.filter(canOrganizeMessage).map(messageSelectionKey)); }
     } catch (failure) { if (current === generation.current) setError(errorMessage(failure)); }
-    finally { if (current === generation.current) setPending(false); }
+    finally { if (current === generation.current) { busy.current = false; setPending(false); } }
   }
   const batchAction: OrganizationController = { ...action, locked, submit: async (ids, patch) => {
     if (!ids || !patch) return action.submit();

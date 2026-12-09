@@ -37,6 +37,9 @@
 .message-detail [data-testid="mail-body"] { margin: 26px 0; }
 .reader-empty { display: grid; align-content: center; justify-items: center; min-height: 420px; padding: 24px; text-align: center; }
 .reader-back { display: none; }
+.conversation-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; }
+.conversation-heading h3 { margin: 0; }
+.conversation-list { max-height: 32dvh; overflow: auto; scrollbar-gutter: stable; }
 .compose-workspace { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 20px; align-items: start; }
 .compose-editor textarea { min-height: 280px; }
 .compose-library { min-width: 0; }
