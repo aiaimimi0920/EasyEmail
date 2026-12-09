@@ -2,7 +2,7 @@ import { Button, ButtonLink, Field, Input, Notice, Panel } from '@neuro/ui';
 import { useRef, useState, type FormEvent } from "react";
 import { api, errorMessage } from "./api";
 import { useConfirmation } from "./Confirmation";
-import { buildNaccountLogoutUrl, type AuthConfig, type NaccountAuthConfig } from "./naccount-auth";
+import { buildNaccountLogoutUrl, startNaccountLogin, type AuthConfig, type NaccountAuthConfig } from "./naccount-auth";
 
 export function PasswordChange({ userId, authConfig, onSignedOut }: {
   userId: string; authConfig: AuthConfig; onSignedOut: (message: string) => void;
@@ -11,6 +11,14 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const confirm = useConfirmation([userId, authConfig.mode]);
+
+  async function link(config: NaccountAuthConfig) {
+    if (busy.current || !await confirm(`允许随后在 ${config.issuer} 选择的 NAccount 登录当前 EasyEmail 账号并访问其邮箱？请只选择你自己的账号。`) || busy.current) return;
+    busy.current = true;
+    setPending(true);
+    try { await startNaccountLogin(config, undefined, userId); }
+    catch (failure) { setError(errorMessage(failure)); busy.current = false; setPending(false); }
+  }
 
   async function revokeAllCredentials() {
     if (busy.current) return;
@@ -48,9 +56,12 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
   if (authConfig.mode === "naccount") {
     return <Panel className="card" aria-label="账号安全">
       <h2>账号安全</h2>
-      <p>密码、双重验证、通行密钥与绑定邮箱由 NAccount 统一管理。</p>
+      <p>未绑定的旧账号可以继续使用原密码。绑定后请通过 NAccount 登录。</p>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       <div className="row">
+        <Button type="button" disabled={pending} onClick={() => void link(authConfig)} variant="quiet" wrap>
+          绑定我的 NAccount
+        </Button>
         <ButtonLink href={authConfig.accountUrl} target="_blank" rel="noopener noreferrer" variant="primary" wrap>
           前往 NAccount 账号中心
         </ButtonLink>

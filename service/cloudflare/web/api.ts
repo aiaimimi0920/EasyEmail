@@ -231,6 +231,7 @@ const ERRORS: Record<string, string> = {
   imap_greeting_invalid: "IMAP 服务器问候响应无效",
   invalid_credentials: "账号或密码错误",
   naccount_login_required: "请使用 NAccount 统一登录",
+  naccount_binding_required: "无法使用此 NAccount 完成操作。原 EasyEmail 用户请先使用原账号登录，再到账号安全中确认绑定。",
   naccount_account_managed: "当前账号由 NAccount 统一管理，请前往 NAccount 账号中心修改密码",
   naccount_unavailable: "当前环境未启用 NAccount 登录",
   naccount_config_invalid: "NAccount 登录配置无效，请联系管理员",

@@ -18,6 +18,8 @@ type CapturedCallback =
   | { kind: "code"; state: string; code: string; iss: string | null };
 
 interface StoredTransaction {
+  bindToUserId?: string;
+  issuer: string;
   state: string;
   verifier: string;
   createdAt: number;
@@ -26,7 +28,8 @@ interface StoredTransaction {
 }
 
 const MAX_TRANSACTION_AGE_MS = 10 * 60 * 1000;
-const ALLOWED_CALLBACK_KEYS = ["code", "state", "error", "error_description", "error_uri", "iss"];
+// NAccount's hosted consent UI adds locale and org. Neither is identity evidence.
+const ALLOWED_CALLBACK_KEYS = ["code", "state", "error", "error_description", "error_uri", "iss", "locale", "org"];
 
 function randomHex(bytes = 32): string {
   return Array.from(
@@ -84,12 +87,14 @@ export function discardNaccountReturn(): void {
   captured = null;
 }
 
-export async function startNaccountLogin(config: NaccountAuthConfig, screen?: "signup" | "reset"): Promise<void> {
+export async function startNaccountLogin(config: NaccountAuthConfig, screen?: "reset", bindToUserId?: string): Promise<void> {
   const state = randomHex(32);
   const verifier = randomHex(32);
   const challenge = await pkceChallenge(verifier);
   const key = `naccount.transaction.${config.clientId}`;
   const transaction: StoredTransaction = {
+    issuer: config.issuer,
+    bindToUserId,
     state,
     verifier,
     createdAt: Date.now(),
@@ -97,7 +102,7 @@ export async function startNaccountLogin(config: NaccountAuthConfig, screen?: "s
     redirectUri: config.redirectUri,
   };
   sessionStorage.setItem(key, JSON.stringify(transaction));
-  const url = new URL("/login", config.issuer);
+  const url = new URL(screen === "reset" ? "/login" : "/oauth2/v1/authorize", config.issuer);
   url.search = new URLSearchParams({
     client_id: config.clientId,
     redirect_uri: config.redirectUri,
@@ -108,7 +113,8 @@ export async function startNaccountLogin(config: NaccountAuthConfig, screen?: "s
     code_challenge_method: "S256",
     locale: "zh",
   }).toString();
-  if (screen === "signup" || screen === "reset") url.searchParams.set("screen", screen);
+  if (screen) url.searchParams.set("screen", screen);
+  if (bindToUserId) url.searchParams.set("prompt", "select_account");
   window.location.assign(url.href);
 }
 
@@ -136,6 +142,7 @@ export function completeNaccountReturn(config: NaccountAuthConfig): Promise<User
       throw new ApiError(400, "invalid_naccount_callback");
     }
     if (stored.clientId !== config.clientId
+      || stored.issuer !== config.issuer
       || stored.redirectUri !== config.redirectUri
       || typeof stored.state !== "string"
       || stored.state !== current.state
@@ -159,6 +166,7 @@ export function completeNaccountReturn(config: NaccountAuthConfig): Promise<User
       code: current.code,
       codeVerifier: stored.verifier,
       redirectUri: config.redirectUri,
+      ...(stored.bindToUserId ? { bindToUserId: stored.bindToUserId, consent: true } : {}),
     });
     return (await api<{ user: User }>("/me")).user;
   })();
