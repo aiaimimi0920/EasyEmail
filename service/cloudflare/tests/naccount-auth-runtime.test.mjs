@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, scryptSync } from "node:crypto";
 import { after, before, beforeEach, test } from "node:test";
 import { createHarness, INVITE, newKey, PASSWORD, seedMailbox } from "./runtime-harness.mjs";
-import { CLIENT_ID, ISSUER, naccountFixture } from "./naccount-auth-fixture.mjs";
+import { CLIENT_ID, naccountFixture } from "./naccount-auth-fixture.mjs";
 
 let f;
 
@@ -40,17 +40,18 @@ test("auth config reports built-in NAccount settings on mail.aiaimimi.com and lo
   }
 
   const prodHarness = await createHarness({ APP_ORIGIN: "https://mail.aiaimimi.com" });
+  const productionIssuer = "https://auth.aiaimimi.com";
   try {
     const prodCfg = await prodHarness.request("/api/v1/auth/config", { origin: "https://mail.aiaimimi.com" });
     assert.equal(prodCfg.status, 200);
     assert.deepEqual(prodCfg.body, {
       auth: {
         mode: "naccount",
-        issuer: ISSUER,
+        issuer: productionIssuer,
         clientId: CLIENT_ID,
         redirectUri: "https://mail.aiaimimi.com/auth/callback",
-        accountUrl: `${ISSUER}/account`,
-        logoutUrl: `${ISSUER}/oauth2/v1/logout`,
+        accountUrl: `${productionIssuer}/account`,
+        logoutUrl: `${productionIssuer}/oauth2/v1/logout`,
         postLogoutRedirectUri: "https://mail.aiaimimi.com",
       },
     });

@@ -25,7 +25,7 @@ export type PublicAuthConfig =
 
 const PRODUCTION_ORIGINS: Readonly<Record<string, { issuer: string; clientId: string; bootstrapAdminUsername: string }>> = {
   "https://mail.aiaimimi.com": {
-    issuer: "https://naccount-auth.aiaimimi.com",
+    issuer: "https://auth.aiaimimi.com",
     clientId: "easyemail-web",
     bootstrapAdminUsername: "admin",
   },
