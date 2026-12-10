@@ -130,6 +130,9 @@ def rebase_relative_path(path_text: Any, source_dir: Path, output_dir: Path) -> 
     if candidate.is_absolute():
         return path_text
     absolute_target = (source_dir / candidate).resolve()
+    # Windows cannot express a relative path between different drives.
+    if absolute_target.drive.casefold() != output_dir.resolve().drive.casefold():
+        return absolute_target.as_posix()
     return Path(os.path.relpath(str(absolute_target), str(output_dir))).as_posix()
 
 

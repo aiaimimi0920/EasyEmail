@@ -40,7 +40,8 @@ class ValidateWorkflowContractTests(unittest.TestCase):
         self.assertIn("[Version]'22.22.2'", self.test_all_text)
         for workflow in (self.reusable_text, self.cloudflare_text):
             self.assertIn("npm install --global corepack@0.34.6", workflow)
-            self.assertIn("corepack enable", workflow)
+        self.assertIn("corepack enable", self.cloudflare_text)
+        self.assertIn("'corepack.cmd') enable pnpm --install-directory", self.reusable_text)
 
     def test_reusable_validation_has_no_production_secret_channel(self) -> None:
         self.assertIn("workflow_call:", self.reusable_text)
