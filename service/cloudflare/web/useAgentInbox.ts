@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError, errorMessage } from "./api";
-import { agentInboxPath, agentIncomingPage, agentIncomingThreadId, readAgentIncoming, readAgentInboxOperation,
+import { agentInboxPath, agentIncomingPage, agentIncomingInScope, readAgentIncoming, readAgentInboxOperation,
   type AgentIncoming, type AgentInboxAttempt, type AgentInboxOperation, type AgentInboxPage } from "./agent-inbox-api";
 
 export function useAgentInbox(accountId: string, revision: number, visible: boolean, threadId = "", review = "") {
@@ -9,7 +9,7 @@ export function useAgentInbox(accountId: string, revision: number, visible: bool
   const [pending, setPending] = useState(false), [reading, setReading] = useState(false), [error, setError] = useState("");
   const held = useRef<AgentInboxAttempt | null>(null), busy = useRef(false), active = useRef(false), generation = useRef(0);
   const reader = useRef<AbortController | null>(null), detail = useRef<AbortController | null>(null), path = agentInboxPath(accountId);
-  useEffect(() => { active.current = true; return () => { active.current = false; generation.current++; reader.current?.abort(); detail.current?.abort(); held.current = null; }; }, []);
+  useLayoutEffect(() => { active.current = true; return () => { active.current = false; held.current = null; }; }, []);
   async function refresh(cursor = "") {
     const current = ++generation.current, controller = new AbortController(); reader.current?.abort(); reader.current = controller;
     detail.current?.abort(); setMessage(null); setReading(true); setError("");
@@ -20,7 +20,11 @@ export function useAgentInbox(accountId: string, revision: number, visible: bool
     } catch (failure) { if (active.current && !controller.signal.aborted && current === generation.current) setError(errorMessage(failure)); }
     finally { if (reader.current === controller) { reader.current = null; if (active.current) setReading(false); } }
   }
-  useEffect(() => { if (visible) void refresh(); return () => { generation.current++; reader.current?.abort(); detail.current?.abort(); }; }, [visible, accountId, revision, threadId, review]);
+  useLayoutEffect(() => {
+    setPage(null); setMessage(null);
+    if (visible) void refresh();
+    return () => { generation.current++; reader.current?.abort(); detail.current?.abort(); };
+  }, [visible, accountId, revision, threadId, review]);
   async function synchronize() {
     if (busy.current) return;
     const recovering = !!held.current, current = held.current ?? { key: crypto.randomUUID(), accountId, revision, uncertain: false };
@@ -49,8 +53,12 @@ export function useAgentInbox(accountId: string, revision: number, visible: bool
     const controller = new AbortController(); detail.current?.abort(); detail.current = controller; setMessage(null); setError("");
     try {
       const next = readAgentIncoming(await api(`${path}/messages/${id}`, "GET", undefined, undefined, controller.signal), accountId, id);
-      if (threadId && agentIncomingThreadId(next) !== threadId) throw new ApiError(502, "agent_inbox_response_invalid");
-      if (active.current && !controller.signal.aborted) setMessage(next);
+      if (!active.current || controller.signal.aborted) return;
+      if (next.epochId !== page?.epochId || !agentIncomingInScope(next, threadId, review)) {
+        // A different session may have moved this message out of the selected queue.
+        setPage(null); await refresh(); return;
+      }
+      setMessage(next);
     } catch (failure) { if (active.current && !controller.signal.aborted) setError(errorMessage(failure)); }
   }
   return { page, message, attempt, operation, pending, reading, error, synchronize, open, refresh, locked: pending || !!attempt };

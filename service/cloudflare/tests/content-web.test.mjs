@@ -16,6 +16,14 @@ test("Chrome: inert HTML, explicit verified download, independent API permission
       ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
     page = await browser.newPage({ viewport: { width: 1100, height: 1000 }, acceptDownloads: true });
     page.setDefaultTimeout(10000);
+    await page.addInitScript(() => {
+      const parse = DOMParser.prototype.parseFromString;
+      window.mailBodyParses = 0;
+      DOMParser.prototype.parseFromString = function (input, type) {
+        if (type === "text/html" && String(input).includes("可读标题")) window.mailBodyParses++;
+        return parse.call(this, input, type);
+      };
+    });
     const errors = [], external = [], downloads = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("request", (request) => { if (!request.url().startsWith(h.baseUrl.origin)) external.push(request.url()); });
@@ -48,11 +56,14 @@ test("Chrome: inert HTML, explicit verified download, independent API permission
     await page.getByRole("button", { name: "刷新收信", exact: true }).click();
     await page.getByRole("button", { name: fixture.parsed.subject, exact: true }).click();
     await page.getByTestId("mail-body").waitFor();
+    assert.equal(await page.getByTestId("mail-body").textContent(), fixture.parsed.text);
     const calls = f.calls.length;
     assert.equal(await page.locator("iframe").count(), 0, "HTML is opt-in");
+    assert.equal(await page.evaluate(() => window.mailBodyParses), 0, "native text does not parse the alternative HTML");
     await page.getByRole("button", { name: "安全 HTML", exact: true }).click();
     const frame = page.frameLocator('iframe[title="安全邮件正文"]');
     await frame.getByRole("heading", { name: "可读标题" }).waitFor();
+    assert.ok(await page.evaluate(() => window.mailBodyParses > 0), "the probe observes an explicitly opened HTML view");
     assert.match(await frame.locator("body").textContent(), /保留排版/);
     assert.equal(await frame.locator("script,style,img,svg,math,iframe,object,embed,form,input,button,link,base").count(), 0);
     assert.equal(await frame.locator("[href],[src],[style],[onclick],[onload],[srcset],[target],[ping]").count(), 0);

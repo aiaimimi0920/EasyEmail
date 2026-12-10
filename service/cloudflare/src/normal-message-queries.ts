@@ -1,7 +1,8 @@
 import type { Env, Identity } from "./contracts";
 import { HttpError } from "./http";
-import { normalInboxContext, assertNormalInboxCurrent, normalStoredMessage, type NormalStoredMessage } from "./normal-inbox-access";
+import { normalInboxContext, type NormalStoredMessage } from "./normal-inbox-access";
 import { normalContent, normalSummary } from "./normal-inbox-objects";
+import type { NormalMimeContent } from "./normal-mime-content";
 import { downloadable } from "./attachment-policy";
 import { normalFolderCondition, normalPlatformState, normalStateJoin, normalStateColumns } from "./normal-message-state";
 import { normalTaxonomySelection } from "./normal-message-taxonomy";
@@ -9,9 +10,9 @@ import { TAXONOMY_UUID } from "./taxonomy-input";
 import { folderInboxContext, assertFolderInboxCurrent, folderStoredMessage, separateFolderInbox } from "./normal-folder-inbox-access";
 import { normalInboxSourceHash } from "./normal-inbox-claim";
 
-async function summary(env: Env, row: NormalStoredMessage) {
+async function summary(env: Env, row: NormalStoredMessage, verifiedContent?: NormalMimeContent) {
   let header;
-  try { header = row.summary ? normalSummary(JSON.parse(row.summary)) : normalSummary(await normalContent(env, row)); }
+  try { header = normalSummary(row.summary ? JSON.parse(row.summary) : verifiedContent ?? await normalContent(env, row)); }
   catch { throw new HttpError(503, "normal_content_unavailable"); }
   return { id: row.id, accountId: row.account_id, epochId: row.epoch_id, uid: row.uid, ...header,
     receivedAt: row.received_at, observedAt: row.observed_at, remoteFlags: JSON.parse(row.flags) as string[], platformState: normalPlatformState(row) };
@@ -51,7 +52,7 @@ export async function getNormalMessage(env: Env, identity: Identity, accountId: 
   const row = await folderStoredMessage(env, context, id);
   const content = await normalContent(env, row);
   if (content.recipient !== context.account.email_address) throw new HttpError(503, "normal_content_unavailable");
-  const message = { ...(await summary(env, row)), ...(serverFolderId ? { serverFolderId } : {}), accountRevision: context.account.revision, textBody: content.textBody, htmlBody: content.htmlBody,
+  const message = { ...(await summary(env, row, content)), ...(serverFolderId ? { serverFolderId } : {}), accountRevision: context.account.revision, textBody: content.textBody, htmlBody: content.htmlBody,
     ...(content.authenticationResults ? { authenticationResults: content.authenticationResults } : {}),
     ...(content.replyToHeader ? { replyAddress: content.replyToHeader } : {}),
     attachmentsTruncated: content.attachmentsTruncated, attachments: content.attachments.map(part => ({ filename: part.filename,

@@ -59,8 +59,8 @@ test("auth config reports built-in NAccount settings on mail.aiaimimi.com and lo
   }
 });
 
-test("first NAccount login links existing unlinked vmjcv666 account, preserves mailbox & API key, and grants super_admin", async () => {
-  const legacyId = await insertLocalUser(f.h.db, "vmjcv666");
+test("approved issuer/subject signs into the bound mailbox with normal cookie and role handling", async () => {
+  const legacyId = await f.seedBound("e7b183d6-a81f-485a-9c89-32750b1346d0", "vmjcv666");
   const mailboxId = await seedMailbox(f.h, legacyId, "vmjcv666@aiaimimi.com");
   const issued = f.issueCode({
     sub: "e7b183d6-a81f-485a-9c89-32750b1346d0",
@@ -88,7 +88,8 @@ test("first NAccount login links existing unlinked vmjcv666 account, preserves m
   assert.equal(row.password_hash, "naccount$managed");
 });
 
-test("ordinary NAccount user auto-provisions non-admin user and handles username collision without hijacking bound accounts", async () => {
+test("unrelated subjects do not inherit an existing user's binding or provision a duplicate", async () => {
+  await f.seedBound("308008d6-2fad-4585-950a-b9861530cc22", "vmjcv111");
   const first = f.issueCode({
     sub: "308008d6-2fad-4585-950a-b9861530cc22",
     email: "vmjcv111@gmail.com",
@@ -106,12 +107,12 @@ test("ordinary NAccount user auto-provisions non-admin user and handles username
     roles: [],
   });
   const secondLogin = await f.complete(colliding);
-  assert.equal(secondLogin.status, 200, secondLogin.text);
-  assert.notEqual(secondLogin.body.user.id, firstLogin.body.user.id);
-  assert.match(secondLogin.body.user.username, /^vmjcv111-[a-f0-9]{6}$/);
+  assert.equal(secondLogin.status, 403);
+  assert.equal(secondLogin.body.error.code, "naccount_binding_required");
+  assert.equal((await f.h.db.prepare("SELECT count(*) AS n FROM users WHERE username LIKE 'vmjcv111%'").first()).n, 1);
 });
 
-test("bootstrap admin remains usable for SBA acceptance while local registration, user password login, and password change are blocked", async () => {
+test("bootstrap admin remains usable; local registration, bound password login and managed password changes stay blocked", async () => {
   const adminId = await insertLocalUser(f.h.db, "admin");
   await f.h.db.prepare("INSERT INTO platform_admins(user_id, created_at) VALUES (?, unixepoch())").bind(adminId).run();
 
@@ -122,9 +123,8 @@ test("bootstrap admin remains usable for SBA acceptance while local registration
     roles: [],
   });
   const imposterLogin = await f.complete(imposter);
-  assert.equal(imposterLogin.status, 200, imposterLogin.text);
-  assert.notEqual(imposterLogin.body.user.id, adminId);
-  assert.notEqual(imposterLogin.body.user.username, "admin");
+  assert.equal(imposterLogin.status, 403);
+  assert.equal(imposterLogin.cookie, undefined);
 
   const sbaAdmin = await f.h.request("/api/v1/auth/login", {
     method: "POST",
@@ -144,12 +144,12 @@ test("bootstrap admin remains usable for SBA acceptance while local registration
     method: "POST",
     body: { username: "vmjcv666", password: PASSWORD },
   });
-  assert.equal(blockedLogin.status, 403);
-  assert.equal(blockedLogin.body.error.code, "naccount_login_required");
+  assert.equal(blockedLogin.status, 401);
+  assert.equal(blockedLogin.body.error.code, "invalid_credentials");
 
   const blockedPw = await f.h.request("/api/v1/account/password", {
     method: "POST",
-    cookie: imposterLogin.cookie,
+    cookie: sbaAdmin.cookie,
     body: { currentPassword: PASSWORD, newPassword: "Updated-password-1234567" },
   });
   assert.equal(blockedPw.status, 403);
@@ -157,6 +157,7 @@ test("bootstrap admin remains usable for SBA acceptance while local registration
 });
 
 test("self-service revoke-credentials revokes all sessions and API keys and records account audit", async () => {
+  await f.seedBound("19f2676c-3bb8-460e-a76a-9ddad8ff6c73", "revoke-check");
   const issued = f.issueCode({
     sub: "19f2676c-3bb8-460e-a76a-9ddad8ff6c73",
     email: "revoke-check@aiaimimi.com",

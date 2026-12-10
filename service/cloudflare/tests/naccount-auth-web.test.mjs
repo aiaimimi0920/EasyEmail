@@ -7,7 +7,7 @@ import { confirmAction } from "./confirmation-driver.mjs";
 import { CLIENT_ID, ISSUER, naccountFixture } from "./naccount-auth-fixture.mjs";
 import { newKey, PASSWORD, seedMailbox } from "./runtime-harness.mjs";
 
-test("Chrome: NAccount PKCE redirect, callback cleanup, legacy vmjcv666 admin link, credential revoke and SSO logout", { timeout: 90000 }, async () => {
+test("Chrome: legacy password login, explicit owner consent, PKCE callback, credential revoke and SSO logout", { timeout: 90000 }, async () => {
   const f = await naccountFixture({ browser: true });
   let browser;
   let page;
@@ -30,16 +30,17 @@ test("Chrome: NAccount PKCE redirect, callback cleanup, legacy vmjcv666 admin li
     const seenAuthRequests = [];
     page.on("pageerror", (err) => errors.push(err.message));
 
-    await page.route(`${ISSUER}/login?**`, async (route) => {
+    await page.route((url) => url.origin === ISSUER && ["/login", "/oauth2/v1/authorize"].includes(url.pathname), async (route) => {
       const url = new URL(route.request().url());
       seenAuthRequests.push(Object.fromEntries(url.searchParams.entries()));
       const screen = url.searchParams.get("screen");
-      if (screen === "signup") {
+      assert.equal(url.pathname, screen === "reset" ? "/login" : "/oauth2/v1/authorize");
+      if (screen === "reset") {
         const deniedUrl = new URL(url.searchParams.get("redirect_uri"));
         deniedUrl.search = new URLSearchParams({ error: "access_denied", state: url.searchParams.get("state") }).toString();
         await route.fulfill({
           contentType: "text/html",
-          body: `<!doctype html><html><body><a href="${deniedUrl.href.replaceAll("&", "&amp;")}">Cancel NAccount signup</a></body></html>`,
+          body: `<!doctype html><html><body><a href="${deniedUrl.href.replaceAll("&", "&amp;")}">Cancel reset</a></body></html>`,
         });
         return;
       }
@@ -50,7 +51,7 @@ test("Chrome: NAccount PKCE redirect, callback cleanup, legacy vmjcv666 admin li
         codeChallenge: url.searchParams.get("code_challenge"),
       });
       const callbackUrl = new URL(url.searchParams.get("redirect_uri"));
-      callbackUrl.search = new URLSearchParams({ code: issued.code, state: url.searchParams.get("state"), iss: ISSUER }).toString();
+      callbackUrl.search = new URLSearchParams({ code: issued.code, state: url.searchParams.get("state"), iss: ISSUER, locale: "en", org: "" }).toString();
       await route.fulfill({
         contentType: "text/html",
         body: `<!doctype html><html><body><a href="${callbackUrl.href.replaceAll("&", "&amp;")}">Approve NAccount login</a></body></html>`,
@@ -69,26 +70,66 @@ test("Chrome: NAccount PKCE redirect, callback cleanup, legacy vmjcv666 admin li
       });
     });
 
+    let configUnavailable = true;
+    await page.route(`${f.h.appOrigin}/api/v1/auth/config`, route => configUnavailable
+      ? route.fulfill({ status: 503, json: { error: { code: "temporarily_unavailable" } } })
+      : route.continue());
+    const retryConfig = async () => {
+      await page.getByRole("alert").waitFor();
+      assert.equal(await page.getByLabel("密码", { exact: true }).count(), 0);
+      assert.equal(await page.getByRole("button", { name: "使用邀请口令注册" }).count(), 0);
+      configUnavailable = false;
+      await page.getByRole("button", { name: "重试加载登录配置" }).click();
+    };
     await page.goto(f.h.baseUrl.href);
+    await retryConfig();
     const loginButton = page.getByRole("button", { name: "使用 NAccount 登录", exact: true });
     await loginButton.waitFor();
     assert.match(await loginButton.getAttribute("class"), /n-button--primary/);
     assert.equal(await page.getByLabel("用户名", { exact: true }).count(), 0);
     assert.equal(await page.getByLabel("密码", { exact: true }).count(), 0);
 
-    await page.getByRole("button", { name: "注册 NAccount 账号", exact: true }).click();
-    await page.getByRole("link", { name: "Cancel NAccount signup" }).click();
+    await page.getByRole("button", { name: "找回密码", exact: true }).click();
+    await page.getByRole("link", { name: "Cancel reset" }).click();
     await page.getByRole("alert").filter({ hasText: "已取消 NAccount 登录授权" }).waitFor();
     assert.equal(page.url(), `${f.h.appOrigin}/`);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
-    assert.equal(seenAuthRequests[0].screen, "signup");
+    assert.equal(seenAuthRequests[0].screen, "reset");
     assert.equal(seenAuthRequests[0].code_challenge_method, "S256");
 
     await page.getByRole("button", { name: "使用 NAccount 登录", exact: true }).click();
     await page.getByRole("link", { name: "Approve NAccount login" }).click();
+    await page.getByRole("alert").filter({ hasText: "无法使用此 NAccount" }).waitFor();
+    await page.getByRole("button", { name: "使用原 EasyEmail 账号登录" }).click();
+    await page.getByLabel("用户名", { exact: true }).fill("vmjcv666");
+    await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: "登录", exact: true }).click();
+    await page.getByRole("button", { name: "账号安全", exact: true }).click();
+    const link = page.getByRole("button", { name: "绑定我的 NAccount" });
+    await confirmAction(page, () => link.click(), d => d.dismiss());
+    assert.equal(seenAuthRequests.length, 2);
+    // Cancel at the provider after accepting the local binding dialog.
+    await page.route(`${ISSUER}/oauth2/v1/authorize?**`, async route => {
+      const params = new URL(route.request().url()).searchParams;
+      assert.equal(params.get("redirect_uri"), f.redirectUri);
+      const back = new URL(f.redirectUri);
+      back.search = new URLSearchParams({ error: "access_denied", state: params.get("state") }).toString();
+      await route.fulfill({ contentType: "text/html", body: `<a href="${back.href.replaceAll("&", "&amp;")}">Cancel binding</a>` });
+    }, { times: 1 });
+    await confirmAction(page, () => link.click(), d => d.accept());
+    configUnavailable = true;
+    await page.getByRole("link", { name: "Cancel binding" }).click();
+    await retryConfig();
+    await page.getByRole("alert").filter({ hasText: "已取消 NAccount 登录授权" }).waitFor();
+    await page.getByText("vmjcv666@aiaimimi.com", { exact: true }).waitFor();
+    assert.equal((await f.h.db.prepare("SELECT count(*) AS n FROM naccount_owner_bindings").first()).n, 0);
+    await page.reload();
+    await page.getByRole("button", { name: "账号安全", exact: true }).click();
+    await confirmAction(page, () => link.click(), d => d.accept());
+    await page.getByRole("link", { name: "Approve NAccount login" }).click();
     await page.getByRole("navigation", { name: "邮件工作台", exact: true }).waitFor();
     await page.getByText("vmjcv666@aiaimimi.com", { exact: true }).waitFor();
-    assert.equal(await page.getByRole("button", { name: "平台管理", exact: true }).count(), 1);
+    assert.equal(await page.getByRole("button", { name: "平台管理", exact: true }).count(), 0);
     assert.equal(page.url(), `${f.h.appOrigin}/`);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
 
@@ -122,9 +163,12 @@ test("Chrome: NAccount PKCE redirect, callback cleanup, legacy vmjcv666 admin li
 
     await page.getByRole("button", { name: "使用 NAccount 登录", exact: true }).click();
     await page.getByRole("link", { name: "Approve NAccount login" }).click();
+    await page.getByRole("button", { name: "平台管理", exact: true }).waitFor();
     await page.getByRole("button", { name: "账号安全", exact: true }).click();
     await page.getByRole("button", { name: "退出 EasyEmail 与 NAccount 全站登录", exact: true }).click();
     await page.getByRole("link", { name: "Complete SSO logout" }).click();
+    await page.getByRole("button", { name: "使用 NAccount 登录", exact: true }).waitFor();
+    await page.reload();
     await page.getByRole("button", { name: "使用 NAccount 登录", exact: true }).waitFor();
     assert.equal(page.url(), `${f.h.appOrigin}/`);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);

@@ -137,6 +137,14 @@ export async function naccountFixture({ browser = false, through = null, binding
   const redirectUri = `${h.appOrigin}/auth/callback`;
   return {
     h,
+    async seedBound(sub, username) {
+      const id = crypto.randomUUID();
+      await h.db.batch([
+        h.db.prepare("INSERT INTO users(id,username,password_hash,created_at) VALUES(?,?,?,unixepoch())").bind(id, username, "naccount$managed"),
+        h.db.prepare("INSERT INTO naccount_owner_bindings VALUES(?,?,?,unixepoch())").bind(ISSUER, sub, id),
+      ]);
+      return id;
+    },
     calls,
     redirectUri,
     setMode(next) { mode = next; },

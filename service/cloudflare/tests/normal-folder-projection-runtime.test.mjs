@@ -1,6 +1,34 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { folderProjectionFixture, expect } from "./normal-folder-projection-fixture.mjs";
+import { folderProjectionFixture, projectionMailboxes, expect } from "./normal-folder-projection-fixture.mjs";
+
+test("dedup folds raw copies across visible folders before pagination, not distinct UIDs within one folder", async () => {
+  const mailboxes = projectionMailboxes(), inbox = mailboxes.get("INBOX"), sent = mailboxes.get("Sent"), archive = mailboxes.get("&Ti1lhw-");
+  sent.messages.set(1, inbox.messages.get(1));
+  archive.messages.set(2, archive.messages.get(1));
+  const t = await folderProjectionFixture({ mailboxes });
+  try {
+    await t.receiveAll(); const opens = t.opens.length;
+    const all = expect(await t.list()).items;
+    const inboxOriginal = all.find(row => !row.serverFolderId && row.uid === 1);
+    const sentCopy = all.find(row => row.serverFolderId === t.folder("Sent").id && row.uid === 1);
+    assert.equal(all.length, 6);
+    const expected = all.filter(row => row.id !== sentCopy.id).map(row => row.id);
+    const page = cursor => t.list("messages", `dedup=true&limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    const first = expect(await page()), second = expect(await page(first.nextCursor)), third = expect(await page(second.nextCursor));
+    assert.deepEqual([...first.items, ...second.items, ...third.items].map(row => row.id), expected);
+    assert.equal(third.nextCursor, null);
+    await t.h.db.prepare("INSERT INTO normal_message_state(message_id,starred) VALUES (?,1)").bind(sentCopy.id).run();
+    assert.deepEqual(expect(await t.list("messages", "dedup=true&starred=true")).items.map(row => row.id), [sentCopy.id]);
+    // A previous INBOX epoch can remain stored; it must not suppress the currently visible folder copy.
+    mailboxes.set("INBOX", { validity: "43", uidNext: 1, messages: new Map() });
+    expect(await t.receive("INBOX"));
+    const afterReset = expect(await t.list("messages", "dedup=true")).items;
+    assert.ok(afterReset.some(row => row.id === sentCopy.id));
+    assert.ok(!afterReset.some(row => row.id === inboxOriginal.id));
+    assert.equal(t.opens.length, opens + 1, "only the explicit epoch reset opens IMAP");
+  } finally { await t.close(); }
+});
 
 test("folder projections enter cached search with real recipients and preserve epoch-local conversation/subscription membership", async () => {
   const t = await folderProjectionFixture();

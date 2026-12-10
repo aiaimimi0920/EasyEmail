@@ -33,6 +33,7 @@ export interface StatefulLoopbackTlsImapServerHandle {
     authenticatedCount: number;
     rejectedAuthCount: number;
     commands: string[];
+    headerUids: number[];
   };
   close(): Promise<void>;
 }
@@ -60,6 +61,7 @@ export async function startStatefulLoopbackTlsImapServer(
     authenticatedCount: 0,
     rejectedAuthCount: 0,
     commands: [] as string[],
+    headerUids: [] as number[],
   };
   const caps = [
     "IMAP4rev1",
@@ -300,10 +302,14 @@ export async function startStatefulLoopbackTlsImapServer(
               const uidSet = tokens[3] ?? "1:*";
               selectedFolder.messages.forEach((msg, index) => {
                 if (maxUid > 0 && matchesImapSequenceSet(uidSet, msg.uid, maxUid)) {
+                  if (line.includes("ENVELOPE")) telemetry.headerUids.push(msg.uid);
                   socket.write(formatFetchItem(index + 1, msg, line));
                 }
               });
               socket.write(`${tag} OK UID FETCH completed\r\n`);
+            } else if (sub === "SEARCH" && tokens[3]?.toUpperCase() === "UID") {
+              const matches = selectedFolder.messages.filter(msg => matchesImapSequenceSet(tokens[4], msg.uid, maxUid));
+              socket.write(`* SEARCH${matches.map(msg => ` ${msg.uid}`).join("")}\r\n${tag} OK UID SEARCH completed\r\n`);
             } else if (sub === "STORE") {
               const uidSet = tokens[3] ?? "";
               const mode = (tokens[4] ?? "").toUpperCase();
@@ -423,6 +429,7 @@ export async function startStatefulLoopbackTlsImapServer(
         authenticatedCount: telemetry.authenticatedCount,
         rejectedAuthCount: telemetry.rejectedAuthCount,
         commands: [...telemetry.commands],
+        headerUids: [...telemetry.headerUids],
       };
     },
     close() {

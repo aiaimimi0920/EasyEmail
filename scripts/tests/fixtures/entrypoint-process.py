@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 """Linux child-process fixtures for the entrypoint supervisor contract."""
 import json
 import os
@@ -25,7 +25,14 @@ elif kind == "python":
     else:
         (root / "sync-running").write_text(str(os.getpid()), encoding="utf-8")
         restarted = root / "restart-requested"
-        if os.environ.get("FIXTURE_SYNC_MODE") == "restart" and not restarted.exists():
+        mode = os.environ.get("FIXTURE_SYNC_MODE")
+        if mode == "fail-once":
+            failed = root / "sync-failed"
+            if not failed.exists():
+                failed.touch()
+                raise SystemExit(17)
+            (root / "sync-recovered").touch()
+        elif mode == "restart" and not restarted.exists():
             restarted.touch()
             Path(os.environ["EASY_EMAIL_IMPORT_SYNC_FLAG_PATH"]).touch()
         else:

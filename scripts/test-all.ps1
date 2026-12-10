@@ -24,9 +24,12 @@ function Invoke-InDirectory {
         [scriptblock]$Action
     )
 
-    Push-Location $Path
+    Push-Location -LiteralPath $Path
     try {
         & $Action
+        if ($LASTEXITCODE -ne 0) {
+            throw "Validation failed in '$Path' with exit code $LASTEXITCODE"
+        }
     } finally {
         Pop-Location
     }
@@ -55,17 +58,11 @@ Assert-MinimumNodeVersion -MinimumVersion $minimumNodeVersion
 
 Write-Host "Validating effective code line policy..."
 Invoke-InDirectory $repoRoot { & node --test scripts/tests/effective-code-lines.test.mjs }
-if ($LASTEXITCODE -ne 0) {
-    throw "Effective code line checker tests failed with exit code $LASTEXITCODE"
-}
 
 $effectiveLineReportPath = Join-Path $repoRoot '.tmp/effective-code-lines.json'
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $effectiveLineReportPath) | Out-Null
 Invoke-InDirectory $repoRoot {
     & node scripts/effective-code-lines.mjs --mode ratchet --json $effectiveLineReportPath
-}
-if ($LASTEXITCODE -ne 0) {
-    throw "Effective code line ratchet failed with exit code $LASTEXITCODE"
 }
 
 Write-Host "Validating repository Python tests..."
@@ -76,20 +73,13 @@ Invoke-InDirectory $repoRoot { & $powerShellCommand -ExecutionPolicy Bypass -Fil
 
 Write-Host "Validating EasyEmail TypeScript client..."
 Invoke-InDirectory $clientDir { & npm test }
-if ($LASTEXITCODE -ne 0) {
-    throw "EasyEmail TypeScript client validation failed with exit code $LASTEXITCODE"
-}
 
 Write-Host "Validating service/base..."
-Invoke-InDirectory $serviceBaseDir { & $serviceTsc -p tsconfig.json --noEmit }
-Invoke-InDirectory $serviceBaseDir { & $serviceVitest run }
 Invoke-InDirectory $serviceBaseDir { & $serviceTsc -p tsconfig.json }
+Invoke-InDirectory $serviceBaseDir { & $serviceVitest run }
 
 Write-Host "Validating imported desktop migration baseline..."
 Invoke-InDirectory $desktopDir { & npm run verify }
-if ($LASTEXITCODE -ne 0) {
-    throw "EasyEmail desktop validation failed with exit code $LASTEXITCODE"
-}
 
 Write-Host "Validating upstream worker..."
 Invoke-InDirectory $workerDir { & $workerEslint src }

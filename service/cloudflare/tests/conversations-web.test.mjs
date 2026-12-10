@@ -59,13 +59,46 @@ test("Chrome: index-pending and failed refresh never display stale conversation 
     browser = await chromium.launch({ executablePath: process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
     page = await browser.newPage(); page.setDefaultTimeout(10000);
     await page.goto(h.baseUrl.href); await field(page, "用户名").fill(alice.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
-    let mode = "conversation_index_pending", reads = 0;
-    await page.route("**/api/v1/conversations?**", route => { reads++; return mode ? route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: mode } }) }) : route.continue(); });
+    let mode = "conversation_index_pending", memberMode = "", reads = 0;
+    await page.route("**/api/v1/conversations/*/messages?**", route => {
+      if (memberMode === "empty" || memberMode === "partial") return route.fulfill({ json: { items: [], nextCursor: memberMode === "partial" ? "synthetic-next-page" : null } });
+      return memberMode ? route.fulfill({ status: 503, json: { error: { code: "conversation_index_failed" } } }) : route.continue();
+    });
+    await page.route("**/api/v1/conversations?**", route => {
+      reads++;
+      if (mode === "empty" || mode === "partial") return route.fulfill({ json: { items: [], nextCursor: mode === "partial" ? "synthetic-next-page" : null } });
+      return mode ? route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: mode } }) }) : route.continue();
+    });
     await button(page, "聚合收件箱").click(); await page.getByRole("combobox", { name: "邮件来源", exact: true }).selectOption("temporary"); await button(page, "搜索邮件").click(); await button(page, "会话视图").click();
     const list = page.getByRole("region", { name: "会话列表", exact: true }); await list.getByRole("alert").waitFor(); assert.equal(reads, 1);
     mode = ""; await button(list, "刷新会话列表").click(); await button(list, "打开会话 Thread").waitFor();
     mode = "conversation_index_failed"; await button(list, "刷新会话列表").click(); await list.getByRole("alert").waitFor();
     assert.equal(await button(list, "打开会话 Thread").count(), 0, "Failed reindex cannot present an old successful snapshot as current");
     mode = ""; await button(list, "刷新会话列表").click(); await button(list, "打开会话 Thread").waitFor(); assert.equal(reads, 4);
+    await button(list, "打开会话 Thread").click();
+    const members = page.getByRole("region", { name: "会话邮件", exact: true });
+    await button(members, "Thread").click();
+    const detail = page.getByRole("article", { name: "邮件详情", exact: true });
+    await detail.waitFor();
+    await button(list, "刷新会话列表").click();
+    await button(list, "打开会话 Thread").waitFor();
+    await detail.waitFor();
+    mode = "partial"; await button(list, "刷新会话列表").click();
+    await button(list, "加载更多会话").waitFor(); await detail.waitFor();
+    mode = "conversation_index_failed"; await button(list, "刷新会话列表").click();
+    await list.getByRole("alert").waitFor(); await detail.waitFor();
+    mode = ""; memberMode = "partial"; await button(list, "刷新会话列表").click();
+    await button(members, "加载更多会话邮件").waitFor(); await detail.waitFor();
+    memberMode = "failed"; await button(list, "刷新会话列表").click();
+    await members.getByRole("alert").waitFor(); await detail.waitFor();
+    memberMode = "empty"; await button(list, "刷新会话列表").click();
+    await members.getByText("已加载 0 封会话邮件", { exact: true }).waitFor();
+    await detail.waitFor({ state: "detached" });
+    memberMode = ""; await button(list, "刷新会话列表").click();
+    await button(members, "Thread").click(); await detail.waitFor();
+    mode = "empty"; await button(list, "刷新会话列表").click();
+    await list.getByText("暂无匹配的会话", { exact: true }).waitFor();
+    await members.waitFor({ state: "detached" });
+    assert.equal(await detail.count(), 0, "An absent conversation must not retain its reading pane");
   } finally { await browser?.close(); await f.close(); }
 });

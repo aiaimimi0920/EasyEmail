@@ -118,6 +118,23 @@ class EntrypointSignalTests(unittest.TestCase):
         self.wait_for(lambda: (self.root / "sync-running").exists())
         self.stop(signal.SIGTERM)
 
+    def test_running_service_retries_failed_sync_without_restart(self):
+        self.start(FIXTURE_SYNC_INTERVAL="0.05", FIXTURE_SYNC_MODE="fail-once")
+        try:
+            self.wait_for(lambda: (self.root / "sync-failed").is_file())
+            self.wait_for(lambda: (self.root / "sync-recovered").is_file())
+            self.assertEqual(len(self.processes("node")), 1)
+            self.assertIsNone(self.process.poll())
+        finally:
+            self.stop(signal.SIGTERM)
+
+    def test_missing_config_still_fails_startup_when_bootstrap_fails(self):
+        (self.root / "config.yaml").unlink()
+        self.start(wait_runtime=False, FIXTURE_SYNC_MODE="fail-once")
+        output, errors = self.process.communicate(timeout=5)
+        self.assertEqual(self.process.returncode, 17, (output, errors))
+        self.assertFalse(self.processes("node"))
+
     def test_sync_flag_restarts_once_then_external_stop_wins(self):
         self.start(FIXTURE_SYNC_INTERVAL="0.05", FIXTURE_SYNC_MODE="restart")
         self.wait_for(lambda: len(list(self.root.glob("ready-*"))) == 2)

@@ -6,7 +6,7 @@ import type {
   MailMessageRepositoryListQuery,
 } from "../../domain/mail-message.js";
 
-export const MESSAGE_SELECT_COLUMNS = `
+const MESSAGE_SUMMARY_COLUMNS = `
   m.id,
   m.rfc_message_id,
   m.thread_key,
@@ -14,9 +14,6 @@ export const MESSAGE_SELECT_COLUMNS = `
   m.from_address,
   m.from_name,
   m.snippet,
-  m.body_text,
-  m.body_html,
-  m.body_cache_state,
   m.has_attachments,
   m.classification,
   m.newsletter_list_id,
@@ -36,7 +33,13 @@ export const MESSAGE_SELECT_COLUMNS = `
   s.is_archived,
   s.is_important,
   s.local_folder,
-  s.labels_json,
+  s.labels_json
+`;
+
+export const MESSAGE_SELECT_COLUMNS = `${MESSAGE_SUMMARY_COLUMNS},
+  m.body_text,
+  m.body_html,
+  m.body_cache_state,
   s.draft_cc_json,
   s.draft_bcc_json
 `;
@@ -152,7 +155,7 @@ export function buildListMailMessagesSql(query: MailMessageRepositoryListQuery):
   params.push(query.limit + 1);
 
   const sql = `
-    SELECT ${MESSAGE_SELECT_COLUMNS}
+    SELECT ${MESSAGE_SUMMARY_COLUMNS}
     FROM mail_messages m
     INNER JOIN mail_message_sources s ON s.message_id = m.id
     WHERE ${whereParts.join(" AND ")}

@@ -2,6 +2,7 @@ import net from "node:net";
 import {
   ImapFlow,
   type FetchMessageObject,
+  type FetchQueryObject,
   type ImapFlowOptions,
   type ListResponse,
   type MailboxLockObject,
@@ -63,6 +64,7 @@ export type ImapFlowTransportClient = Pick<
   | "close"
   | "list"
   | "getMailboxLock"
+  | "search"
   | "fetchAll"
   | "fetchOne"
   | "messageFlagsAdd"
@@ -101,6 +103,30 @@ function mapImapTransportError(error: unknown, fallbackMessage: string): EasyEma
   }
   const detail = error instanceof Error && error.message ? error.message : fallbackMessage;
   return new EasyEmailError("IMAP_UNAVAILABLE", detail);
+}
+
+function requireMessageUidValidity(client: ImapFlowTransportClient, expected: string | undefined): void {
+  const selected = client.mailbox;
+  if (!selected || !selected.uidValidity || selected.uidValidity.toString() !== expected) {
+    throw new EasyEmailError("IMAP_UIDVALIDITY_CHANGED", "Message UID is no longer confirmed; synchronize the mailbox before retrying.");
+  }
+}
+
+async function fetchIncrementalHeaders(client: ImapFlowTransportClient, query: FetchQueryObject, after: number, limit: number, uidNext: number) {
+  const upper = uidNext > 0 ? uidNext - 1 : 0xffffffff;
+  if (after >= upper) return [];
+  // A dense backlog needs just one bounded header request; never advance past an unprocessed new UID.
+  const end = Math.min(after + limit, upper);
+  const headers = await client.fetchAll(`${after + 1}:${end}`, query, { uid: true });
+  if (headers.length < limit && end < upper) {
+    // Across gaps select only identifiers first, not envelopes, structures or MIME headers.
+    const remaining = await client.search({ uid: `${end + 1}:${upper}` }, { uid: true });
+    if (!remaining) throw new EasyEmailError("IMAP_UNAVAILABLE", "Could not enumerate incremental message UIDs.");
+    // ImapFlow's numeric SEARCH results are already ordered by UID.
+    const next = remaining.slice(0, limit - headers.length);
+    if (next.length) headers.push(...await client.fetchAll(next, query, { uid: true }));
+  }
+  return headers;
 }
 
 async function logoutQuietly(client: ImapFlowTransportClient, timeoutMs: number): Promise<void> {
@@ -350,12 +376,7 @@ export class ImapFlowTransport implements MailImapTransport, MailImapConnectionT
           : undefined;
 
         if (parsedLastUid !== undefined && Number.isSafeInteger(parsedLastUid) && parsedLastUid >= 1) {
-          if (typeof mailbox.uidNext === "number" && mailbox.uidNext <= parsedLastUid + 1) {
-            fetched = [];
-          } else {
-            const incremental = await client.fetchAll(`${parsedLastUid + 1}:*`, query, { uid: true });
-            fetched = incremental.filter((item) => item.uid > parsedLastUid).slice(-options.limit);
-          }
+          fetched = await fetchIncrementalHeaders(client, query, parsedLastUid, options.limit, mailbox.uidNext);
         } else {
           const count = Math.min(options.limit, mailbox.exists);
           const startSeq = Math.max(1, mailbox.exists - count + 1);
@@ -366,10 +387,7 @@ export class ImapFlowTransport implements MailImapTransport, MailImapConnectionT
           .map(mapFetchedHeader)
           .filter((item): item is MailImapRemoteMessageHeader => item !== undefined)
           .sort((left, right) => Number(right.uid) - Number(left.uid));
-        const highestSeenUid = headers.reduce<string | undefined>((best, current) => {
-          if (!best) return current.uid;
-          return BigInt(current.uid) > BigInt(best) ? current.uid : best;
-        }, undefined);
+        const highestSeenUid = headers[0]?.uid;
 
         return {
           uidValidity,
@@ -388,6 +406,7 @@ export class ImapFlowTransport implements MailImapTransport, MailImapConnectionT
     secret: string,
     folderPath: string,
     uid: string,
+    expectedUidValidity: string | undefined,
   ): Promise<MailImapMessageBody | undefined> {
     if (!/^[1-9]\d*$/u.test(uid)) {
       throw new EasyEmailError("INVALID_MAIL_MESSAGE", "IMAP message UID is invalid.");
@@ -395,6 +414,7 @@ export class ImapFlowTransport implements MailImapTransport, MailImapConnectionT
     return this.withConnectedClient(profile, secret, async (client) => {
       const lock = await client.getMailboxLock(folderPath, { readOnly: true });
       try {
+        requireMessageUidValidity(client, expectedUidValidity);
         const fetched = await client.fetchOne(uid, { uid: true, source: true }, { uid: true });
         if (!fetched || !fetched.source) {
           return undefined;
@@ -413,6 +433,7 @@ export class ImapFlowTransport implements MailImapTransport, MailImapConnectionT
     uid: string,
     flag: MailImapRemoteFlag,
     enabled: boolean,
+    expectedUidValidity: string | undefined,
   ): Promise<void> {
     if (!/^[1-9]\d*$/u.test(uid)) {
       throw new EasyEmailError("INVALID_MAIL_MESSAGE", "IMAP message UID is invalid.");
@@ -420,6 +441,7 @@ export class ImapFlowTransport implements MailImapTransport, MailImapConnectionT
     await this.withConnectedClient(profile, secret, async (client) => {
       const lock = await client.getMailboxLock(folderPath, { readOnly: false });
       try {
+        requireMessageUidValidity(client, expectedUidValidity);
         if (flag === "\\Deleted" && enabled) {
           await client.messageDelete(uid, { uid: true });
           return;
@@ -441,6 +463,7 @@ export class ImapFlowTransport implements MailImapTransport, MailImapConnectionT
     sourceFolderPath: string,
     uid: string,
     targetFolderPath: string,
+    expectedUidValidity: string | undefined,
   ): Promise<MailImapMoveResult> {
     if (!/^[1-9]\d*$/u.test(uid)) {
       throw new EasyEmailError("INVALID_MAIL_MESSAGE", "IMAP message UID is invalid.");
@@ -451,6 +474,7 @@ export class ImapFlowTransport implements MailImapTransport, MailImapConnectionT
     return this.withConnectedClient(profile, secret, async (client) => {
       const lock = await client.getMailboxLock(sourceFolderPath, { readOnly: false });
       try {
+        requireMessageUidValidity(client, expectedUidValidity);
         const moved = await client.messageMove(uid, targetFolderPath, { uid: true });
         if (!moved) {
           throw new EasyEmailError("IMAP_UNAVAILABLE", "IMAP server rejected the message move.");

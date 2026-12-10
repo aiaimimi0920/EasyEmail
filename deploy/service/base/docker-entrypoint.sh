@@ -160,13 +160,16 @@ start_sync_loop() {
     }
     while true; do
       run_sync_child sleep "$SYNC_INTERVAL_SECONDS"
-      run_sync_child python /usr/local/bin/bootstrap-service-config.py \
+      if ! run_sync_child python /usr/local/bin/bootstrap-service-config.py \
         --bootstrap-path "$BOOTSTRAP_PATH" \
         --config-path "$CONFIG_PATH" \
         --runtime-env-path "$RUNTIME_ENV_PATH" \
         --state-path "$IMPORT_STATE_PATH" \
         --mode sync \
-        --updated-flag-path "$SYNC_FLAG_PATH"
+        --updated-flag-path "$SYNC_FLAG_PATH"; then
+        echo "[easy-email] runtime config sync failed; leaving service running and retrying next interval" >&2
+        continue
+      fi
       if [ -f "$SYNC_FLAG_PATH" ]; then
         echo "[easy-email] remote runtime config updated, restarting service"
         kill "$APP_PID" 2>/dev/null || true

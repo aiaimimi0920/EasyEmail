@@ -1,4 +1,4 @@
-import { NeuroProvider, Notice } from '@neuro/ui';
+import { Button, NeuroProvider, Notice } from '@neuro/ui';
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiKeys } from "./ApiKeys";
@@ -36,7 +36,8 @@ import "./app.css";
 
 function App() {
   const [user, setUser] = useState<User | null>(null);
-  const [authConfig, setAuthConfig] = useState<AuthConfig>({ mode: "local" });
+  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -57,11 +58,12 @@ function App() {
       returningFromNaccount ? Promise.reject(new ApiError(401, "pending_callback")) : api<{ user: User }>("/me"),
     ]).then(async ([configOutcome, meOutcome]) => {
       if (!active) return;
-      let resolvedAuth: AuthConfig = { mode: "local" };
-      if (configOutcome.status === "fulfilled") {
-        resolvedAuth = configOutcome.value.auth;
-        setAuthConfig(resolvedAuth);
+      if (configOutcome.status === "rejected") {
+        setError(`无法加载登录配置：${errorMessage(configOutcome.reason)}`);
+        return;
       }
+      const resolvedAuth = configOutcome.value.auth;
+      setAuthConfig(resolvedAuth);
       if (returningFromNaccount) {
         if (resolvedAuth.mode !== "naccount") {
           discardNaccountReturn();
@@ -72,7 +74,17 @@ function App() {
           const nextUser = await completeNaccountReturn(resolvedAuth);
           if (active) setUser(nextUser);
         } catch (failure) {
-          if (active) setError(errorMessage(failure));
+          if (!active) return;
+          setError(errorMessage(failure));
+          // A denied binding does not end the existing EasyEmail session.
+          try {
+            const current = await api<{ user: User }>("/me");
+            if (active) setUser(current.user);
+          } catch (recovery) {
+            if (active && !(recovery instanceof ApiError && recovery.status === 401)) {
+              setError(`${errorMessage(failure)}；${errorMessage(recovery)}`);
+            }
+          }
         }
         return;
       }
@@ -93,12 +105,11 @@ function App() {
       }
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [loadAttempt]);
 
   useEffect(() => {
     if (!user) return;
     let active = true;
-    setError("");
     api<Page<ApiKey>>("/api-keys")
       .then((nextKeys) => { if (active) setKeys(nextKeys); })
       .catch((failure) => { if (active) setError(errorMessage(failure)); });
@@ -124,11 +135,15 @@ function App() {
   }
 
   if (loading) return <main><Notice role="status" tone="info">加载中…</Notice></main>;
+  if (!authConfig) return <main className="auth-page">
+    <Notice role="alert" tone="danger">{error}</Notice>
+    <Button onClick={() => { setError(""); setLoading(true); setLoadAttempt(n => n + 1); }}>重试加载登录配置</Button>
+  </main>;
   const notices = <>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
     {notice && <Notice role="status" tone="info">{notice}</Notice>}
   </>;
-  if (!user) return <main className="auth-page">{notices}<Authentication authConfig={authConfig} onAuthenticated={(next) => { setNotice(""); setUser(next); }} /></main>;
+  if (!user) return <main className="auth-page">{notices}<Authentication authConfig={authConfig} onAuthenticated={(next) => { setError(""); setNotice(""); setUser(next); }} /></main>;
   return <WorkbenchShell user={user} view={view} onNavigate={setView} onLogout={logout}>
     {notices}<OrganizationGateProvider key={user.id}>
       <MixedOrganizationProvider><NormalOrganizationProvider><NormalRemoteFlagsProvider><NormalRemoteMutationsProvider><NormalReplyProvider onOpen={() => setView("normal")}>

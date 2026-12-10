@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -38,7 +40,8 @@ class ValidateWorkflowContractTests(unittest.TestCase):
         self.assertIn("[Version]'22.22.2'", self.test_all_text)
         for workflow in (self.reusable_text, self.cloudflare_text):
             self.assertIn("npm install --global corepack@0.34.6", workflow)
-            self.assertIn("corepack enable", workflow)
+        self.assertIn("corepack enable", self.cloudflare_text)
+        self.assertIn("'corepack.cmd') enable pnpm --install-directory", self.reusable_text)
 
     def test_reusable_validation_has_no_production_secret_channel(self) -> None:
         self.assertIn("workflow_call:", self.reusable_text)
@@ -58,6 +61,35 @@ class ValidateWorkflowContractTests(unittest.TestCase):
         )
         self.assertIn("git diff --check", self.reusable_text)
         self.assertIn("git diff --exit-code", self.reusable_text)
+
+    def test_native_gate_failure_stops_before_next_stage_and_restores_directory(self) -> None:
+        shell = shutil.which("pwsh") or shutil.which("powershell")
+        if not shell:
+            self.skipTest("PowerShell is required to exercise the validation runner")
+        # Execute the shipped gate function, not the unrelated builds or release smoke steps.
+        probe = """
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$ast = [System.Management.Automation.Language.Parser]::ParseFile(
+    (Resolve-Path scripts/test-all.ps1).Path, [ref]$null, [ref]$null)
+$gate = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-InDirectory' }, $true)
+. ([scriptblock]::Create($gate.Extent.Text))
+$before = $PWD.Path
+try {
+    Invoke-InDirectory tests { & node -e 'process.exit(0)' }
+    Write-Output 'first-stage-passed'
+    Invoke-InDirectory tests { & node -e 'process.exit(7)' }
+    Invoke-InDirectory tests { & node -e 'process.exit(0)' }
+    Write-Output 'unexpected-later-stage'
+} finally { Write-Output "location-restored=$($PWD.Path -eq $before)" }
+"""
+        result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", probe],
+                                cwd=ROOT, capture_output=True, text=True, timeout=30)
+        self.assertIn("first-stage-passed", result.stdout)
+        self.assertIn("location-restored=True", result.stdout)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("unexpected-later-stage", result.stdout)
+        self.assertIn("exit code 7", result.stderr)
 
     def test_effective_line_gate_is_local_ci_and_reported(self) -> None:
         for contract_path in (

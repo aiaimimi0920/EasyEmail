@@ -141,6 +141,7 @@ export interface MailImapTransport {
     secret: string,
     folderPath: string,
     uid: string,
+    expectedUidValidity: string | undefined,
   ): Promise<MailImapMessageBody | undefined>;
   setMessageFlag(
     profile: MailAccountImapProfile,
@@ -149,6 +150,7 @@ export interface MailImapTransport {
     uid: string,
     flag: MailImapRemoteFlag,
     enabled: boolean,
+    expectedUidValidity: string | undefined,
   ): Promise<void>;
   moveMessage(
     profile: MailAccountImapProfile,
@@ -156,6 +158,7 @@ export interface MailImapTransport {
     sourceFolderPath: string,
     uid: string,
     targetFolderPath: string,
+    expectedUidValidity: string | undefined,
   ): Promise<MailImapMoveResult>;
 }
 

@@ -52,8 +52,12 @@ jobs:
         if: steps.doc_filter.outputs.docs_only != 'true'
         shell: pwsh
         run: |
-          npm install --global corepack@0.34.6
-          corepack enable
+          $corepackRoot = Join-Path $env:RUNNER_TEMP 'easyemail-corepack'
+          npm install --global corepack@0.34.6 --prefix $corepackRoot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $corepackRoot 'corepack.cmd') enable pnpm --install-directory $corepackRoot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $corepackRoot | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Create Local Operator Config
         if: steps.doc_filter.outputs.docs_only != 'true'

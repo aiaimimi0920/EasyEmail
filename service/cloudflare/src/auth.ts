@@ -17,9 +17,11 @@ function credentials(body: Record<string, unknown>, registering: boolean): { use
   return { username, password };
 }
 
-function insertSession(env: Env, hash: string, userId: string, now: number, passwordHash: string): D1PreparedStatement {
+function insertSession(env: Env, hash: string, userId: string, now: number, passwordHash: string, legacyOnly = false): D1PreparedStatement {
   return env.DB.prepare(`INSERT INTO sessions(token_hash, user_id, created_at, expires_at) SELECT ?,?,?,?
-    WHERE EXISTS (SELECT 1 FROM users WHERE id=? AND status='active' AND password_hash=?)`)
+    WHERE EXISTS (SELECT 1 FROM users WHERE id=? AND status='active' AND password_hash=?
+      ${legacyOnly ? `AND NOT EXISTS (SELECT 1 FROM naccount_owner_bindings b WHERE b.user_id=users.id)
+        AND NOT EXISTS (SELECT 1 FROM user_naccount_identities i WHERE i.user_id=users.id)` : ""})`)
     .bind(hash, userId, now, now + SESSION_SECONDS, userId, passwordHash);
 }
 
@@ -36,9 +38,6 @@ export async function signIn(request: Request, env: Env, registering: boolean): 
   await rateLimit(env, "auth-ip", request.headers.get("cf-connecting-ip") ?? "local", 30);
   const body = await readJson(request);
   const { username, password } = credentials(body, registering);
-  if (naccount && username !== naccount.bootstrapAdminUsername) {
-    throw new HttpError(403, "naccount_login_required");
-  }
   await rateLimit(env, "auth-account", username, 5);
   const now = unixNow();
   const token = randomToken("es_");
@@ -71,7 +70,7 @@ export async function signIn(request: Request, env: Env, registering: boolean): 
     if (!verified || !user || user.status !== "active") throw new HttpError(401, "invalid_credentials");
     userId = user.id;
     const results = await env.DB.batch([
-      insertSession(env, hash, userId, now, user.password_hash),
+      insertSession(env, hash, userId, now, user.password_hash, !!naccount && username !== naccount.bootstrapAdminUsername),
       pruneSessions(env, userId, hash),
     ]);
     if (!results[0].meta.changes) throw new HttpError(401, "invalid_credentials");

@@ -57,8 +57,8 @@ function escapeIcsText(raw: string): string {
     .replace(/,/g, "\\,");
 }
 
-// Intl converts instants to wall times. Try the offsets on either side of a
-// transition and require exactly one instant that round-trips to the input.
+// Intl converts instants to wall times. RFC 5545 §3.3.5 selects the first
+// instant in an overlap and the offset before a gap.
 function resolveZonedTime(wall: number, zone: string): number | null {
   if (!/^(?:UTC|GMT|[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+)$/i.test(zone)) return null;
   let formatter: Intl.DateTimeFormat;
@@ -76,16 +76,23 @@ function resolveZonedTime(wall: number, zone: string): number | null {
     return (parts[1] === "-" ? -1 : 1) * (+parts[2]! * 3600 + +parts[3]! * 60 + Number(parts[4] ?? 0)) * 1000;
   };
   const day = 86400000;
-  const offsets = new Set([offsetAt(wall - day), offsetAt(wall), offsetAt(wall + day)]);
+  const before = offsetAt(wall - day);
+  const during = offsetAt(wall);
+  const after = offsetAt(wall + day);
+  if (before === null || during === null || after === null) return null;
   let match: number | null = null;
-  for (const offset of offsets) {
-    if (offset === null) return null;
+  for (const offset of new Set([before, during, after])) {
     const candidate = wall - offset;
-    if (offsetAt(candidate) !== offset) continue;
-    if (match !== null) return null; // Repeated wall time.
-    match = candidate;
+    if (offsetAt(candidate) === offset && (match === null || candidate < match)) match = candidate;
   }
-  return match; // A skipped wall time has no match.
+  if (match !== null) return match;
+
+  // Confirm the two interpretations really straddle a forward transition.
+  // This also handles gaps that are not one hour wide.
+  if (after > before && offsetAt(wall - after) === before && offsetAt(wall - before) === after) {
+    return wall - before;
+  }
+  return null;
 }
 
 export function parseIcsTimestampMs(rawValue: string, zone?: string): number | null {

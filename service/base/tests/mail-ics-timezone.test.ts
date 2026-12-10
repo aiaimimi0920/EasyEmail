@@ -10,6 +10,9 @@ describe("ICS wall times and UTC instants", () => {
     [';TZID="Asia/Shanghai":20261129T090000', ";TZID=Asia/Shanghai:20261129T100000", "20261129T010000Z", "20261129T020000Z"],
     [":20261129T090000Z", ":20261129T100000Z", "20261129T090000Z", "20261129T100000Z"],
     [";TZID=America/New_York:20260308T013000", ";TZID=America/New_York:20260308T033000", "20260308T063000Z", "20260308T073000Z"],
+    [";TZID=America/New_York:20261101T013000", ";TZID=America/New_York:20261101T023000", "20261101T053000Z", "20261101T073000Z"],
+    [";TZID=America/New_York:20260308T023000", ";TZID=America/New_York:20260308T043000", "20260308T073000Z", "20260308T083000Z"],
+    [";TZID=Australia/Lord_Howe:20261004T021500", ";TZID=Australia/Lord_Howe:20261004T031500", "20261003T154500Z", "20261003T161500Z"],
   ])("resolves %s and its independent end", (start, end, utcStart, utcEnd) => {
     const invite = parse(start, end)!;
     const expected = parse(`:${utcStart}`, `:${utcEnd}`)!;
@@ -22,7 +25,6 @@ describe("ICS wall times and UTC instants", () => {
   });
 
   it.each([
-    ";TZID=America/New_York:20261101T013000", ";TZID=America/New_York:20260308T023000",
     ";TZID=Not/AZone:20261129T090000", ";TZID=CST:20261129T090000", ";TZID=:20261129T090000",
     ";TZID=Asia/Shanghai:20261129T090000Z", ";TZID=Asia/Shanghai:20260230T090000",
     ";TZID=Asia/Shanghai;TZID=Europe/Paris:20261129T090000", ";TZID=UTC:20261129",
