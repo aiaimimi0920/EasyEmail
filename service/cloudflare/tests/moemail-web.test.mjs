@@ -21,7 +21,7 @@ test("Chrome: configure authorized MoEmail instance, probe, allocate, cursor-syn
     await page.getByLabel("用户名", { exact: true }).fill("moemail-web-admin");
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.getByRole("button", { name: "退出登录", exact: true }).waitFor();
+    await page.getByRole("button", { name: "账号菜单", exact: true }).waitFor();
     await page.getByRole("button", { name: "平台管理", exact: true }).click();
     await page.getByRole("heading", { name: "平台用量", exact: true }).waitFor();
     await page.getByRole("button", { name: "新增供应商", exact: true }).click();

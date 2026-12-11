@@ -32,6 +32,7 @@ test("Chrome: normal platform read/star/archive/trash/restore and mixed-source f
     let actions = inbox.getByRole("region", { name: "普通邮件整理", exact: true });
     await button(actions, "标为已读").click(); await button(actions, "标为未读").waitFor();
     await button(actions, "加星标").click(); await button(actions, "取消星标").waitFor();
+    await button(inbox, "更多筛选").click();
     await combo(inbox, "阅读状态").selectOption("true"); await combo(inbox, "星标筛选").selectOption("true"); await button(inbox, "搜索邮件").click();
     await inbox.getByRole("status").filter({ hasText: "已加载 1 封" }).waitFor(); await button(inbox, "收件验收").click();
     await button(actions, "归档").click(); await inbox.getByRole("status").filter({ hasText: "已加载 0 封" }).waitFor();

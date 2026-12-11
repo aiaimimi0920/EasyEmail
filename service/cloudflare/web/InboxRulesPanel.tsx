@@ -122,12 +122,13 @@ export function InboxRulesPanel() {
   }
 
   return (
-    <Panel className="card" aria-label="收件规则与 Dry-Run 预览">
+    <Panel className="card rule-settings" aria-label="收件规则与 Dry-Run 预览">
       <h2>多条件收件规则与 30 天只读 Dry-Run 预览</h2>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       {notice && <Notice role="status" tone="info">{notice}</Notice>}
 
       <form onSubmit={(e) => void createRule(e)}>
+        <h3>匹配条件</h3>
         <Field label="规则名称">
           <Input value={name} maxLength={120} required disabled={pending} onChange={(e) => setName(e.target.value)} />
         </Field>
@@ -153,6 +154,7 @@ export function InboxRulesPanel() {
             <Input value={value} maxLength={160} required disabled={pending} onChange={(e) => setValue(e.target.value)} />
           </Field>
         </div>
+        <h3>匹配后的操作</h3>
         <div className="row">
           <Checkbox checked={markRead} disabled={pending} onChange={(e) => setMarkRead(e.target.checked)} label="自动标为已读" />
           <Checkbox checked={star} disabled={pending} onChange={(e) => setStar(e.target.checked)} label="自动加星标" />
@@ -163,7 +165,8 @@ export function InboxRulesPanel() {
         </Button>
       </form>
 
-      <div className="row">
+      <div className="section-actions">
+        <h3>规则列表与预览</h3>
         <Button type="button" variant="quiet" disabled={pending || rules.length === 0} onClick={() => void runDryRun()} wrap>
           运行 30 天只读 Dry-Run 预览
         </Button>
@@ -212,6 +215,7 @@ export function InboxRulesPanel() {
         ))}
       </ul>
 
+      <h3>拦截名单</h3>
       <form className="row" onSubmit={(e) => void addBlockDomain(e)}>
         <Field label="域名／发件人黑名单（自动匹配子域）">
           <Input value={blockPattern} placeholder="spam.example.com" onChange={(e) => setBlockPattern(e.target.value)} />

@@ -95,7 +95,7 @@ export function ApiKeys({ initial }: { initial: Page<ApiKey> }) {
     finally { setPending(false); }
   }
 
-  return <Panel className="card">
+  return <Panel className="card key-settings">
     <h2>API Key</h2>
     <form className="row" onSubmit={create}>
       <Field label="名称"><Input name="name" maxLength={80} required disabled={pending} /></Field>
@@ -141,11 +141,12 @@ export function ApiKeys({ initial }: { initial: Page<ApiKey> }) {
         <option value="mailbox-remote-delete">查看与条件删除上游邮箱</option>
         <option value="release">查看邮箱与释放平台访问</option>
       </Select></Field>
-      <Button disabled={pending} type="submit" wrap>{permission === "metadata" ? "创建只读 Key" : "创建 Key"}</Button>
+      <Button disabled={pending} variant="primary" type="submit" wrap>{permission === "metadata" ? "创建只读 Key" : "创建 Key"}</Button>
     </form>
     {secret && <div className="secret"><p>仅本次显示，请保存。</p><code data-testid="new-key">{secret}</code>
       <Button onClick={() => setSecret("")} variant="quiet" wrap>隐藏</Button></div>}
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
+    <h3>密钥与权限</h3>
     <ul>{page.items.map((key) => <li key={key.id}>
       <div><strong>{key.name}</strong> <code>{key.prefix}…</code>
         <small>{key.revokedAt ? "已撤销" : key.expiresAt * 1000 <= Date.now() ? "已过期" : key.scopes.join(" · ")}</small></div>

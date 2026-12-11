@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import { test } from "node:test";
 import { expect } from "./agent-services-fixture.mjs";
 import { autoInboxWebFixture } from "./agent-auto-inbox-web-fixture.mjs";
@@ -47,7 +48,7 @@ test("Chrome: obsolete original CAS plus a second exact 404 releases an absent i
     await automatic.getByRole("alert").filter({ hasText: "版本已变化" }).waitFor();
     assert.equal(await automatic.getByRole("button", { name: "核对原自动收件配置", exact: true }).count(), 0);
     await automatic.getByRole("button", { name: "刷新自动收件", exact: true }).click(); await automatic.getByText("配置版本 1 · 已启用", { exact: true }).waitFor();
-    const bob = await t.h.register("automatic-web-bob"); await page.getByRole("button", { name: "退出登录", exact: true }).click();
+    const bob = await t.h.register("automatic-web-bob"); await signOutFromMenu(page);
     await t.tick(); assert.equal(t.opens.length, 1); await t.login(bob);
     await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
     await page.getByText("暂无 Agent 邮箱", { exact: true }).waitFor(); assert.equal(await automatic.count(), 0); assert.equal(writes, 2);

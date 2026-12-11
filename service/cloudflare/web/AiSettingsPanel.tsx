@@ -100,7 +100,7 @@ export function AiSettingsPanel() {
   }
 
   return (
-    <Panel className="card" aria-label="AI 与翻译设置">
+    <Panel className="card ai-settings" aria-label="AI 与翻译设置">
       <h2>AI 与翻译设置（BYOK 加密保险箱 + PrivacyGuard）</h2>
       <p>
         所有外部 AI 调用均受五步 PrivacyGuard 保护：验证码、密码重置、私钥凭据与高危钓鱼邮件会被强制本地拦截；普通邮件在发往外部模型前自动脱敏个人敏感信息。
@@ -108,12 +108,14 @@ export function AiSettingsPanel() {
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       {notice && <Notice role="status" tone="info">{notice}</Notice>}
       <form onSubmit={(e) => void save(e)}>
+        <section><h3>模型连接</h3>
         <Checkbox
           checked={config.enabled}
           disabled={pending}
           onChange={(e) => setConfig({ ...config, enabled: e.target.checked })}
           label="启用 BYOK AI 摘要、回复起草与写信润色"
         />
+        <div className="model-fields">
         <Field label="模型服务商">
           <Select
             value={config.provider}
@@ -160,6 +162,8 @@ export function AiSettingsPanel() {
             onChange={(e) => setApiKey(e.target.value)}
           />
         </Field>
+        </div></section>
+        <section><h3>隐私与授权</h3>
         <Checkbox
           checked={config.includeSubject}
           disabled={pending}
@@ -172,12 +176,15 @@ export function AiSettingsPanel() {
           onChange={(e) => setConfig({ ...config, requireConsent: e.target.checked })}
           label="每次向外部模型发送正文前要求显式勾选外发知情同意"
         />
+        </section>
+        <section><h3>阅读翻译</h3>
         <Checkbox
           checked={config.translationEnabled}
           disabled={pending}
           onChange={(e) => setConfig({ ...config, translationEnabled: e.target.checked })}
           label="启用阅读器 DOM 保真段落翻译（原文／译文／双语对照）"
         />
+        <div className="model-fields">
         <Field label="翻译通道">
           <Select
             value={config.translationProvider}
@@ -202,6 +209,7 @@ export function AiSettingsPanel() {
             <option value="ko">한국어 (ko)</option>
           </Select>
         </Field>
+        </div></section>
         <div className="row">
           <Button type="submit" variant="primary" disabled={pending} wrap>
             保存 AI 与翻译设置

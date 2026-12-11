@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -216,13 +217,26 @@ test("Chrome: first NAccount login reaches the workspace, survives reload and re
     const currentUser = () => page.evaluate(async () => (await (await fetch("/api/v1/me")).json()).user);
     const user = await currentUser();
     assert.match(user.username, /^na_[a-f0-9]{32}$/);
+    const account = page.getByRole("button", { name: "账号菜单", exact: true });
+    assert.ok((await account.innerText()).includes("NAccount"));
+    assert.ok(!(await account.innerText()).includes(user.username));
+    await account.click();
+    const menu = page.getByRole("menu", { name: "账号菜单" });
+    assert.ok((await menu.innerText()).includes(user.username));
+    if (process.env.EASYEMAIL_LAYOUT_SHOTS === "1") {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.screenshot({ path: path.join(f.h.directory, "naccount-menu.png") });
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
     assert.equal(user.isAdmin, false);
     assert.equal(page.url(), `${f.h.appOrigin}/`);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
     await page.reload();
     await page.getByRole("navigation", { name: "邮件工作台", exact: true }).waitFor();
     assert.deepEqual(await currentUser(), user);
-    await page.getByRole("button", { name: "退出登录", exact: true }).click();
+    await signOutFromMenu(page);
     await signIn();
     assert.deepEqual(await currentUser(), user);
     assert.equal((await f.h.db.prepare("SELECT count(*) AS n FROM users").first()).n, 1);

@@ -17,17 +17,21 @@ export function Contacts({ visible }: { visible: boolean }) {
       body: { displayName: name, emailAddress: email, note, ...(editing ? { expectedVersion: editing.version } : {}) } });
   }
   const confirm = useConfirmation([list.page, action.locked, visible, editing, name, email, note]);
-  return <Panel className="card" aria-label="联系人管理"><h2>联系人</h2>
+  return <Panel className="card" aria-label="联系人管理"><h2>个人通讯录</h2>
+    <div className="directory-workspace">
+    <div className="directory-editor"><h3>{editing ? '编辑联系人' : '添加联系人'}</h3>
     <form onSubmit={save}><fieldset disabled={action.locked}>
       <Field label="联系人姓名"><Input value={name} maxLength={160} onChange={event => setName(event.target.value)} /></Field>
       <Field label="联系人邮箱"><Input value={email} maxLength={512} required onChange={event => setEmail(event.target.value)} /></Field>
       <Field label="联系人备注"><Textarea value={note} maxLength={2000} onChange={event => setNote(event.target.value)} /></Field>
-      <div className="row"><Button type="submit" wrap>{editing ? "保存联系人修改" : "新增或更新联系人"}</Button>
+      <div className="row"><Button type="submit" variant="primary" wrap>{editing ? "保存联系人修改" : "新增或更新联系人"}</Button>
         {editing && <Button type="button" onClick={() => edit(null)} variant="quiet" wrap>取消编辑联系人</Button>}</div>
     </fieldset></form>
     {action.error && <Notice role="alert" tone="danger">{action.error}</Notice>}
     {action.attempt && <p>联系人操作键：<code data-testid="contact-operation-key">{action.attempt.key}</code></p>}
     {action.locked && !action.pending && <Button onClick={() => action.submit()} wrap>核对并完成原联系人操作</Button>}
+    </div>
+    <div className="directory-results"><h3>联系人列表</h3>
     <form className="row" onSubmit={event => { event.preventDefault(); list.search(query); }}>
       <Field label="搜索联系人"><Input value={query} maxLength={160} onChange={event => setQuery(event.target.value)} /></Field>
       <Button disabled={list.pending || action.locked} type="submit" wrap>搜索联系人</Button>
@@ -46,6 +50,7 @@ export function Contacts({ visible }: { visible: boolean }) {
         }} variant="quiet" wrap>删除联系人 {contact.displayName}</Button></div>
     </article></li>)}</ul>
     {list.page?.nextCursor && <Button disabled={list.pending || action.locked} onClick={list.loadMore} wrap>加载更多联系人</Button>}
+    </div></div>
     <ContactToolsPanel onChanged={list.refresh} />
   </Panel>;
 }

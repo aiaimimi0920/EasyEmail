@@ -1,5 +1,6 @@
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -46,7 +47,7 @@ test("Chrome: subscription browsing is source-exact, complete, private and never
     assert.equal(external.length, 1); assert.match(external[0], /^https:\/\/unsubscribe\.example\.test\//);
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(h.directory, "subscriptions-mobile.png"), fullPage: true });
-    await button(page, "退出登录").click(); await field(page, "用户名").fill(bob.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
+    await signOutFromMenu(page); await field(page, "用户名").fill(bob.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
     await button(page, "订阅邮件").click(); await list.getByText("暂无匹配的订阅", { exact: true }).waitFor();
     assert.equal(await button(list, "查看订阅 Updates").count(), 0); assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
     assert.deepEqual(errors, []); console.log(`Subscriptions browser evidence: ${h.directory}`);

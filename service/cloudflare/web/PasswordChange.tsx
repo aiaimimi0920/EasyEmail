@@ -54,8 +54,9 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
   }
 
   if (authConfig.mode === "naccount") {
-    return <Panel className="card" aria-label="账号安全">
-      <h2>账号安全</h2>
+    return <Panel className="card security-settings" aria-label="账号安全">
+      <h2>登录与访问管理</h2>
+      <h3>NAccount 身份绑定</h3>
       <p>如果当前账号还未绑定 NAccount，请在退出前完成绑定，以便下次访问原邮箱。</p>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       <div className="row">
@@ -65,7 +66,11 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
         <ButtonLink href={authConfig.accountUrl} target="_blank" rel="noopener noreferrer" variant="primary" wrap>
           前往 NAccount 账号中心
         </ButtonLink>
-        <Button type="button" disabled={pending} onClick={() => void revokeAllCredentials()} variant="quiet" wrap>
+      </div>
+      <h3>会话与访问权限</h3>
+      <p>只退出当前 EasyEmail 会话，请打开账号菜单，选择「退出登录」。</p>
+      <div className="row">
+        <Button type="button" disabled={pending} onClick={() => void revokeAllCredentials()} variant="danger" wrap>
           {pending ? "处理中…" : "撤销本应用全部会话与 API Key"}
         </Button>
         <Button type="button" disabled={pending} onClick={() => void ssoLogout(authConfig)} variant="quiet" wrap>
@@ -97,8 +102,8 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
     finally { busy.current = false; setPending(false); }
   }
 
-  return <Panel className="card" aria-label="账号安全">
-    <h2>账号安全</h2>
+  return <Panel className="card password-settings" aria-label="账号安全">
+    <h2>修改密码</h2>
     <form onSubmit={submit}>
       <fieldset disabled={pending}>
         <Field label="当前密码"><Input name="currentPassword" type="password" autoComplete="current-password" maxLength={128} required /></Field>

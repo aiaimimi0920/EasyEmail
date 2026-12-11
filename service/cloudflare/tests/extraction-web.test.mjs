@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -91,7 +92,7 @@ test("Chrome: fresh OTP/link waiting, fixed filters, explicit stop, navigation c
     await page.getByRole("button", { name: "暂停平台同步", exact: true }).waitFor();
     const logoutGate = f.hold("/cf/api/parsed_mails"); gates.push(logoutGate);
     await page.getByRole("button", { name: "等待新结果（60 秒）", exact: true }).click(); await logoutGate.entered;
-    await page.getByRole("button", { name: "退出登录", exact: true }).click();
+    await signOutFromMenu(page);
     await page.getByRole("button", { name: "登录", exact: true }).waitFor();
     const loggedOut = checks.length; logoutGate.release(); await page.waitForTimeout(5300);
     assert.equal(checks.length, loggedOut);

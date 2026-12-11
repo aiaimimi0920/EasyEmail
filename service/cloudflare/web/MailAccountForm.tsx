@@ -34,7 +34,7 @@ export function MailAccountForm({ account, endpoints, disabled, onSave, onDirty,
       {oauth && <p>保存后发起 Google 授权；用户名须与邮箱地址一致</p>}
       {(!oauth || account?.authentication === "google-oauth2" && account.credentialConfigured) && <Checkbox name="enabled" defaultChecked={account?.enabled ?? true} label="允许平台连接" />}
       {account && !oauth && <Checkbox name="forgetCredential" label="忘记凭据（须同时关闭连接）" />}
-      <Button type="submit" disabled={!endpoints.length} wrap>{`保存${separator}${label}`}</Button>
+      <Button type="submit" variant="primary" disabled={!endpoints.length} wrap>{`保存${separator}${label}`}</Button>
     </fieldset>
   </form>;
 }

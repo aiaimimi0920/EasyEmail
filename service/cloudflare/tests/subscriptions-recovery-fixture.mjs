@@ -97,7 +97,7 @@ export async function openRecovery(f) {
     await page.goto(f.h.baseUrl.href);
     await page.getByLabel("用户名", { exact: true }).fill(f.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
-    await button(page, "登录").click(); await button(page, "退出登录").waitFor();
+    await button(page, "登录").click(); await button(page, "账号菜单").waitFor();
     page.on("request", request => { if (request.method() !== "GET") writes.push(request.url()); });
     return { browser, page,
       async verifyReadOnly() {

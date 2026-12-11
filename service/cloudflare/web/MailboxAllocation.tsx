@@ -61,8 +61,18 @@ export function MailboxAllocation({ visible, onCreated, onRefresh }: { visible: 
   const invalidPrefix = naming === 'custom' && (!/^[a-z0-9]{1,30}$/.test(prefix) || selection === 'manual'
     && (!custom || prefix.length < custom.minLength || prefix.length > custom.maxLength));
   return <>
-    <Button disabled={pending} onClick={() => { setError(""); setRefresh((value) => value + 1); creation.refreshHistory(); onRefresh(); }} variant="quiet" wrap>刷新供应商状态</Button>
-    {(providers.length > 0 || !!unresolved) && <form className="row" onSubmit={submit}>
+    <div className="allocation-heading">
+      <svg viewBox="0 0 64 54" aria-hidden="true">
+        <path d="M8 16 32 2l24 14v31H8Z" fill="var(--n-signal-soft)" stroke="currentColor" />
+        <rect x="15" y="9" width="34" height="32" rx="3" fill="var(--n-panel)" stroke="currentColor" />
+        <path d="M26 20h12m-6-6v12" fill="none" stroke="currentColor" strokeWidth="2" />
+        <path d="m8 18 24 16 24-16v28H8Z" fill="var(--n-surface)" stroke="currentColor" />
+        <path d="m8 46 20-14m28 14L36 32" stroke="currentColor" />
+      </svg>
+      <div><h2>添加邮箱</h2><small>分配一个新地址，或恢复已有邮箱。</small></div>
+      <Button disabled={pending} onClick={() => { setError(""); setRefresh((value) => value + 1); creation.refreshHistory(); onRefresh(); }} variant="quiet" wrap>刷新供应商状态</Button>
+    </div>
+    {(providers.length > 0 || !!unresolved) && <form className="allocation-form" onSubmit={submit}>
       <Field label="分配方式"><Select value={selection} disabled={pending || !creation.ready || !!unresolved} onChange={(event) => setSelection(event.target.value as typeof selection)}>
         <option value="manual">手动选择</option><option value="automatic">自动选择</option>
       </Select></Field>
@@ -78,7 +88,7 @@ export function MailboxAllocation({ visible, onCreated, onRefresh }: { visible: 
           {displayedDomains.map((value) => <option key={value}>{value}</option>)}
         </Select></Field>
       </>}
-      <Button disabled={pending || !creation.ready || (!unresolved && (!available || invalidPrefix || selection === "manual" && !domain))} type="submit" wrap>{unresolved ? "检查创建结果" : naming === 'custom' ? '创建自定义邮箱' : selection === "automatic" ? "自动分配邮箱" : "分配随机邮箱"}</Button>
+      <Button variant="primary" disabled={pending || !creation.ready || (!unresolved && (!available || invalidPrefix || selection === "manual" && !domain))} type="submit" wrap>{unresolved ? "检查创建结果" : naming === 'custom' ? '创建自定义邮箱' : selection === "automatic" ? "自动分配邮箱" : "分配随机邮箱"}</Button>
     </form>}
     {selection === "manual" && provider?.allocation.cooldownUntil && <Notice role="status" tone="info">此供应商的新分配冷却至 {dateText(provider.allocation.cooldownUntil)}；已有邮箱不受分配冷却影响</Notice>}
     {unresolved && <Notice role="status" className="creation-status" tone="info">{unresolved}</Notice>}

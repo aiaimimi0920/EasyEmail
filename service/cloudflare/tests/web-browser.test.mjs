@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -21,7 +22,7 @@ test("Chrome: register, cookie login, owned mailbox, one-time API key, revoke, r
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByLabel("邀请口令", { exact: true }).fill(INVITE);
     await page.getByRole("button", { name: "注册", exact: true }).click();
-    await page.getByRole("button", { name: "退出登录", exact: true }).waitFor();
+    await page.getByRole("button", { name: "账号菜单", exact: true }).waitFor();
     const user = await h.db.prepare("SELECT id FROM users WHERE username = 'web-alice'").first();
     await seedMailbox(h, user.id, "web-alice@example.test");
     const other = await h.register("web-bob");
@@ -54,7 +55,7 @@ test("Chrome: register, cookie login, owned mailbox, one-time API key, revoke, r
     assert.equal((await h.request("/api/v1/me", { token })).status, 401);
     await page.screenshot({ path: path.join(h.directory, "web-account.png"), fullPage: true });
 
-    await page.getByRole("button", { name: "退出登录", exact: true }).click();
+    await signOutFromMenu(page);
     await page.getByRole("button", { name: "登录", exact: true }).waitFor();
     await page.reload();
     await page.getByRole("button", { name: "登录", exact: true }).waitFor();

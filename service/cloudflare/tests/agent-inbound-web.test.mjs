@@ -1,5 +1,6 @@
 import { confirmAction, observeConfirmations } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -72,7 +73,7 @@ test("Chrome: unknown inbound creation survives tabs, holds one body/key, GETs r
     assert.equal(keys.length, 2); assert.equal(await t.h.db.prepare("SELECT COUNT(*) n FROM agent_inbound_threads").first("n"), 1);
     failRefresh = false; await region.getByRole("button", { name: "刷新 Agent 缓存", exact: true }).click(); await region.getByRole("button", { name: "任务回复", exact: true }).click();
     await region.getByText("已建入站线程 · 发件身份未验证", { exact: true }).waitFor();
-    const bob = await t.h.register("inbound-browser-bob"); await page.getByRole("button", { name: "退出登录", exact: true }).click();
+    const bob = await t.h.register("inbound-browser-bob"); await signOutFromMenu(page);
     await page.getByLabel("用户名", { exact: true }).fill(bob.username); await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click(); await page.getByText("暂无 Agent 邮箱", { exact: true }).waitFor();
     assert.equal(await region.count(), 0); assert.equal(t.opens.length, 1);

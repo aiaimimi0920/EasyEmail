@@ -1,5 +1,6 @@
 import { confirmAction, observeConfirmations } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -122,7 +123,7 @@ test("Chrome: uncertain review retains original body/key across tabs and reconci
     assert.equal(await recover.count(), 0); assert.equal(await region.getByRole("combobox", { name: "Agent 处理筛选", exact: true }).isEnabled(), true);
     assert.equal(keys.length, 2); assert.equal(expect(await t.message(t.incoming.id)).message.review.revision, 2);
     failRefresh = false; await region.getByRole("button", { name: "刷新 Agent 缓存", exact: true }).click();
-    const bob = await t.h.register("review-browser-bob"); await page.getByRole("button", { name: "退出登录", exact: true }).click();
+    const bob = await t.h.register("review-browser-bob"); await signOutFromMenu(page);
     await page.getByLabel("用户名", { exact: true }).fill(bob.username); await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click(); await accounts.getByText("暂无 Agent 邮箱", { exact: true }).waitFor();
     assert.equal(await region.count(), 0); assert.equal(t.opens.length, 1);

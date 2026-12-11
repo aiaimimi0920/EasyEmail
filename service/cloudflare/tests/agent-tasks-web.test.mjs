@@ -1,5 +1,6 @@
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -69,7 +70,7 @@ test("Chrome: Agent task unknown and malformed receipts preserve one immutable b
     assert.equal(await region.getByLabel("任务主题", { exact: true }).isDisabled(), true);
     valid = true; await recover.click(); await region.getByRole("article", { name: "Agent 任务详情", exact: true }).getByRole("status").filter({ hasText: "等待派发" }).waitFor();
     assert.equal(keys.length, 2); assert.equal(await t.h.db.prepare("SELECT COUNT(*) n FROM agent_threads").first("n"), 1);
-    const bob = await t.h.register("agent-task-web-bob"); await page.getByRole("button", { name: "退出登录", exact: true }).click();
+    const bob = await t.h.register("agent-task-web-bob"); await signOutFromMenu(page);
     await page.getByLabel("用户名", { exact: true }).fill(bob.username); await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click(); await page.getByRole("navigation").getByRole("button", { name: "Agent 任务", exact: true }).click();
     assert.equal(await region.getByRole("article", { name: "Agent 任务详情", exact: true }).count(), 0); assert.equal(await region.getByLabel("任务正文", { exact: true }).inputValue(), "");

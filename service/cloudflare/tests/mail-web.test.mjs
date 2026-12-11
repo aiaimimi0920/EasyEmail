@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -146,7 +147,7 @@ test("Chrome: allocate, sync, text-only mail, fresh extraction, scoped key and r
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(h.directory, "mail-mobile.png"), fullPage: true });
-    await page.getByRole("button", { name: "退出登录", exact: true }).click();
+    await signOutFromMenu(page);
     await page.getByRole("button", { name: "登录", exact: true }).waitFor();
     assert.deepEqual(errors, []);
     console.log(`M2 Chrome evidence: ${h.directory}`);

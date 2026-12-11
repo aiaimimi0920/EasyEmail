@@ -1,5 +1,6 @@
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -68,7 +69,7 @@ test("Chrome: private contact CRUD, conflicts, lost writes, original-key recover
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("contacts"); await field(page, "名称").fill("contacts automation"); await button(page, "创建 Key").click();
     const token = await page.getByTestId("new-key").textContent(); expect(await h.request("/api/v1/contacts", { token, origin: null })); expect(await h.request("/api/v1/mailboxes", { token, origin: null }), 403);
     await page.reload(); await button(page, "联系人").click(); await button(page, "编辑联系人 同邮箱新联系人").waitFor();
-    await button(page, "退出登录").click(); await field(page, "用户名").fill(bob.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
+    await signOutFromMenu(page); await field(page, "用户名").fill(bob.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
     await button(page, "联系人").click(); await page.getByRole("status").filter({ hasText: "已加载 0 位联系人" }).waitFor(); assert.equal(await field(page, "联系人邮箱").inputValue(), "");
     await h.db.batch(Array.from({ length: 52 }, (_, i) => h.db.prepare(`INSERT INTO contacts(user_id,id,display_name,name_key,email_address,version,created_at,updated_at)
       VALUES(?,?,?,?,?,1,unixepoch(),unixepoch())`).bind(bob.id, crypto.randomUUID(), `分页${i}`, `分页${i}`, `p${i}@example.test`)));

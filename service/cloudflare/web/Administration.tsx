@@ -37,9 +37,9 @@ export function Administration() {
   }
 
   return <section aria-label="平台管理">
-    <h2>平台管理</h2>
+    <h2>供应商管理</h2>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}{status && <Notice role="status" tone="info">{status}</Notice>}
-    <div className="row"><Button disabled={pending || editing !== undefined} onClick={() => setEditing(null)} wrap>新增供应商</Button>
+    <div className="row"><Button variant="primary" disabled={pending || editing !== undefined} onClick={() => setEditing(null)} wrap>新增供应商</Button>
       <Button disabled={pending || editing !== undefined} onClick={() => action(load)} variant="quiet" wrap>刷新管理数据</Button></div>
     {editing !== undefined && <ProviderEditor key={editing?.config.id ?? "new"} initial={editing} onCancel={() => setEditing(undefined)}
       onSaved={() => { setEditing(undefined); action(async () => { await load(); setStatus("供应商配置已保存"); }); }} />}
@@ -54,7 +54,7 @@ export function Administration() {
       <div className="row"><Button disabled={pending || editing !== undefined} onClick={() => setEditing(row)} aria-label={`编辑 ${row.config.id}`} variant="quiet" wrap>编辑</Button>
         <Button disabled={pending || editing !== undefined} onClick={() => action(() => probe(row.config.id))} aria-label={`探测 ${row.config.id}`} variant="quiet" wrap>接口探测</Button></div>
     </li>)}</ul>
-    {overview && <Panel className="card"><h3>平台用量</h3><dl>{Object.entries(overview.counts).map(([key, value]) => <div key={key}><dt>{labels[key] ?? key}</dt><dd>{value}</dd></div>)}</dl>
+    {overview && <Panel className="card usage-overview"><h3>平台用量</h3><dl>{Object.entries(overview.counts).map(([key, value]) => <div key={key}><dt>{labels[key] ?? key}</dt><dd>{value}</dd></div>)}</dl>
       <h3>当前硬配额（只读）</h3><dl>{Object.entries(overview.limits).filter(([key]) => key !== "readOnly").map(([key, value]) => <div key={key}><dt>{labels[key] ?? key}</dt><dd>{String(value)}</dd></div>)}</dl></Panel>}
     <Panel className="card"><h3>管理审计</h3><ul>{audit.items.map((row) => <li key={row.id}><div>{row.providerId} · {row.action} · 版本 {row.revision}
       <small>{dateText(row.createdAt)} · {row.actorId}{row.secretAction ? ` · ${row.secretAction}` : ""}{row.error ? ` · ${row.error}` : ""}</small></div></li>)}</ul>

@@ -31,7 +31,7 @@ export function CreationHistory({ visible, refresh, pending, lockedKey, onSelect
     finally { setLoading(false); }
   }
 
-  return <section aria-label="创建历史">
+  return <section className="creation-history" aria-label="创建历史">
     <h3>创建历史</h3>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
     <ul>{page.items.map((row) => <li key={row.id}>

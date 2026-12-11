@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { retentionWebFixture } from "./retention-web-fixture.mjs";
@@ -68,7 +69,7 @@ test("Chrome: an acknowledged pending request can finish later and history opens
     await history.getByRole("button", { name: `查看创建 ${row.mailbox_id}`, exact: true }).click();
     await page.getByRole("button", { name: "用此邮箱写信", exact: true }).waitFor();
     assert.equal(creationCalls(f).length, 1);
-    await page.getByRole("button", { name: "退出登录", exact: true }).click();
+    await signOutFromMenu(page);
     await a.login(page, alice.username);
     await page.getByRole("region", { name: "创建历史", exact: true }).getByText("暂无创建记录", { exact: true }).waitFor();
     assert.equal(await page.getByText(row.address, { exact: true }).count(), 0);

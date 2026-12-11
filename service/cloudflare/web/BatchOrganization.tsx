@@ -14,8 +14,8 @@ export function BatchOrganization({ ids, labels, folders, action, disabled, sele
   return <section aria-label="批量整理">
     <div className="row"><span role="status">已选择 {ids.length} 封（最多 50 封）</span>
       <Button disabled={blocked} onClick={selectPage} variant="quiet" wrap>选择当前页邮件</Button>
-      <Button disabled={blocked || !ids.length} onClick={clear} variant="quiet" wrap>清空选择</Button></div>
-    <fieldset disabled={blocked || !ids.length}>
+      {ids.length > 0 && <Button disabled={blocked} onClick={clear} variant="quiet" wrap>清空选择</Button>}</div>
+    <fieldset hidden={!ids.length} disabled={blocked || !ids.length}>
       <div className="row">
         <Button onClick={() => action.submit(ids, { isRead: true })} wrap>批量标为已读</Button>
         <Button onClick={() => action.submit(ids, { isRead: false })} wrap>批量标为未读</Button>

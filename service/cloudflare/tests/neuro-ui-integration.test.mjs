@@ -41,7 +41,8 @@ test('Web standard controls are package components; native file upload is the de
 });
 
 test('App styles own layout, not a parallel standard-control skin', () => {
-  const styles = ['controls', 'workbench', 'mail-workspace'].map(name => read(`web/styles/${name}.css`)).join('\n');
+  const styles = fs.readdirSync(new URL('web/styles/', root)).filter(name => name.endsWith('.css'))
+    .map(name => read(`web/styles/${name}`)).join('\n');
   assert.doesNotMatch(styles, /--nt-|button\.primary|button\.secondary|input\[type="checkbox"\]/);
   assert.doesNotMatch(read('web/WorkbenchShell.tsx'), /EASYEMAIL \/ WORKSPACE/);
 });
