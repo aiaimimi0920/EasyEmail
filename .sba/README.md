@@ -5,7 +5,7 @@
 
 ## 当前入口与边界
 
-1.0.19 为 `mail.aiaimimi.com` 接入 NAccount 正式 issuer `https://auth.aiaimimi.com`（Authorization Code + S256 PKCE 后端交换、JWKS RS256 与 `/oauth2/v1/userinfo` 联合核验）。使用 `0062_naccount_owner_bindings.sql` 建立显式所有权绑定；不按昵称或邮箱自动认领旧账号，也不改写原密码散列。详见 [NAccount 发布门禁](../docs/naccount-owner-migration.md)。
+1.0.20 补齐 NAccount 首次登录创建独立空账号的路径，用户、绑定和会话原子写入，已有绑定继续使用原账号。需要旧数据时先用原密码登录并显式绑定；不按昵称或邮箱认领旧账号，不改写密码散列，不清空数据或新增迁移。继续使用 1.0.19 接入的正式 issuer `https://auth.aiaimimi.com`（Authorization Code + S256 PKCE 后端交换、JWKS RS256 与 `/oauth2/v1/userinfo` 联合核验）。详见 [NAccount 发布门禁](../docs/naccount-owner-migration.md)。
 
 1.0.18 为 `complete-prewrite-update` 补齐 SBA v3 修复结果契约要求的四项完备检查标识（`unchanged-resources-verified`、`data-preserved`、`repair-completed`、`service-ready`），并支持对已完成备份与双 Worker 发布但因缺少上述标识被执行器标记为 `SBA_RESULT_INVALID` 的父任务，在核验父备份存在且线上公开版本精确匹配父版本后完成受控闭环升级。
 

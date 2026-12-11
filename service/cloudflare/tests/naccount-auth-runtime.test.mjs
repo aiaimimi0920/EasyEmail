@@ -89,7 +89,49 @@ test("approved issuer/subject signs into the bound mailbox with normal cookie an
   assert.equal(row.password_hash, "naccount$managed");
 });
 
-test("unrelated subjects do not inherit an existing user's binding or provision a duplicate", async () => {
+test("first NAccount login creates an isolated account and concurrent repeat logins reuse it", async () => {
+  const before = await f.h.db.prepare("SELECT count(*) AS n FROM users").first();
+  const profile = { sub: "new-naccount-user", email: "new@example.invalid", roles: [] };
+  const logins = await Promise.all(Array.from({ length: 4 }, () => f.complete(f.issueCode(profile))));
+  for (const login of logins) assert.equal(login.status, 200, login.text);
+  const user = logins[0].body.user;
+  assert.match(user.username, /^na_[a-f0-9]{32}$/);
+  for (const login of logins) {
+    assert.deepEqual(login.body.user, user);
+    const me = await f.h.request("/api/v1/me", { cookie: login.cookie });
+    assert.deepEqual(me.body.user, { ...user, isAdmin: false });
+    assert.deepEqual((await f.h.request("/api/v1/mailboxes", { cookie: login.cookie })).body.items, []);
+  }
+  assert.equal((await f.h.db.prepare("SELECT count(*) AS n FROM users").first()).n, before.n + 1);
+  assert.equal((await f.h.db.prepare("SELECT count(*) AS n FROM naccount_owner_bindings WHERE user_id=?").bind(user.id).first()).n, 1);
+  assert.equal((await f.h.db.prepare("SELECT password_hash FROM users WHERE id=?").bind(user.id).first()).password_hash, "naccount$managed");
+  const passwordLogin = await f.h.request("/api/v1/auth/login", {
+    method: "POST", body: { username: user.username, password: PASSWORD },
+  });
+  assert.equal(passwordLogin.status, 401);
+});
+
+test("failed first-login session creation rolls back the new account and binding", async () => {
+  const counts = () => f.h.db.prepare(`SELECT
+    (SELECT count(*) FROM users) AS users,
+    (SELECT count(*) FROM naccount_owner_bindings) AS bindings,
+    (SELECT count(*) FROM sessions) AS sessions`).first();
+  const before = await counts();
+  await f.h.db.prepare(`CREATE TRIGGER reject_test_session BEFORE INSERT ON sessions
+    BEGIN SELECT RAISE(ABORT, 'synthetic session write failure'); END`).run();
+  try {
+    const failed = await f.complete(f.issueCode({ sub: "rollback-new-account", roles: [] }));
+    assert.equal(failed.status, 500);
+    assert.equal(failed.cookie, undefined);
+    assert.deepEqual(await counts(), before);
+  } finally {
+    await f.h.db.prepare("DROP TRIGGER reject_test_session").run();
+  }
+  const retry = await f.complete(f.issueCode({ sub: "rollback-new-account", roles: [] }));
+  assert.equal(retry.status, 200, retry.text);
+});
+
+test("unrelated subjects get independent accounts instead of inheriting a same-name user's binding", async () => {
   await f.seedBound("308008d6-2fad-4585-950a-b9861530cc22", "vmjcv111");
   const first = f.issueCode({
     sub: "308008d6-2fad-4585-950a-b9861530cc22",
@@ -105,11 +147,14 @@ test("unrelated subjects do not inherit an existing user's binding or provision 
   const colliding = f.issueCode({
     sub: "99999999-2fad-4585-950a-b9861530cc99",
     email: "vmjcv111@example.org",
+    nickname: "vmjcv111",
+    preferredUsername: "vmjcv111",
     roles: [],
   });
   const secondLogin = await f.complete(colliding);
-  assert.equal(secondLogin.status, 403);
-  assert.equal(secondLogin.body.error.code, "naccount_binding_required");
+  assert.equal(secondLogin.status, 200, secondLogin.text);
+  assert.notEqual(secondLogin.body.user.id, firstLogin.body.user.id);
+  assert.match(secondLogin.body.user.username, /^na_[a-f0-9]{32}$/);
   assert.equal((await f.h.db.prepare("SELECT count(*) AS n FROM users WHERE username LIKE 'vmjcv111%'").first()).n, 1);
 });
 
@@ -124,8 +169,10 @@ test("bootstrap admin remains usable; local registration, bound password login a
     roles: [],
   });
   const imposterLogin = await f.complete(imposter);
-  assert.equal(imposterLogin.status, 403);
-  assert.equal(imposterLogin.cookie, undefined);
+  assert.equal(imposterLogin.status, 200, imposterLogin.text);
+  assert.notEqual(imposterLogin.body.user.id, adminId);
+  assert.notEqual(imposterLogin.body.user.username, "admin");
+  assert.equal((await f.h.request("/api/v1/me", { cookie: imposterLogin.cookie })).body.user.isAdmin, false);
 
   const sbaAdmin = await f.h.request("/api/v1/auth/login", {
     method: "POST",

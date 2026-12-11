@@ -9,13 +9,13 @@
 
 ## 保持的身份与数据契约
 
-普通 NAccount 登录只能使用已验证的 `(issuer, sub)` 绑定；显示名、昵称、邮箱和 `locale`/`org` 不能作为邮箱所有权证明。不自动创建同名用户，不替换旧密码哈希。不认识的身份统一返回 `naccount_binding_required`，不区分是否存在同名账号。
+普通 NAccount 登录以已验证的 `(issuer, sub)` 为唯一身份。已绑定身份登录原账号；首次登录为该身份创建独立空账号，用户名使用随机 `na_<uuid>`，不采用显示名、昵称、邮箱或 `locale`/`org`，也不按这些字段认领任何旧数据。新用户、绑定和会话在同一个 D1 batch 内写入；并发首次登录复用同一绑定，写入失败整体回滚，不留下孤立用户。已绑定但停用的账号仍拒绝登录，不重新创建账号绕过停用。
 
-首次绑定必须先通过原 EasyEmail 密码建立有效本地会话，再在“账号安全”确认绑定自己的 NAccount。服务端重新校验 session、Origin、目标 user_id、明确 consent 和已验证的 issuer/sub；API key 不能充当绑定会话。数据库唯一约束处理并发和跨用户重复绑定。
+需要保留旧数据时，必须在首次 NAccount 登录前通过原 EasyEmail 密码建立有效本地会话，再在“账号安全”确认绑定自己的 NAccount。登录页明确提示两条路径的区别。服务端重新校验 session、Origin、目标 user_id、明确 consent 和已验证的 issuer/sub；API key 不能充当绑定会话。数据库唯一约束处理并发和跨用户重复绑定。已经创建独立账号的 NAccount 不会通过后续绑定自动合并或转移旧账号数据。
 
 `0062_naccount_owner_bindings.sql` 只新增表和约束，不回填旧的 subject-only 关系。保留 users、password_hash、mailbox、session、API key 原数据。SBA 要求完整 62 项迁移集合和两个数据库完整性检查；不降低快照、备份、保数据或回滚门禁。
 
-未绑定旧用户仍可用原密码登录；绑定后在 NAccount 模式使用 NAccount 登录。关闭 NAccount 模式时保留的旧密码仍可使用，这是本地回退测试，不等同于旧生产制品回滚演练。旧 `user_naccount_identities` 或 `naccount$managed` 账号不自动转成可信绑定，若部署目标存在这类数据，需要单独的所有权恢复计划。
+未绑定旧用户仍可用原密码登录；绑定后在 NAccount 模式使用 NAccount 登录。关闭 NAccount 模式时保留的旧密码仍可使用，这是本地回退测试，不等同于旧生产制品回滚演练。新账号的密码标记为 `naccount$managed`，不能用本地密码登录。旧 `user_naccount_identities` 或其他 issuer 的关系不自动转成当前 issuer 的可信绑定：当前身份可以建立独立空账号，但旧账号及其数据保持原样，恢复旧数据仍须单独证明所有权。此修复不清空数据库、不增加迁移、不修改现有密码、会话或 API key。
 
 ## OIDC 与恢复
 
@@ -24,6 +24,14 @@
 - Hosted callback 的单值 `locale`/`org` 允许但不参与身份判断。未知/重复参数、错误 state/issuer、过期事务在换码前拒绝。
 - 登录配置暂不可用时展示重试，不假定已进入本地登录模式；取消绑定后恢复已有 EasyEmail 会话。
 - Token 请求保持原有 public-client 形式：`client_id`、`code_verifier`，不发送 client secret。不自动切换认证方法，不读取真实密钥。
+
+## 首次登录修复的验证边界
+
+2026-12-11 只读核对生产 marker：`1.0.19` / `4486a77b69445dbfb42acec4a155f0832431b686`，公开登录配置已使用 `https://auth.aiaimimi.com`。原实现只查询现有绑定，缺少首次登录开户路径；新增并发首次登录回归在原实现返回 `403 naccount_binding_required`，修正后通过。清空数据库不能解决这个逻辑缺口。
+
+本地 33 项认证、所有权、回调、测试清单和 Chrome 回归通过，覆盖首次开户、重复/并发登录、会话写失败原子回滚、旧账号显式绑定、同名数据隔离、跨 issuer 隔离、停用拒绝及刷新/退出重登。服务端和 Web 类型检查通过；检查器 19 项通过，`ratchet` 扫描 2424 文件，三个超限档位均为 0，无剩余超限基线债务，未运行 `strict`。测试使用真实本机 Worker/D1/Chrome，但 NAccount 是合成 IdP，不是生产真实账号联测。
+
+本地验证不等于已上线。用户已批准将此修复以 SBA `1.0.20` 提交推送并更新现有 SpringBok 实例，不清空数据、不增加资源、不包含工作区其他订阅功能改动。线上完成状态以固定 SHA 的发布回执和公开版本读回为准，真实 NAccount 登录须单独验证。
 
 ## 可复跑本地验证
 

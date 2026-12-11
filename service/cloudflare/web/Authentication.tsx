@@ -26,6 +26,7 @@ export function Authentication({ authConfig, onAuthenticated }: { authConfig: Au
       <BrandIcon />
       <h1>EasyEmail</h1>
       <h2>账号登录</h2>
+      <p>首次使用 NAccount 登录会创建独立账号。需要保留旧数据？请先使用原 EasyEmail 账号登录并绑定。</p>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       <Button type="button" disabled={pending} onClick={() => void launchNaccount(authConfig)} variant="primary" wrap>
         {pending ? "正在跳转 NAccount…" : "使用 NAccount 登录"}

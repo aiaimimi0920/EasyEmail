@@ -17,12 +17,6 @@ test("only a consenting session can bind its own mailbox; existing password, ses
     await f.h.restart({ NACCOUNT_CONFIG: JSON.stringify(config) });
     const identity = { sub: "synthetic-owner-sub", preferredUsername: "legacy-owner", roles: [] };
     const attempt = (profile, extra = {}, opts = {}) => f.complete({ ...f.issueCode(profile), ...extra }, opts);
-    for (const profile of [identity, { sub: "unknown-profile", email: "unused@example.invalid", roles: [] }]) {
-      const denied = await attempt(profile, {}, { cookie: owner.cookie });
-      assert.equal(denied.status, 403);
-      assert.equal(denied.body.error.code, "naccount_binding_required");
-      assert.equal(denied.cookie, undefined);
-    }
     const link = { bindToUserId: owner.id, consent: true };
     for (const [payload, options] of [[link, {}], [link, { token: key.token }],
       [link, { cookie: other.cookie }], [{ ...link, consent: false }, { cookie: owner.cookie }]]) {
@@ -43,5 +37,30 @@ test("only a consenting session can bind its own mailbox; existing password, ses
     assert.deepEqual(await f.h.db.prepare("SELECT * FROM users WHERE id=?").bind(owner.id).first(), original);
     await localMode();
     assert.equal((await login()).body.user.id, owner.id);
+  } finally { await f.close(); }
+});
+
+test("first login never claims a same-name local mailbox or transfers its ownership afterwards", async () => {
+  const f = await naccountFixture();
+  try {
+    await f.h.restart({ NACCOUNT_CONFIG: JSON.stringify({ enabled: false }) });
+    const owner = await f.h.register("unbound-owner");
+    const mailboxId = await seedMailbox(f.h, owner.id, "unbound-owner@example.invalid");
+    const original = await f.h.db.prepare("SELECT * FROM users WHERE id=?").bind(owner.id).first();
+    await f.h.restart({ NACCOUNT_CONFIG: JSON.stringify({ issuer: ISSUER, clientId: CLIENT_ID }) });
+    const profile = { sub: "same-name-new-identity", preferredUsername: owner.username, nickname: owner.username,
+      email: "unbound-owner@example.invalid", roles: [] };
+    const login = await f.complete(f.issueCode(profile));
+    assert.equal(login.status, 200, login.text);
+    assert.notEqual(login.body.user.id, owner.id);
+    assert.notEqual(login.body.user.username, owner.username);
+    assert.deepEqual((await f.h.request("/api/v1/mailboxes", { cookie: login.cookie })).body.items, []);
+    assert.deepEqual((await f.h.request("/api/v1/mailboxes", { cookie: owner.cookie })).body.items.map(b => b.id), [mailboxId]);
+    const transfer = await f.complete({ ...f.issueCode(profile), bindToUserId: owner.id, consent: true }, { cookie: owner.cookie });
+    assert.equal(transfer.status, 403);
+    assert.equal(transfer.body.error.code, "naccount_binding_required");
+    assert.deepEqual(await f.h.db.prepare("SELECT * FROM users WHERE id=?").bind(owner.id).first(), original);
+    const again = await f.complete(f.issueCode(profile));
+    assert.deepEqual(again.body.user, login.body.user);
   } finally { await f.close(); }
 });

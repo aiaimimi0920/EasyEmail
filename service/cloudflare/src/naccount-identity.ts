@@ -48,7 +48,17 @@ export async function completeNaccountSession(env: Env, config: NaccountRuntimeC
   const now = unixNow();
   const token = randomToken("es_");
   const hash = await tokenHash(token);
-  const [session, user] = await env.DB.batch([
+  const newUserId = crypto.randomUUID();
+  // Provision only a fresh identity, never an account selected by nickname/email or a legacy subject-only row.
+  // D1 executes this batch transactionally: concurrent first logins reuse the binding without orphaning users.
+  const [, , session, user] = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO users(id,username,password_hash,created_at)
+      SELECT ?,?,'naccount$managed',? WHERE NOT EXISTS
+        (SELECT 1 FROM naccount_owner_bindings WHERE issuer=? AND subject=?)`)
+      .bind(newUserId, `na_${newUserId.replaceAll("-", "")}`, now, config.issuer, profile.sub),
+    env.DB.prepare(`INSERT INTO naccount_owner_bindings(issuer,subject,user_id,consented_at)
+      SELECT ?,?,id,? FROM users WHERE id=?`)
+      .bind(config.issuer, profile.sub, now, newUserId),
     env.DB.prepare(`INSERT INTO sessions(token_hash,user_id,created_at,expires_at)
       SELECT ?,u.id,?,? FROM naccount_owner_bindings b JOIN users u ON u.id=b.user_id
       WHERE b.issuer=? AND b.subject=? AND u.status='active' AND u.username<>?`)
