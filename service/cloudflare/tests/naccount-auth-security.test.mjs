@@ -70,17 +70,21 @@ test("disabled EasyEmail accounts cannot sign in or link via NAccount, and hosti
   await f.h.db.prepare("UPDATE users SET status = 'disabled' WHERE id = ?").bind(created.body.user.id).run();
 
   const second = f.issueCode({ sub: "disabled-bound-001", email: "disabled1@aiaimimi.com", roles: ["super_admin"] });
+  const usersBefore = await f.h.db.prepare("SELECT count(*) AS n FROM users").first();
   const denied = await f.complete(second);
   assert.equal(denied.status, 403);
   assert.equal(denied.body.error.code, "naccount_binding_required");
+  assert.equal(denied.cookie, undefined);
+  assert.deepEqual(await f.h.db.prepare("SELECT count(*) AS n FROM users").first(), usersBefore);
 
   const unlinkedDisabledId = crypto.randomUUID();
   await f.h.db.prepare("INSERT INTO users(id, username, password_hash, status, created_at) VALUES (?, 'disabledlegacy', 'scrypt$x', 'disabled', unixepoch())")
     .bind(unlinkedDisabledId).run();
   const linkDisabled = f.issueCode({ sub: "disabled-legacy-sub", email: "disabledlegacy@aiaimimi.com", roles: [] });
-  const deniedLegacy = await f.complete(linkDisabled);
-  assert.equal(deniedLegacy.status, 403);
-  assert.equal(deniedLegacy.body.error.code, "naccount_binding_required");
+  const independent = await f.complete(linkDisabled);
+  assert.equal(independent.status, 200, independent.text);
+  assert.notEqual(independent.body.user.id, unlinkedDisabledId);
+  assert.equal((await f.h.db.prepare("SELECT status FROM users WHERE id=?").bind(unlinkedDisabledId).first()).status, "disabled");
 
   const valid = f.issueCode({ sub: "origin-check-001", email: "origin@aiaimimi.com", roles: [] });
   for (const hostileOrigin of [null, "https://attacker.example", `${f.h.appOrigin}.evil.example`]) {
@@ -105,12 +109,15 @@ test("0062 migration does not trust old unscoped bindings and missing schema rej
     await preMigration.h.db.prepare("INSERT INTO user_naccount_identities(naccount_sub,user_id,created_at,updated_at) VALUES('pre-0060-user','old-id',0,0)").run();
 
     await preMigration.h.migrate();
-    const afterMigrate = await preMigration.complete(attempt);
-    assert.equal(afterMigrate.status, 403);
-    assert.equal(afterMigrate.body.error.code, "naccount_binding_required");
-    assert.equal((await preMigration.h.db.prepare("SELECT user_id FROM user_naccount_identities").first()).user_id, "old-id");
     await preMigration.h.db.prepare("INSERT INTO naccount_owner_bindings VALUES('https://other.invalid','pre-0060-user','old-id',0)").run();
-    assert.equal((await preMigration.complete(preMigration.issueCode({ sub: "pre-0060-user" }))).status, 403);
+    const afterMigrate = await preMigration.complete(attempt);
+    assert.equal(afterMigrate.status, 200, afterMigrate.text);
+    assert.notEqual(afterMigrate.body.user.id, "old-id");
+    assert.match(afterMigrate.body.user.username, /^na_[a-f0-9]{32}$/);
+    assert.equal((await preMigration.h.db.prepare("SELECT user_id FROM user_naccount_identities").first()).user_id, "old-id");
+    const repeated = await preMigration.complete(preMigration.issueCode({ sub: "pre-0060-user" }));
+    assert.deepEqual(repeated.body.user, afterMigrate.body.user);
+    assert.equal((await preMigration.h.db.prepare("SELECT user_id FROM naccount_owner_bindings WHERE issuer='https://other.invalid'").first()).user_id, "old-id");
   } finally {
     await preMigration.close();
   }

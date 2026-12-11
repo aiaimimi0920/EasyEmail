@@ -97,9 +97,7 @@ test("Chrome: legacy password login, explicit owner consent, PKCE callback, cred
     assert.equal(seenAuthRequests[0].screen, "reset");
     assert.equal(seenAuthRequests[0].code_challenge_method, "S256");
 
-    await page.getByRole("button", { name: "使用 NAccount 登录", exact: true }).click();
-    await page.getByRole("link", { name: "Approve NAccount login" }).click();
-    await page.getByRole("alert").filter({ hasText: "无法使用此 NAccount" }).waitFor();
+    await page.getByText("首次使用 NAccount 登录会创建独立账号。需要保留旧数据？请先使用原 EasyEmail 账号登录并绑定。", { exact: true }).waitFor();
     await page.getByRole("button", { name: "使用原 EasyEmail 账号登录" }).click();
     await page.getByLabel("用户名", { exact: true }).fill("vmjcv666");
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
@@ -107,7 +105,7 @@ test("Chrome: legacy password login, explicit owner consent, PKCE callback, cred
     await page.getByRole("button", { name: "账号安全", exact: true }).click();
     const link = page.getByRole("button", { name: "绑定我的 NAccount" });
     await confirmAction(page, () => link.click(), d => d.dismiss());
-    assert.equal(seenAuthRequests.length, 2);
+    assert.equal(seenAuthRequests.length, 1);
     // Cancel at the provider after accepting the local binding dialog.
     await page.route(`${ISSUER}/oauth2/v1/authorize?**`, async route => {
       const params = new URL(route.request().url()).searchParams;
@@ -176,6 +174,56 @@ test("Chrome: legacy password login, explicit owner consent, PKCE callback, cred
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
     await page.screenshot({ path: path.join(f.h.directory, "naccount-login-mobile.png"), fullPage: true });
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    await f.close();
+  }
+});
+
+test("Chrome: first NAccount login reaches the workspace, survives reload and reuses the account after logout", { timeout: 60000 }, async () => {
+  const f = await naccountFixture({ browser: true });
+  let browser;
+  try {
+    browser = await chromium.launch({
+      executablePath: process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe",
+      headless: true,
+    });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(12000);
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.route(`${ISSUER}/oauth2/v1/authorize?**`, async route => {
+      const params = new URL(route.request().url()).searchParams;
+      assert.equal(params.get("code_challenge_method"), "S256");
+      const issued = f.issueCode({ sub: "browser-first-login", roles: [], codeChallenge: params.get("code_challenge") });
+      const callback = new URL(params.get("redirect_uri"));
+      callback.search = new URLSearchParams({ code: issued.code, state: params.get("state"), iss: ISSUER }).toString();
+      await route.fulfill({ contentType: "text/html",
+        body: `<a href="${callback.href.replaceAll("&", "&amp;")}">Approve new account</a>` });
+    });
+    const signIn = async () => {
+      await page.getByRole("button", { name: "使用 NAccount 登录", exact: true }).click();
+      await page.getByRole("link", { name: "Approve new account", exact: true }).click();
+      await page.getByRole("navigation", { name: "邮件工作台", exact: true }).waitFor();
+    };
+    await page.goto(f.h.baseUrl.href);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    await signIn();
+    const currentUser = () => page.evaluate(async () => (await (await fetch("/api/v1/me")).json()).user);
+    const user = await currentUser();
+    assert.match(user.username, /^na_[a-f0-9]{32}$/);
+    assert.equal(user.isAdmin, false);
+    assert.equal(page.url(), `${f.h.appOrigin}/`);
+    assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+    await page.reload();
+    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).waitFor();
+    assert.deepEqual(await currentUser(), user);
+    await page.getByRole("button", { name: "退出登录", exact: true }).click();
+    await signIn();
+    assert.deepEqual(await currentUser(), user);
+    assert.equal((await f.h.db.prepare("SELECT count(*) AS n FROM users").first()).n, 1);
+    assert.equal((await f.h.db.prepare("SELECT count(*) AS n FROM naccount_owner_bindings").first()).n, 1);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
