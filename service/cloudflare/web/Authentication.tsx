@@ -6,36 +6,28 @@ import { startNaccountLogin, type AuthConfig, type NaccountAuthConfig } from "./
 
 export function Authentication({ authConfig, onAuthenticated }: { authConfig: AuthConfig; onAuthenticated: (user: User) => void }) {
   const [registering, setRegistering] = useState(false);
-  const [legacy, setLegacy] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
-  async function launchNaccount(config: NaccountAuthConfig, screen?: "reset") {
+  async function launchNaccount(config: NaccountAuthConfig) {
     setPending(true);
     setError("");
     try {
-      await startNaccountLogin(config, screen);
+      await startNaccountLogin(config);
     } catch (failure) {
       setError(errorMessage(failure));
       setPending(false);
     }
   }
 
-  if (authConfig.mode === "naccount" && !legacy) {
+  if (authConfig.mode === "naccount") {
     return <Panel className="card auth">
       <BrandIcon />
       <h1>EasyEmail</h1>
       <h2>账号登录</h2>
-      <p>首次使用 NAccount 登录会创建独立账号。需要保留旧数据？请先使用原 EasyEmail 账号登录并绑定。</p>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       <Button type="button" disabled={pending} onClick={() => void launchNaccount(authConfig)} variant="primary" wrap>
         {pending ? "正在跳转 NAccount…" : "使用 NAccount 登录"}
-      </Button>
-      <Button type="button" disabled={pending} onClick={() => { setLegacy(true); setError(""); }} variant="quiet" wrap>
-        使用原 EasyEmail 账号登录
-      </Button>
-      <Button type="button" disabled={pending} onClick={() => void launchNaccount(authConfig, "reset")} variant="quiet" wrap>
-        找回密码
       </Button>
     </Panel>;
   }
@@ -67,9 +59,8 @@ export function Authentication({ authConfig, onAuthenticated }: { authConfig: Au
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       <Button type="submit" disabled={pending} variant="primary" wrap>{pending ? "处理中…" : registering ? "注册" : "登录"}</Button>
     </form>
-    {legacy ? <Button disabled={pending} onClick={() => { setLegacy(false); setError(""); }} variant="quiet" wrap>返回 NAccount 登录</Button> :
     <Button disabled={pending} onClick={() => { setRegistering(!registering); setError(""); }} variant="quiet" wrap>
       {registering ? "返回登录" : "使用邀请口令注册"}
-    </Button>}
+    </Button>
   </Panel>;
 }

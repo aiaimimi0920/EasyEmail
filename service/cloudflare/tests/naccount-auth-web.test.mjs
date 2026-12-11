@@ -1,24 +1,16 @@
 import assert from "node:assert/strict";
-import { scryptSync } from "node:crypto";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { confirmAction } from "./confirmation-driver.mjs";
 import { CLIENT_ID, ISSUER, naccountFixture } from "./naccount-auth-fixture.mjs";
-import { newKey, PASSWORD, seedMailbox } from "./runtime-harness.mjs";
+import { INVITE, newKey, PASSWORD, seedMailbox } from "./runtime-harness.mjs";
 
-test("Chrome: legacy password login, explicit owner consent, PKCE callback, credential revoke and SSO logout", { timeout: 90000 }, async () => {
+test("Chrome: NAccount-only login, existing session binding, PKCE callback, credential revoke and SSO logout", { timeout: 90000 }, async () => {
   const f = await naccountFixture({ browser: true });
   let browser;
   let page;
   try {
-    const legacyId = crypto.randomUUID();
-    const salt = "abcdef0123456789abcdef0123456789";
-    const derived = scryptSync(PASSWORD, salt, 32, { N: 16384, r: 8, p: 5, maxmem: 33554432 }).toString("hex");
-    await f.h.db.prepare("INSERT INTO users(id, username, password_hash, status, created_at) VALUES (?, 'vmjcv666', ?, 'active', unixepoch())")
-      .bind(legacyId, `scrypt$16384$8$5$${salt}$${derived}`).run();
-    await seedMailbox(f.h, legacyId, "vmjcv666@aiaimimi.com");
-
     browser = await chromium.launch({
       executablePath: process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe",
       headless: true,
@@ -33,14 +25,14 @@ test("Chrome: legacy password login, explicit owner consent, PKCE callback, cred
     await page.route((url) => url.origin === ISSUER && ["/login", "/oauth2/v1/authorize"].includes(url.pathname), async (route) => {
       const url = new URL(route.request().url());
       seenAuthRequests.push(Object.fromEntries(url.searchParams.entries()));
-      const screen = url.searchParams.get("screen");
-      assert.equal(url.pathname, screen === "reset" ? "/login" : "/oauth2/v1/authorize");
-      if (screen === "reset") {
+      assert.equal(url.pathname, "/oauth2/v1/authorize");
+      assert.equal(url.searchParams.has("screen"), false);
+      if (seenAuthRequests.length === 1) {
         const deniedUrl = new URL(url.searchParams.get("redirect_uri"));
         deniedUrl.search = new URLSearchParams({ error: "access_denied", state: url.searchParams.get("state") }).toString();
         await route.fulfill({
           contentType: "text/html",
-          body: `<!doctype html><html><body><a href="${deniedUrl.href.replaceAll("&", "&amp;")}">Cancel reset</a></body></html>`,
+          body: `<!doctype html><html><body><a href="${deniedUrl.href.replaceAll("&", "&amp;")}">Cancel login</a></body></html>`,
         });
         return;
       }
@@ -89,19 +81,30 @@ test("Chrome: legacy password login, explicit owner consent, PKCE callback, cred
     assert.equal(await page.getByLabel("用户名", { exact: true }).count(), 0);
     assert.equal(await page.getByLabel("密码", { exact: true }).count(), 0);
 
-    await page.getByRole("button", { name: "找回密码", exact: true }).click();
-    await page.getByRole("link", { name: "Cancel reset" }).click();
+    const panel = page.locator(".auth");
+    assert.equal(await panel.getByRole("button").count(), 1);
+    assert.equal(await panel.locator("form, input, a").count(), 0);
+    assert.doesNotMatch(await panel.innerText(), /原 EasyEmail 账号|找回密码/);
+    await loginButton.click();
+    await page.getByRole("link", { name: "Cancel login" }).click();
     await page.getByRole("alert").filter({ hasText: "已取消 NAccount 登录授权" }).waitFor();
     assert.equal(page.url(), `${f.h.appOrigin}/`);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
-    assert.equal(seenAuthRequests[0].screen, "reset");
+    assert.equal(seenAuthRequests[0].prompt, undefined);
     assert.equal(seenAuthRequests[0].code_challenge_method, "S256");
 
-    await page.getByText("首次使用 NAccount 登录会创建独立账号。需要保留旧数据？请先使用原 EasyEmail 账号登录并绑定。", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "使用原 EasyEmail 账号登录" }).click();
-    await page.getByLabel("用户名", { exact: true }).fill("vmjcv666");
-    await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
-    await page.getByRole("button", { name: "登录", exact: true }).click();
+    // A session created before the switch can still explicitly bind its own mailbox.
+    await f.h.restart({ NACCOUNT_CONFIG: JSON.stringify({ enabled: false }) });
+    const ownerId = await page.evaluate(async body => {
+      const response = await fetch("/api/v1/auth/register", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+      if (response.status !== 201) throw new Error(`Local registration failed: ${response.status}`);
+      return (await response.json()).user.id;
+    }, { username: "vmjcv666", password: PASSWORD, invite: INVITE });
+    await seedMailbox(f.h, ownerId, "vmjcv666@aiaimimi.com");
+    await f.h.restart({ NACCOUNT_CONFIG: JSON.stringify({ issuer: ISSUER, clientId: CLIENT_ID }) });
+    await page.reload();
     await page.getByRole("button", { name: "账号安全", exact: true }).click();
     const link = page.getByRole("button", { name: "绑定我的 NAccount" });
     await confirmAction(page, () => link.click(), d => d.dismiss());

@@ -46,11 +46,12 @@ const callback = extra => `?${new URLSearchParams({
 
 test("authorization stays on issuer's official path with S256 and exact callback", async () => {
   const c = client();
-  await c.auth.startNaccountLogin(config, undefined, "synthetic-owner");
+  await c.auth.startNaccountLogin(config, "synthetic-owner");
   const url = new URL(c.redirects[0]);
   const stored = JSON.parse(c.storage.get(key));
   assert.equal(url.origin, config.issuer);
   assert.equal(url.pathname, "/oauth2/v1/authorize");
+  assert.equal(url.searchParams.has("screen"), false);
   assert.equal(url.searchParams.get("redirect_uri"), config.redirectUri);
   assert.equal(url.searchParams.get("state"), stored.state);
   assert.equal(url.searchParams.get("prompt"), "select_account");

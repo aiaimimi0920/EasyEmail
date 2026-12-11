@@ -17,12 +17,14 @@ function credentials(body: Record<string, unknown>, registering: boolean): { use
   return { username, password };
 }
 
-function insertSession(env: Env, hash: string, userId: string, now: number, passwordHash: string, legacyOnly = false): D1PreparedStatement {
+function insertSession(env: Env, hash: string, userId: string, now: number, passwordHash: string, adminUsername?: string): D1PreparedStatement {
+  // In NAccount mode, recheck the SpringBok bootstrap account and role at the session write.
+  const adminGuard = adminUsername
+    ? "AND username=? AND EXISTS (SELECT 1 FROM platform_admins a WHERE a.user_id=users.id)"
+    : "";
   return env.DB.prepare(`INSERT INTO sessions(token_hash, user_id, created_at, expires_at) SELECT ?,?,?,?
-    WHERE EXISTS (SELECT 1 FROM users WHERE id=? AND status='active' AND password_hash=?
-      ${legacyOnly ? `AND NOT EXISTS (SELECT 1 FROM naccount_owner_bindings b WHERE b.user_id=users.id)
-        AND NOT EXISTS (SELECT 1 FROM user_naccount_identities i WHERE i.user_id=users.id)` : ""})`)
-    .bind(hash, userId, now, now + SESSION_SECONDS, userId, passwordHash);
+    WHERE EXISTS (SELECT 1 FROM users WHERE id=? AND status='active' AND password_hash=? ${adminGuard})`)
+    .bind(hash, userId, now, now + SESSION_SECONDS, userId, passwordHash, ...(adminUsername ? [adminUsername] : []));
 }
 
 function pruneSessions(env: Env, userId: string, hash: string): D1PreparedStatement {
@@ -39,6 +41,7 @@ export async function signIn(request: Request, env: Env, registering: boolean): 
   const body = await readJson(request);
   const { username, password } = credentials(body, registering);
   await rateLimit(env, "auth-account", username, 5);
+  if (naccount && username !== naccount.bootstrapAdminUsername) throw new HttpError(403, "naccount_login_required");
   const now = unixNow();
   const token = randomToken("es_");
   const hash = await tokenHash(token);
@@ -70,7 +73,7 @@ export async function signIn(request: Request, env: Env, registering: boolean): 
     if (!verified || !user || user.status !== "active") throw new HttpError(401, "invalid_credentials");
     userId = user.id;
     const results = await env.DB.batch([
-      insertSession(env, hash, userId, now, user.password_hash, !!naccount && username !== naccount.bootstrapAdminUsername),
+      insertSession(env, hash, userId, now, user.password_hash, naccount?.bootstrapAdminUsername),
       pruneSessions(env, userId, hash),
     ]);
     if (!results[0].meta.changes) throw new HttpError(401, "invalid_credentials");

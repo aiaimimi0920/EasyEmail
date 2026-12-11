@@ -16,7 +16,7 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
     if (busy.current || !await confirm(`允许随后在 ${config.issuer} 选择的 NAccount 登录当前 EasyEmail 账号并访问其邮箱？请只选择你自己的账号。`) || busy.current) return;
     busy.current = true;
     setPending(true);
-    try { await startNaccountLogin(config, undefined, userId); }
+    try { await startNaccountLogin(config, userId); }
     catch (failure) { setError(errorMessage(failure)); busy.current = false; setPending(false); }
   }
 
@@ -56,7 +56,7 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
   if (authConfig.mode === "naccount") {
     return <Panel className="card" aria-label="账号安全">
       <h2>账号安全</h2>
-      <p>未绑定的旧账号可以继续使用原密码。绑定后请通过 NAccount 登录。</p>
+      <p>如果当前账号还未绑定 NAccount，请在退出前完成绑定，以便下次访问原邮箱。</p>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       <div className="row">
         <Button type="button" disabled={pending} onClick={() => void link(authConfig)} variant="quiet" wrap>

@@ -23,7 +23,13 @@ test("only a consenting session can bind its own mailbox; existing password, ses
       assert.ok([400, 401, 403].includes((await attempt(identity, payload, options)).status));
     }
     const login = () => f.h.request("/api/v1/auth/login", { method: "POST", body: { username: owner.username, password: PASSWORD } });
-    assert.equal((await login()).status, 200);
+    const expectPasswordBlocked = async () => {
+      const response = await login();
+      assert.equal(response.status, 403);
+      assert.equal(response.body.error.code, "naccount_login_required");
+      assert.equal(response.cookie, undefined);
+    };
+    await expectPasswordBlocked();
     const outcomes = await Promise.all([identity, { ...identity, sub: "different-owner-sub" }].map(
       (profile) => attempt(profile, link, { cookie: owner.cookie })));
     assert.deepEqual(outcomes.map(r => r.status).sort(), [200, 403]);
@@ -31,7 +37,7 @@ test("only a consenting session can bind its own mailbox; existing password, ses
     assert.equal((await attempt(winner, { ...link, bindToUserId: other.id }, { cookie: other.cookie })).status, 403);
     const signedIn = await attempt(winner);
     assert.equal(signedIn.body.user.id, owner.id);
-    assert.equal((await login()).status, 401, "bound accounts cannot use the migration login");
+    await expectPasswordBlocked();
     assert.equal((await f.h.request("/api/v1/me", { cookie: owner.cookie })).body.user.id, owner.id);
     assert.deepEqual((await f.h.request("/api/v1/mailboxes", { token: key.token, origin: null })).body.items.map(b => b.id), [box]);
     assert.deepEqual(await f.h.db.prepare("SELECT * FROM users WHERE id=?").bind(owner.id).first(), original);
