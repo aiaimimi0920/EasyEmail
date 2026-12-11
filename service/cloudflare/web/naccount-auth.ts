@@ -87,7 +87,7 @@ export function discardNaccountReturn(): void {
   captured = null;
 }
 
-export async function startNaccountLogin(config: NaccountAuthConfig, screen?: "reset", bindToUserId?: string): Promise<void> {
+export async function startNaccountLogin(config: NaccountAuthConfig, bindToUserId?: string): Promise<void> {
   const state = randomHex(32);
   const verifier = randomHex(32);
   const challenge = await pkceChallenge(verifier);
@@ -102,7 +102,7 @@ export async function startNaccountLogin(config: NaccountAuthConfig, screen?: "r
     redirectUri: config.redirectUri,
   };
   sessionStorage.setItem(key, JSON.stringify(transaction));
-  const url = new URL(screen === "reset" ? "/login" : "/oauth2/v1/authorize", config.issuer);
+  const url = new URL("/oauth2/v1/authorize", config.issuer);
   url.search = new URLSearchParams({
     client_id: config.clientId,
     redirect_uri: config.redirectUri,
@@ -113,7 +113,6 @@ export async function startNaccountLogin(config: NaccountAuthConfig, screen?: "r
     code_challenge_method: "S256",
     locale: "zh",
   }).toString();
-  if (screen) url.searchParams.set("screen", screen);
   if (bindToUserId) url.searchParams.set("prompt", "select_account");
   window.location.assign(url.href);
 }

@@ -108,7 +108,9 @@ test("first NAccount login creates an isolated account and concurrent repeat log
   const passwordLogin = await f.h.request("/api/v1/auth/login", {
     method: "POST", body: { username: user.username, password: PASSWORD },
   });
-  assert.equal(passwordLogin.status, 401);
+  assert.equal(passwordLogin.status, 403);
+  assert.equal(passwordLogin.body.error.code, "naccount_login_required");
+  assert.equal(passwordLogin.cookie, undefined);
 });
 
 test("failed first-login session creation rolls back the new account and binding", async () => {
@@ -158,9 +160,18 @@ test("unrelated subjects get independent accounts instead of inheriting a same-n
   assert.equal((await f.h.db.prepare("SELECT count(*) AS n FROM users WHERE username LIKE 'vmjcv111%'").first()).n, 1);
 });
 
-test("bootstrap admin remains usable; local registration, bound password login and managed password changes stay blocked", async () => {
+test("password login requires both the bootstrap username and platform admin role; registration and password changes stay blocked", async () => {
+  const login = (username, password = PASSWORD) => f.h.request("/api/v1/auth/login", {
+    method: "POST", body: { username, password },
+  });
   const adminId = await insertLocalUser(f.h.db, "admin");
+  const noRole = await login("admin");
+  assert.equal(noRole.status, 401);
+  assert.equal(noRole.cookie, undefined);
   await f.h.db.prepare("INSERT INTO platform_admins(user_id, created_at) VALUES (?, unixepoch())").bind(adminId).run();
+  assert.equal((await login("admin", "incorrect")).status, 401);
+  const otherAdmin = await insertLocalUser(f.h.db, "another-admin");
+  await f.h.db.prepare("INSERT INTO platform_admins(user_id, created_at) VALUES (?, unixepoch())").bind(otherAdmin).run();
 
   const imposter = f.issueCode({
     sub: "4629b8f3-1be5-43fc-af45-aea89a40e90b",
@@ -174,10 +185,7 @@ test("bootstrap admin remains usable; local registration, bound password login a
   assert.notEqual(imposterLogin.body.user.username, "admin");
   assert.equal((await f.h.request("/api/v1/me", { cookie: imposterLogin.cookie })).body.user.isAdmin, false);
 
-  const sbaAdmin = await f.h.request("/api/v1/auth/login", {
-    method: "POST",
-    body: { username: "admin", password: PASSWORD },
-  });
+  const sbaAdmin = await login("admin");
   assert.equal(sbaAdmin.status, 200, sbaAdmin.text);
   assert.equal(sbaAdmin.body.user.id, adminId);
 
@@ -188,12 +196,12 @@ test("bootstrap admin remains usable; local registration, bound password login a
   assert.equal(blockedReg.status, 403);
   assert.equal(blockedReg.body.error.code, "naccount_login_required");
 
-  const blockedLogin = await f.h.request("/api/v1/auth/login", {
-    method: "POST",
-    body: { username: "vmjcv666", password: PASSWORD },
-  });
-  assert.equal(blockedLogin.status, 401);
-  assert.equal(blockedLogin.body.error.code, "invalid_credentials");
+  for (const username of ["vmjcv666", "another-admin", "unknown-user"]) {
+    const blockedLogin = await login(username);
+    assert.equal(blockedLogin.status, 403);
+    assert.equal(blockedLogin.body.error.code, "naccount_login_required");
+    assert.equal(blockedLogin.cookie, undefined);
+  }
 
   const blockedPw = await f.h.request("/api/v1/account/password", {
     method: "POST",
