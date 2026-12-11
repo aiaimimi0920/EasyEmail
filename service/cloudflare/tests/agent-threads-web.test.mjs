@@ -1,5 +1,6 @@
 import { confirmAction, observeConfirmations } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -84,7 +85,7 @@ test("Chrome: unknown thread writes retain one body/key through navigation, reco
     assert.equal(keys.length, 2); assert.equal(expect(await t.thread(task.id)).thread.management.revision, 2);
     failRefresh = false; await region.getByRole("button", { name: "刷新 Agent 线程", exact: true }).click();
     await detail.getByRole("status").filter({ hasText: "已归档" }).waitFor();
-    const bob = await t.h.register("thread-browser-bob"); await page.getByRole("button", { name: "退出登录", exact: true }).click();
+    const bob = await t.h.register("thread-browser-bob"); await signOutFromMenu(page);
     await page.getByLabel("用户名", { exact: true }).fill(bob.username); await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.getByRole("navigation").getByRole("button", { name: "Agent 线程", exact: true }).click(); await region.getByText("暂无 Agent 线程", { exact: true }).waitFor();
     assert.equal(await detail.count(), 0); assert.equal(t.opens.length, 0);

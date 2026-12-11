@@ -17,7 +17,7 @@ test("Chrome: configure authorized 215.im, allocate with actual expiry, resume c
     page.on("request", request => { if (!request.url().startsWith(h.baseUrl.origin)) external.push(request.url()); });
     await page.goto(h.baseUrl.href);
     await page.getByLabel("用户名", { exact: true }).fill("im215-web-admin"); await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
-    await page.getByRole("button", { name: "登录", exact: true }).click(); await page.getByRole("button", { name: "退出登录", exact: true }).waitFor();
+    await page.getByRole("button", { name: "登录", exact: true }).click(); await page.getByRole("button", { name: "账号菜单", exact: true }).waitFor();
     await page.getByRole("combobox", { name: "域名", exact: true }).locator("option").filter({ hasText: "im215.example.test" }).waitFor({ state: "attached" });
     const startup = f.calls.length;
     await page.getByRole("button", { name: "平台管理", exact: true }).click(); await page.getByRole("heading", { name: "平台用量", exact: true }).waitFor();

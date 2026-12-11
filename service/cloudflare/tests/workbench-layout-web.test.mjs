@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { test } from 'node:test';
+import { chromium } from 'playwright-core';
+import { createHarness, PASSWORD } from './runtime-harness.mjs';
+import { providerFixture } from './provider-fixture.mjs';
+
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const views = ['邮箱管理', '聚合收件箱', '写信与发送记录', '联系人', '订阅邮件', '收件规则', '普通邮箱',
+  'Agent 服务', 'Agent 邮箱', 'Agent 任务', 'Agent 线程', 'WorkBuddy 邮箱', 'AI 与翻译设置', 'API Key', '账号安全', '平台管理'];
+
+test('Workbench: responsive sections and keyboard accessible account menu for long identities', { timeout: 180000 }, async () => {
+  const fixture = await providerFixture();
+  let browser, h;
+  try {
+    h = await createHarness(fixture.bindings, true);
+    const user = await h.register('long-account-' + 'x'.repeat(51));
+    await h.db.prepare('INSERT INTO platform_admins(user_id, created_at) VALUES (?, unixepoch())').bind(user.id).run();
+    browser = await chromium.launch({ executablePath: process.env.EASYEMAIL_CHROME_PATH
+      ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+    const page = await browser.newPage();
+    const errors = [], overflows = [];
+    page.setDefaultTimeout(10000);
+    page.on('pageerror', error => errors.push(error.message));
+    const shot = async name => {
+      if (process.env.EASYEMAIL_LAYOUT_SHOTS === '1') await page.screenshot({ path: path.join(h.directory, name + '.png') });
+    };
+    console.log('Workbench layout evidence:', h.directory);
+    await page.goto(h.baseUrl.href);
+    await page.getByLabel('用户名', { exact: true }).fill(user.username);
+    await page.getByLabel('密码', { exact: true }).fill(PASSWORD);
+    await button(page, '登录').click();
+    const nav = page.getByRole('navigation', { name: '邮件工作台' });
+    await nav.waitFor();
+    const trigger = button(page, '账号菜单');
+    const popup = page.getByRole('menu', { name: '账号菜单' });
+    const logout = page.getByRole('menuitem', { name: '退出登录', exact: true });
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [i, name] of views.entries()) {
+        await button(nav, name).click();
+        await page.getByRole('heading', { name: name + '工作区', exact: true }).waitFor();
+        await page.locator('#workspace-content h2:visible').first().waitFor();
+        const admin = page.getByRole('region', { name: '平台管理', exact: true });
+        assert.equal(await admin.count(), name === '平台管理' ? 1 : 0, name + ' must not retain an orphan admin panel');
+        if (name === '邮箱管理') {
+          await button(page, '分配随机邮箱').waitFor();
+          assert.equal(await page.getByLabel('已有邮箱地址', { exact: true }).isVisible(), false);
+        }
+        if (name === '聚合收件箱') {
+          assert.equal(await button(page, '批量归档').isVisible(), false);
+          const sender = page.getByLabel('发件人筛选', { exact: true });
+          assert.equal(await sender.isVisible(), false);
+          await button(page, '更多筛选').click();
+          await sender.fill('news@example.test');
+          await button(page, '收起筛选').click();
+          assert.equal(await sender.inputValue(), 'news@example.test');
+        }
+        await shot(`view-${width}-${i}`);
+        const tooWide = await page.evaluate(() => ['html', '.workbench-rail', '#workspace-content'].filter(selector => {
+          const node = document.querySelector(selector);
+          return node.scrollWidth > node.clientWidth + 1;
+        }));
+        if (tooWide.length) overflows.push({ width, name, tooWide });
+      }
+    }
+    assert.deepEqual(overflows, []);
+    await button(page, '全部导航').click();
+    await button(nav, '邮箱管理').click();
+    assert.equal(await page.getByRole('button', { name: '新增供应商', exact: true }).count(), 0);
+    assert.equal(await button(page, '全部导航').getAttribute('aria-expanded'), 'false');
+    for (const width of [390, 1440, 1024]) {
+      await page.setViewportSize({ width, height: 800 });
+      if (width === 1024) await button(page, '收起导航').click();
+      assert.equal(await page.getByText('退出登录', { exact: true }).count(), 0);
+      await trigger.press('Enter');
+      await popup.waitFor();
+      await logout.waitFor();
+      assert.ok((await popup.innerText()).includes(user.username));
+      assert.ok(await popup.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && el.scrollWidth <= el.clientWidth;
+      }));
+      await shot('menu-' + width);
+      await page.keyboard.press('Escape');
+      await popup.waitFor({ state: 'hidden' });
+      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '账号菜单');
+    }
+    await trigger.click();
+    await popup.getByRole('menuitem', { name: /账号安全/ }).click();
+    await page.getByRole('region', { name: '账号安全' }).waitFor();
+    await trigger.click();
+    await logout.click();
+    await button(page, '登录').waitFor();
+    assert.deepEqual(errors, []);
+  } finally { await browser?.close(); await h?.close(); await fixture.close(); }
+});

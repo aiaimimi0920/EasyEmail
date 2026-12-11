@@ -34,22 +34,27 @@ export function NormalAccounts({ visible, authorizedId }: { visible: boolean; au
     setComposerReply(next);
   }, [reply.request]);
   const confirm = useConfirmation([account, locked, dirty, visible]);
-  return <Panel className="card" aria-label="普通邮箱" hidden={!visible}><h2>普通邮箱</h2>
+  return <Panel className="card" aria-label="普通邮箱" hidden={!visible}><h2>邮箱连接与配置</h2>
+    <div className="account-workspace">
+    <div className="account-directory">
     <div className="row"><Button disabled={locked || dirty} onClick={() => state.choose(null)} variant="quiet" wrap>添加普通邮箱</Button>
       <Button disabled={locked || dirty} onClick={() => void state.refresh()} variant="quiet" wrap>刷新普通邮箱</Button></div>
     {state.error && <Notice role="alert" tone="danger">{state.error}</Notice>}{state.notice && <Notice role="status" tone="info">{state.notice}</Notice>}
     <ul>{state.page?.items.map(row => <li key={row.id}><div>
-      <Button disabled={locked || dirty} onClick={() => state.choose(row)} variant="quiet" wrap>{row.displayName || row.emailAddress}</Button>
+      <Button aria-pressed={account?.id === row.id} disabled={locked || dirty} onClick={() => state.choose(row)} variant="quiet" wrap>{row.displayName || row.emailAddress}</Button>
       <small>{row.emailAddress} · {row.enabled ? "允许连接" : "已停用"}</small>
     </div></li>)}</ul>
     {state.page?.items.length === 0 && <p>暂无普通邮箱</p>}
     {state.page?.nextCursor && <Button disabled={locked} onClick={() => void state.more()} wrap>加载更多普通邮箱</Button>}
+    </div>
+    <div className="account-editor">
     {dirty && <Notice role="status" tone="info">配置有未保存修改</Notice>}
     {state.endpoints !== null && <NormalAccountForm key={formKey} account={account}
       endpoints={state.endpoints} disabled={locked} onDirty={() => setDirtyForm(formKey)} onSave={body => void state.write({ path: `/normal-accounts/${account?.id ?? state.newId}`,
         method: "PUT", key: crypto.randomUUID(), body })} />}
     {state.endpoints?.length === 0 && <Notice role="status" tone="info">尚未配置 IMAP 服务器</Notice>}
     {state.unconfirmed && <Button disabled={state.pending} onClick={() => void state.write()} wrap>核对原账号操作</Button>}
+    </div></div>
     {account && <section aria-label="普通邮箱连接状态"><h3>连接状态</h3>
       <p>凭据：{account.credentialConfigured ? "已加密保存" : "未保存"} · 版本 {account.revision}</p>
       <p>最近检查：{dateText(account.testedAt)}</p>

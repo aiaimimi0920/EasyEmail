@@ -26,6 +26,7 @@ test("Chrome: source-qualified selection batches temporary and two ordinary acco
     assert.equal(await t.h.db.prepare("SELECT COUNT(*) n FROM normal_message_labels").first("n"), 4);
     await button(inbox, "选择当前页邮件").click(); await combo(inbox, "批量目标文件夹").selectOption(t.folder);
     await button(inbox, "批量移动位置").click(); await inbox.getByRole("status").filter({ hasText: "已加载 0 封" }).waitFor();
+    await button(inbox, "更多筛选").click();
     await combo(inbox, "自定义文件夹筛选").selectOption(t.folder); await button(inbox, "搜索邮件").click();
     await inbox.getByRole("status").filter({ hasText: "已加载 5 封" }).waitFor(); await button(inbox, "选择当前页邮件").click();
     const before = writes.length; await confirmAction(page, async () => { await button(inbox, "批量移到平台回收站").click(); }, dialog => dialog.dismiss());

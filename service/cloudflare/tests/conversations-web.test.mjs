@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -41,7 +42,7 @@ test("Chrome: conversation search expands complete cached groups, paginates memb
     await button(page, "会话视图").click(); await list.getByText("28 封 · 27 封未读 · 邮件头关联", { exact: true }).waitFor();
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(h.directory, "conversations-mobile.png"), fullPage: true });
-    await button(page, "退出登录").click(); await field(page, "用户名").fill(bob.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
+    await signOutFromMenu(page); await field(page, "用户名").fill(bob.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
     await button(page, "聚合收件箱").click(); await page.getByRole("combobox", { name: "邮件来源", exact: true }).selectOption("temporary"); await button(page, "搜索邮件").click(); await button(page, "会话视图").click(); await list.getByText("暂无匹配的会话", { exact: true }).waitFor();
     assert.equal(await button(list, "打开会话 Member 27").count(), 0);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0); assert.deepEqual(errors, []); assert.deepEqual(external, []);

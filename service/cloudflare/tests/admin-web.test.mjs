@@ -23,11 +23,12 @@ test("Chrome: admin-only configuration, write-only secrets, explicit probes, CAS
       await target.getByLabel("用户名", { exact: true }).fill(username);
       await target.getByLabel("密码", { exact: true }).fill(PASSWORD);
       await target.getByRole("button", { name: "登录", exact: true }).click();
-      await target.getByRole("button", { name: "退出登录", exact: true }).waitFor();
+      await target.getByRole("button", { name: "账号菜单", exact: true }).waitFor();
     };
     await login(page, "admin-web-operator");
     await page.getByRole("button", { name: "平台管理", exact: true }).click();
     await page.getByRole("heading", { name: "平台用量", exact: true }).waitFor();
+    assert.equal(await page.getByRole("region", { name: "平台管理", exact: true }).count(), 1);
     assert.equal(f.calls.length, 0, "Viewing admin never probes upstream");
     const save = async () => {
       const response = page.waitForResponse((res) => /\/admin\/providers\/self$/.test(res.url()) && res.request().method() === "PUT");

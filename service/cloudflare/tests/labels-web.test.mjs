@@ -37,6 +37,7 @@ test("Chrome: private labels, batch selection, filtering, lost responses, naviga
     await button(page, "选择当前页邮件").click(); await combo(page, "批量标签").selectOption(label); await button(page, "批量添加标签").click();
     await page.getByRole("status").filter({ hasText: "已整理 2 封邮件" }).waitFor();
     await page.getByRole("status").filter({ hasText: "已选择 0 封" }).waitFor();
+    await button(page, "更多筛选").click();
     await combo(page, "标签筛选").selectOption(label); await button(page, "搜索邮件").click();
     await page.getByRole("status").filter({ hasText: "已加载 2 封" }).waitFor();
     await field(page, "选择邮件 整理邮件 1").check();

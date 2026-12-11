@@ -18,11 +18,13 @@ export function AgentThreads({ visible }: { visible: boolean }) {
     if ((await confirm(`确认${action}？仅修改人工管理状态，不取消或重试派发，不代表邮件已送达或远端任务已完成。`))) void state.submit(next);
   }
   const confirm = useConfirmation([selected, locked, visible]);
-  return <Panel className="card" aria-label="Agent 线程" hidden={!visible}><h2>Agent 线程</h2>
+  return <Panel className="card" aria-label="Agent 线程" hidden={!visible}><h2>线程跟进</h2>
+    <div className="row thread-filter">
     <Field label="线程状态筛选"><Select disabled={locked} value={state.filter} onChange={event => void state.refresh(event.target.value)}>
       <option value="">全部</option>{Object.entries(agentThreadStates).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </Select></Field>
     <Button disabled={locked} onClick={() => void state.refresh()} variant="quiet" wrap>刷新 Agent 线程</Button>
+    </div>
     {state.error && <Notice role="alert" tone="danger">{state.error}</Notice>}{state.notice && <Notice role="status" tone="info">{state.notice}</Notice>}
     {state.attempt && <div><code>操作键：{state.attempt.key}</code><Button disabled={state.pending} onClick={() => void state.submit()} wrap>核对原线程操作</Button>
       <Button disabled={state.pending} onClick={state.abandon} variant="quiet" wrap>放弃本页线程核对</Button></div>}

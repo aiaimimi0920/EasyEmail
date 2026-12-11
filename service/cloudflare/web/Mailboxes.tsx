@@ -48,8 +48,9 @@ export function Mailboxes({ onCompose, visible }: { onCompose: Compose; visible:
     finally { setPending(false); }
   }
 
-  return <div className="mailbox-workspace">
-    <section className="mailbox-sidebar" aria-label="邮箱导航"><h2>邮箱</h2>
+  return <div className="mailbox-workspace" data-selected={!!selected}>
+    <section className="mailbox-sidebar" aria-label="邮箱导航">
+      <div className="mailbox-directory"><h2>邮箱</h2>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       {loading && <Notice role="status" tone="info">读取邮箱…</Notice>}
       <ul className="mailbox-list">{page.items.map((mailbox) => <li key={mailbox.id}>
@@ -58,12 +59,13 @@ export function Mailboxes({ onCompose, visible }: { onCompose: Compose; visible:
           <small>{mailbox.favorite ? "已收藏 · " : ""}{mailbox.releasedAt !== null ? "已释放平台访问" : mailboxExpired(mailbox) ? "平台访问已到期" : mailbox.disabled ? "已停用" : mailbox.paused ? "已暂停平台同步" : mailbox.status}</small>
           {mailbox.expiresAt !== null && <small>平台期限：{dateText(mailbox.expiresAt)}</small>}</div>
       </li>)}</ul>
-      {page.items.length === 0 && <p>暂无邮箱</p>}
+      {!loading && page.items.length === 0 && <p className="empty-directory">暂无邮箱</p>}
       {page.nextCursor && <Button disabled={pending || loading} onClick={loadMore} wrap>加载更多邮箱</Button>}
       {selected && <fieldset disabled={loading || pending}><MailboxSettings key={`settings-${selected.id}`} mailbox={selected} onSaved={(box) => {
         setPage((old) => ({ ...old, items: old.items.map((item) => item.id === box.id ? box : item) }));
         setSelected((old) => old?.id === box.id ? box : old);
       }} /></fieldset>}
+      </div>
       <div className="mailbox-tools"><MailboxAllocation visible={visible} onCreated={created} onRefresh={refreshed} />
       <MailboxAccessRecovery visible={visible} onRecovered={async receipt => {
         const result = await api<{ mailbox: Mailbox }>(`/mailboxes/${receipt.mailboxId}`);
@@ -73,10 +75,10 @@ export function Mailboxes({ onCompose, visible }: { onCompose: Compose; visible:
         created(result.mailbox);
       }} /></div>
     </section>
-    {selected ? <fieldset className="mailbox-content" disabled={loading || pending}>
+    {selected && <fieldset className="mailbox-content" disabled={loading || pending}>
       <div className="mailbox-context"><code>{selected.address}</code>
         <Button disabled={mailboxExpired(selected) || selected.disabled || selected.releasedAt !== null || selected.status !== "active"} onClick={() => onCompose(selected.id)} variant="quiet" wrap>用此邮箱写信</Button></div>
       <MailReader key={`reader-${selected.id}`} mailbox={selected} visible={visible} onCompose={onCompose} />
-    </fieldset> : <div className="reader-empty"><h2>你的邮箱工作台</h2><p>选择邮箱，或分配一个新地址</p></div>}
+    </fieldset>}
   </div>;
 }

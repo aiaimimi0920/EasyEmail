@@ -1,5 +1,6 @@
 import { observeConfirmations } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import { test } from "node:test";
 import { agentFollowupsWebFixture } from "./agent-followups-web-fixture.mjs";
 import { expect } from "./agent-services-fixture.mjs";
@@ -56,7 +57,7 @@ test("Chrome: uncertain queued cancellation reconciles by ID without another POS
     await page.getByRole("navigation").getByRole("button", { name: "Agent 线程", exact: true }).click(); await t.threads.getByRole("button", { name: task.subject, exact: true }).click();
     await followups.getByText("暂无同线程跟进", { exact: true }).waitFor({ state: "detached" });
     assert.equal(await followups.getByRole("button", { name: "核对原跟进操作", exact: true }).count(), 0); assert.equal(sends, 1);
-    const bob = await t.h.register("followup-browser-bob"); await page.getByRole("button", { name: "退出登录", exact: true }).click();
+    const bob = await t.h.register("followup-browser-bob"); await signOutFromMenu(page);
     await page.getByLabel("用户名", { exact: true }).fill(bob.username); await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click(); await page.getByRole("navigation").getByRole("button", { name: "Agent 线程", exact: true }).click();
     await t.threads.getByText("暂无 Agent 线程", { exact: true }).waitFor(); assert.equal(await t.detail.count(), 0); assert.equal(sends, 1);

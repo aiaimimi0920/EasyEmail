@@ -1,5 +1,6 @@
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -82,7 +83,7 @@ test("Chrome: configure, explicitly use, send and clear a private service defaul
     assert.equal(expect(await getService(t.h, t.alice, t.serviceId)).service.defaultSenderAccountId, null);
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(t.h.directory, "agent-senders-mobile.png"), fullPage: true });
-    const bob = await t.h.register("default-web-bob"); await button(page, "退出登录").click(); await login(page, t.h, bob, "Agent 服务");
+    const bob = await t.h.register("default-web-bob"); await signOutFromMenu(page); await login(page, t.h, bob, "Agent 服务");
     await button(page, "加载 Agent 发件邮箱").click(); assert.equal(await select(page, "服务默认发件邮箱").inputValue(), "");
     assert.equal(await select(page, "服务默认发件邮箱").locator("option").count(), 1);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0); assert.deepEqual(errors, []); assert.deepEqual(external, []);

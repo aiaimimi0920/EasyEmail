@@ -19,7 +19,7 @@ test("Chrome: configure explicit public DuckMail, probe without a Key, allocate,
     await page.getByLabel("用户名", { exact: true }).fill("duckmail-web-admin");
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.getByRole("button", { name: "退出登录", exact: true }).waitFor();
+    await page.getByRole("button", { name: "账号菜单", exact: true }).waitFor();
     // Settle the initial mailbox screen's public-domain read before measuring admin actions.
     await page.getByRole("combobox", { name: "域名", exact: true }).locator("option").first().waitFor({ state: "attached" });
     const startupCalls = f.calls.length; assert.equal(startupCalls, 2);

@@ -28,7 +28,7 @@ for (const isolated of [false, true]) test(`Chrome ${isolated ? 'planned workers
     page = await context.newPage(); page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message));
     await page.goto(f.target.platform.origin); await page.getByLabel('用户名', { exact: true }).fill(user.username);
     await page.getByLabel('密码', { exact: true }).fill(RELEASE_PASSWORD); await page.getByRole('button', { name: '登录', exact: true }).click();
-    await page.getByRole('button', { name: '退出登录', exact: true }).waitFor();
+    await page.getByRole('button', { name: '账号菜单', exact: true }).waitFor();
     const cookie = (await context.cookies()).find(row => row.name === '__Host-ee_session');
     assert.ok(cookie); assert.equal(cookie.secure, true); assert.equal(cookie.httpOnly, true); assert.equal(cookie.sameSite, 'Strict');
     await page.getByRole('combobox', { name: '域名', exact: true }).selectOption(f.target.email.domains[0]);

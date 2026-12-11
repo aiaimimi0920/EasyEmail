@@ -144,7 +144,7 @@ function App() {
     {notice && <Notice role="status" tone="info">{notice}</Notice>}
   </>;
   if (!user) return <main className="auth-page">{notices}<Authentication authConfig={authConfig} onAuthenticated={(next) => { setError(""); setNotice(""); setUser(next); }} /></main>;
-  return <WorkbenchShell user={user} view={view} onNavigate={setView} onLogout={logout}>
+  return <WorkbenchShell user={user} naccount={authConfig.mode === "naccount"} view={view} onNavigate={setView} onLogout={logout}>
     {notices}<OrganizationGateProvider key={user.id}>
       <MixedOrganizationProvider><NormalOrganizationProvider><NormalRemoteFlagsProvider><NormalRemoteMutationsProvider><NormalReplyProvider onOpen={() => setView("normal")}>
       <div hidden={view !== "mailboxes"}><Mailboxes key={user.id} visible={view === "mailboxes"} onCompose={compose} /></div>
@@ -152,18 +152,18 @@ function App() {
       <div hidden={view !== "outgoing"}><Composer key={user.id} visible={view === "outgoing"} request={composeRequest} /></div>
       <div hidden={view !== "contacts"}><Contacts key={user.id} visible={view === "contacts"} /></div>
       <div hidden={view !== "subscriptions"}><Subscriptions key={user.id} visible={view === "subscriptions"} onCompose={compose} /></div>
-      <NormalAccounts key={user.id} visible={view === "normal"} authorizedId={authorizedId} />
+      <NormalAccounts key={`normal:${user.id}`} visible={view === "normal"} authorizedId={authorizedId} />
       <div hidden={view !== "agents"}><AgentServices key={user.id} visible={view === "agents"} /></div>
-      <AgentAccounts key={user.id} visible={view === "agent-accounts"} authorizedId={authorizedAgentId} />
-      <AgentTasks key={user.id} visible={view === "agent-tasks"} />
-      <AgentThreads key={user.id} visible={view === "agent-threads"} />
+      <AgentAccounts key={`agent-accounts:${user.id}`} visible={view === "agent-accounts"} authorizedId={authorizedAgentId} />
+      <AgentTasks key={`agent-tasks:${user.id}`} visible={view === "agent-tasks"} />
+      <AgentThreads key={`agent-threads:${user.id}`} visible={view === "agent-threads"} />
       {view === "rules" && <InboxRulesPanel key={`rules:${user.id}`} />}
       {view === "workbuddy" && <WorkBuddyPanel key={`wb:${user.id}`} />}
       {view === "ai-settings" && <AiSettingsPanel key={`ai:${user.id}`} />}
-      {view === "admin" && user.isAdmin && <Administration key={user.id} />}
-      {view === "admin" && user.isAdmin && <AccountAdministration key={user.id} userId={user.id} onSignedOut={signedOut} />}
+      {view === "admin" && user.isAdmin && <Administration key={`providers:${user.id}`} />}
+      {view === "admin" && user.isAdmin && <AccountAdministration key={`accounts:${user.id}`} userId={user.id} onSignedOut={signedOut} />}
       {user.isAdmin && <div hidden={view !== "admin"}><RetentionPanel key={user.id} visible={view === "admin"} /></div>}
-      {view === "security" && <PasswordChange key={user.id} userId={user.id} authConfig={authConfig} onSignedOut={signedOut} />}
+      {view === "security" && <PasswordChange key={`security:${user.id}`} userId={user.id} authConfig={authConfig} onSignedOut={signedOut} />}
       <div hidden={view !== "keys"}>{keys && <ApiKeys initial={keys} />}</div>
       </NormalReplyProvider></NormalRemoteMutationsProvider></NormalRemoteFlagsProvider></NormalOrganizationProvider></MixedOrganizationProvider>
     </OrganizationGateProvider>

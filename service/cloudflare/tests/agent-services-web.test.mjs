@@ -1,5 +1,6 @@
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -66,7 +67,7 @@ test("Chrome: service CRUD, explicit trust confirmation, conflict preservation, 
     const token = await page.getByTestId("new-key").textContent(); expect(await h.request("/api/v1/agent-services", { token, origin: null }));
     expect(await h.request("/api/v1/mailboxes", { token, origin: null }), 403);
     await page.reload(); await button(page, "Agent 服务").click(); await button(page, "编辑服务 同地址新服务").waitFor();
-    await button(page, "退出登录").click(); await login(page, h, bob); await loaded(page, 0);
+    await signOutFromMenu(page); await login(page, h, bob); await loaded(page, 0);
     assert.equal(await field(page, "服务邮箱").inputValue(), "");
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(h.directory, "agent-services-mobile.png"), fullPage: true });

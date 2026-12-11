@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
@@ -70,7 +71,7 @@ test("Chrome: unknown or malformed Agent receive responses retain one original k
     await page.waitForFunction(() => [...document.querySelectorAll("button")].some(row => row.textContent === "核对原 Agent 同步" && !row.disabled));
     assert.equal(keys.length, 2); assert.equal(new Set(keys).size, 1); assert.equal(new Set(bodies).size, 1); assert.equal(t.opens.length, 1);
     valid = true; await recover.click(); await region.getByRole("status").filter({ hasText: "本批保存 2 封" }).waitFor(); assert.equal(keys.length, 2); assert.equal(t.opens.length, 1);
-    const bob = await t.h.register("agent-inbox-web-bob"); await page.getByRole("button", { name: "退出登录", exact: true }).click();
+    const bob = await t.h.register("agent-inbox-web-bob"); await signOutFromMenu(page);
     await page.getByLabel("用户名", { exact: true }).fill(bob.username); await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click(); await accounts.getByText("暂无 Agent 邮箱", { exact: true }).waitFor();
     assert.equal(await region.count(), 0); assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);

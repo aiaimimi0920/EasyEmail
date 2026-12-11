@@ -1,5 +1,6 @@
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -67,7 +68,7 @@ test("Chrome: Agent SMTP private config, parent interlock, original-key reconcil
     await confirmAction(page, async () => { await account.getByRole("button", { name: "移除 Agent 邮箱", exact: true }).click(); }, d => d.accept());
     await account.getByText("暂无 Agent 邮箱", { exact: true }).waitFor();
     assert.equal(await t.h.db.prepare("SELECT credential_cipher FROM agent_smtp_configs WHERE account_id=?").bind(t.id).first("credential_cipher"), null);
-    await page.getByRole("button", { name: "退出登录", exact: true }).click(); await login(page, t.bob);
+    await signOutFromMenu(page); await login(page, t.bob);
     await account.getByText("暂无 Agent 邮箱", { exact: true }).waitFor(); assert.equal(await page.getByRole("region", { name: "Agent 邮箱 SMTP", exact: true }).count(), 0);
     assert.deepEqual(errors, []); assert.deepEqual(external, []);
   } finally { await browser?.close(); await t.close(); }

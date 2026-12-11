@@ -10,7 +10,7 @@ async function signIn(page, h, username, password = PASSWORD) {
   await page.getByLabel("用户名", { exact: true }).fill(username);
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page.getByRole("button", { name: "退出登录", exact: true }).waitFor();
+  await page.getByRole("button", { name: "账号菜单", exact: true }).waitFor();
 }
 
 test("Chrome: account administration confirms/cancels, refreshes conflicts, blocks duplicate submission and self-revokes", { timeout: 60000 }, async () => {

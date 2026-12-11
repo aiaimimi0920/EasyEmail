@@ -73,7 +73,8 @@ test("Chrome: organize mailboxes, aggregate two providers, paginate, search and 
       if (new URL(route.request().url()).searchParams.get("q") !== "Notice") return route.continue();
       const response = await route.fetch(); enteredSlow(); await slowGate; await route.fulfill({ response });
     });
-    const oldResponse = page.waitForResponse((response) => new URL(response.url()).searchParams.get("q") === "Notice");
+    // Changing the search unmounts the previous result pane and aborts its in-flight GET.
+    const oldRequest = page.waitForEvent("requestfailed", request => new URL(request.url()).searchParams.get("q") === "Notice");
     try {
       await page.getByLabel("搜索缓存邮件", { exact: true }).fill("Notice");
       await page.getByRole("button", { name: "搜索邮件", exact: true }).click();
@@ -82,7 +83,7 @@ test("Chrome: organize mailboxes, aggregate two providers, paginate, search and 
       await page.getByRole("button", { name: "搜索邮件", exact: true }).click();
       await page.getByRole("status").filter({ hasText: "已加载 1 封" }).waitFor();
     } finally { releaseSlow(); }
-    await oldResponse;
+    assert.match((await oldRequest).failure().errorText, /ERR_ABORTED/);
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await page.getByRole("region", { name: "聚合邮件", exact: true }).getByRole("button", { name: /^Notice / }).count(), 0);
     await page.unroute("**/api/v1/messages?**");
@@ -97,6 +98,7 @@ test("Chrome: organize mailboxes, aggregate two providers, paginate, search and 
     await page.getByRole("button", { name: "归档", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "已加载 0 封" }).waitFor();
     await page.getByRole("combobox", { name: "文件夹", exact: true }).selectOption("archive");
+    await page.getByRole("button", { name: "更多筛选" }).click();
     await page.getByRole("combobox", { name: "阅读状态", exact: true }).selectOption("true");
     await page.getByRole("combobox", { name: "星标筛选", exact: true }).selectOption("true");
     await page.getByRole("button", { name: "搜索邮件", exact: true }).click();

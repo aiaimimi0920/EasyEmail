@@ -1,5 +1,6 @@
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -60,9 +61,9 @@ test("Chrome: independent Agent config, read-only connection, lost-response reco
     await page.getByLabel("名称", { exact: true }).fill("Agent account program"); await page.getByRole("button", { name: "创建 Key", exact: true }).click();
     const token = await page.getByTestId("new-key").textContent(); expect(await h.request("/api/v1/agent-accounts", { token }));
     expect(await h.request("/api/v1/normal-accounts", { token }), 403);
-    await page.getByRole("button", { name: "退出登录", exact: true }).click(); await login(page, bob);
+    await signOutFromMenu(page); await login(page, bob);
     await region.getByText("暂无 Agent 邮箱", { exact: true }).waitFor(); assert.equal((await region.textContent()).includes("Agent 原键恢复"), false);
-    await page.getByRole("button", { name: "退出登录", exact: true }).click(); await login(page, alice);
+    await signOutFromMenu(page); await login(page, alice);
     await region.getByRole("button", { name: "Agent 原键恢复", exact: true }).click();
     await confirmAction(page, async () => { await region.getByRole("button", { name: "移除 Agent 邮箱", exact: true }).click(); }, dialog => dialog.dismiss());
     assert.equal(await h.db.prepare("SELECT deleted_at FROM agent_accounts WHERE id=?").bind(id).first("deleted_at"), null);

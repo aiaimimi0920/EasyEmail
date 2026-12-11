@@ -1,4 +1,4 @@
-import { Button, Field, Input, Notice, Select } from '@neuro/ui';
+import { Button, Disclosure, Field, Input, Notice, Select } from '@neuro/ui';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorMessage } from './api';
 import { useMailboxAccessRecovery } from './useMailboxAccessRecovery';
@@ -27,8 +27,8 @@ export function MailboxAccessRecovery({ visible, onRecovered }: {
     if (locked || !providerId || !address || !token) return;
     recovery.submit({ providerId, address: address.trim().toLowerCase(), token }); setToken('');
   }
-  return <section aria-label="恢复已有临时邮箱">
-    <h3>恢复已有临时邮箱</h3>
+  return <section className="mailbox-recovery" aria-label="恢复已有临时邮箱">
+    <Disclosure title="恢复已有邮箱">
     <form className="row" onSubmit={submit} autoComplete="off">
       <Field label="恢复供应商"><Select value={providerId} disabled={locked || providers.length === 0} onChange={event => setProviderId(event.target.value)}>
         {providers.map(row => <option key={row.id}>{row.id}</option>)}
@@ -38,6 +38,8 @@ export function MailboxAccessRecovery({ visible, onRecovered }: {
       <Button disabled={locked || !providerId || !address.trim() || !token} type="submit" wrap>验证并恢复访问</Button>
     </form>
     {!providers.length && !catalogError && <Notice role="status" tone="info">暂无支持凭据恢复的供应商</Notice>}
+    <MailboxRecoveryLookup disabled={locked} onRecovered={onRecovered} />
+    </Disclosure>
     {recovery.operation && <div>
       <Notice role="status" className="creation-status" tone="info">原恢复请求：<code>{recovery.operation.key}</code> · {recovery.operation.input.address}</Notice>
       <Button disabled={recovery.pending} onClick={recovery.check} wrap>核对原恢复结果</Button>
@@ -48,6 +50,5 @@ export function MailboxAccessRecovery({ visible, onRecovered }: {
     </div>}
     {recovery.notice && <Notice role="status" className="creation-status" tone="info">{recovery.notice}</Notice>}
     {(catalogError || recovery.error) && <Notice role="alert" tone="danger">{catalogError || recovery.error}</Notice>}
-    <MailboxRecoveryLookup disabled={locked} onRecovered={onRecovered} />
   </section>;
 }

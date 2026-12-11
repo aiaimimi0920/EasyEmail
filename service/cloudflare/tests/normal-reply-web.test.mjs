@@ -1,5 +1,6 @@
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { normalReplyFixture } from "./normal-reply-fixture.mjs";
@@ -118,7 +119,7 @@ test("Chrome: logout aborts a late reply preview and cannot navigate a different
       try { const response = await route.fetch(); entered(); await gate; await route.fulfill({ response }); }
       catch { await route.abort().catch(() => {}); } finally { done(); }
     });
-    await button(detail, "回复").click(); await entering; await button(page, "退出登录").click();
+    await button(detail, "回复").click(); await entering; await signOutFromMenu(page);
     await page.getByLabel("用户名", { exact: true }).fill(bob.username); await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
     await page.getByRole("navigation").waitFor(); release(); await finished;
     assert.equal(await page.getByRole("navigation").getByRole("button", { name: "邮箱管理", exact: true }).getAttribute("aria-pressed"), "true");

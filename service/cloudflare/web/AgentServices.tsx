@@ -30,6 +30,8 @@ export function AgentServices({ visible }: { visible: boolean }) {
   const locked = action.locked;
   const confirm = useConfirmation([editing, name, email, description, kind, trust, status, senderId, action.locked, visible, list.page]);
   return <Panel className="card" aria-label="Agent 远程服务目录"><h2>Agent 远程服务</h2>
+    <div className="directory-workspace">
+    <div className="directory-editor"><h3>{editing ? '编辑服务' : '添加服务'}</h3>
     <form onSubmit={save}><fieldset disabled={locked}>
       <Field label="服务名称"><Input value={name} maxLength={160} required onChange={event => setName(event.target.value)} /></Field>
       <Field label="服务邮箱"><Input value={email} maxLength={512} required disabled={!!editing} onChange={event => setEmail(event.target.value)} /></Field>
@@ -42,12 +44,14 @@ export function AgentServices({ visible }: { visible: boolean }) {
       <Field label="服务状态"><Select value={status} onChange={event => setStatus(event.target.value as AgentService["status"])}>
         {Object.entries(agentStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </Select></Field>
-      <div className="row"><Button type="submit" wrap>{editing ? "保存服务修改" : "新增远程服务"}</Button>
+      <div className="row"><Button type="submit" variant="primary" wrap>{editing ? "保存服务修改" : "新增远程服务"}</Button>
         {editing && <Button type="button" onClick={() => edit(null)} variant="quiet" wrap>取消编辑服务</Button>}</div>
     </fieldset></form>
     {action.error && <Notice role="alert" tone="danger">{action.error}</Notice>}
     {action.attempt && <p>服务操作键：<code data-testid="agent-service-operation-key">{action.attempt.key}</code></p>}
     {locked && !action.pending && <Button onClick={() => void action.submit()} wrap>核对原服务操作</Button>}
+    </div>
+    <div className="directory-results"><h3>服务目录</h3>
     <form className="row" onSubmit={event => { event.preventDefault(); list.search({ query, trust: filterTrust, status: filterStatus }); }}>
       <fieldset disabled={list.pending || locked}>
         <Field label="搜索远程服务"><Input value={query} maxLength={160} onChange={event => setQuery(event.target.value)} /></Field>
@@ -73,5 +77,6 @@ export function AgentServices({ visible }: { visible: boolean }) {
         }} variant="quiet" wrap>删除服务 {service.displayName}</Button></div>
     </article></li>)}</ul>
     {list.page?.nextCursor && <Button disabled={list.pending || locked} onClick={() => void list.loadMore()} wrap>加载更多远程服务</Button>}
+    </div></div>
   </Panel>;
 }
