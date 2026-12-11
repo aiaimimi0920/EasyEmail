@@ -31,8 +31,8 @@ test("Chrome: folder messages open from aggregate, conversation and subscription
       if (new RegExp(`/normal-accounts/${t.id}/messages/[^/?]+`).test(new URL(request.url()).pathname)) legacyReads.push(request.url());
     });
     await inbox.getByText("已加载 6 封", { exact: true }).waitFor();
-    assert.equal(await inbox.getByRole("checkbox").count(), 6);
-    await button(inbox, "选择当前页邮件").click(); assert.equal(await inbox.getByRole("checkbox", { checked: true }).count(), 6); await button(inbox, "清空选择").click();
+    assert.equal(await inbox.getByRole("checkbox", { name: /^选择邮件 / }).count(), 6);
+    await button(inbox, "选择当前页邮件").click(); assert.equal(await inbox.getByRole("checkbox", { name: /^选择邮件 /, checked: true }).count(), 6); await button(inbox, "清空选择").click();
     const verifyDetail = async scope => {
       await button(scope, "Sent projection 1").click(); const detail = scope.getByRole("region", { name: "普通邮件详情", exact: true });
       await detail.getByTestId("mail-body").filter({ hasText: "纯文本" }).waitFor(); assert.match(await detail.textContent(), /recipient@example.test/);

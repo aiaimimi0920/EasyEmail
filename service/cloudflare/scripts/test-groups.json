@@ -381,6 +381,8 @@
     "tests/conversations-web.test.mjs",
     "tests/conversations-workspace-web.test.mjs",
     "tests/subscriptions-web.test.mjs",
+    "tests/subscriptions-workspace-web.test.mjs",
+    "tests/subscriptions-recovery-web.test.mjs",
     "tests/recipients-web.test.mjs",
     "tests/outbox-web.test.mjs",
     "tests/queue-web.test.mjs",
