@@ -3,7 +3,8 @@ import { test } from "node:test";
 import path from "node:path";
 import { chromium } from "playwright-core";
 import { normalQueueFixture } from "./normal-queue-fixture.mjs";
-import { normalReplyFixture } from "./normal-reply-fixture.mjs";
+import { normalReplyFixture, replyRaw } from "./normal-reply-fixture.mjs";
+import { googleFixture, EMAIL } from "./google-oauth-fixture.mjs";
 import { SMTP_PASSWORD } from "./normal-send-fixture.mjs";
 import { queueFixture } from "./queue-fixture.mjs";
 import { sendCalls } from "./send-fixture.mjs";
@@ -109,6 +110,47 @@ test("directory failure is retryable; multiple identities stay separate and unsa
   await identity(page).selectOption(other);
   assert.equal(await field(editor, "普通邮件正文").inputValue(), "");
   assert.equal(t.opens.length, 0);
+});
+
+test("synthetic Gmail: recent-only IMAP sync opens the newest message and submits one threaded SMTP reply before history finishes", async ctx => {
+  const t = await googleFixture(true, true);
+  const page = await open(ctx, t);
+  await t.authorize();
+  const configured = await t.h.request(t.path + "/smtp", { method: "PUT", cookie: t.alice.cookie,
+    headers: { "idempotency-key": crypto.randomUUID() },
+    body: { expectedRevision: 2, smtpRevision: 0, endpointId: "google", username: EMAIL, enabled: true } });
+  assert.equal(configured.status, 200);
+  const messages = new Map([1, 200, 300, 90001].map(uid => [uid, Buffer.from(replyRaw()
+    .replace("Reply acceptance", "Arrival " + uid).replace("original@", "original-" + uid + "@"))]));
+  t.mailMode("imap", { read: { messages, uidNext: 90002 } });
+  await page.reload();
+  await button(page, "邮箱管理").click(); await button(page, EMAIL).click();
+  assert.equal(t.opens.length, 0);
+  await button(page, "同步普通邮箱").click();
+  await page.getByRole("status").filter({ hasText: "本批保存 3 封" }).waitFor();
+  await button(page, "打开聚合收件箱").click();
+  const inbox = region(page, "聚合邮件");
+  await button(inbox, "Arrival 90001").click();
+  assert.equal(await button(inbox, "Arrival 1").count(), 0);
+  const detail = region(page, "普通邮件详情");
+  await detail.getByTestId("mail-body").filter({ hasText: "Original message" }).waitFor();
+  await button(detail, "回复").click();
+  const editor = personal(page); await editor.waitFor();
+  assert.equal(await identity(page).inputValue(), t.id);
+  assert.equal(await field(editor, "收件地址").inputValue(), "support@example.test");
+  assert.equal(await field(editor, "普通邮件主题").inputValue(), "Re: Arrival 90001");
+  await field(editor, "普通邮件正文").fill("synthetic response");
+  assert.deepEqual(t.opens.map(s => s.address.port), [993]);
+  await button(editor, "发送普通邮件").click();
+  await editor.getByRole("status").filter({ hasText: "服务器已接受" }).waitFor();
+  assert.deepEqual(t.opens.map(s => s.address.port), [993, 465]);
+  const [imap, smtp] = [...t.sessions.values()].map(s => s.peer);
+  for (const peer of [imap, smtp]) assert.deepEqual(peer.credentials.map(c => c.method), ["XOAUTH2"]);
+  const writes = smtp.calls.map(c => c.text);
+  assert.equal(writes.filter(text => text === "DATA\r\n").length, 1);
+  assert.ok(writes.some(text => text.includes("In-Reply-To: <original-90001@example.test>")));
+  assert.ok(writes.some(text => text.includes("RCPT TO:<support@example.test>")));
+  assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
 });
 
 test("unified inbox reply arrives in main compose, sends once from the source with threading", async ctx => {

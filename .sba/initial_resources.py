@@ -19,9 +19,9 @@ def fresh_resources(config, api):
 def verify_database_initialization(config, api, release):
     directory = release / 'publish/platform/migrations'
     names = sorted(path.name for path in directory.glob('*.sql'))
-    require(len(names) == 64 and names[-5:] == ['0060_naccount_identity.sql', '0061_omnimail_ai_workbuddy_workbench.sql',
+    require(len(names) == 65 and names[-6:] == ['0060_naccount_identity.sql', '0061_omnimail_ai_workbuddy_workbench.sql',
                                                 '0062_naccount_owner_bindings.sql', '0063_google_mail_client.sql',
-                                                '0064_mail_data_requests.sql'],
+                                                '0064_mail_data_requests.sql', '0065_normal_recent_checkpoint.sql'],
             'EASYEMAIL_MIGRATION_SET_INVALID')
     platform = config['platform']['database']['id']; email = config['email']['database']['id']
     applied = api.query(platform, 'SELECT name FROM d1_migrations ORDER BY name')

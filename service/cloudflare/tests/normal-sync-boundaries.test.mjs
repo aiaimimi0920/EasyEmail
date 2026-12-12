@@ -21,13 +21,15 @@ test("different owners may receive the same address without sharing a source ide
   } finally { await t.close(); }
 });
 
-test("empty UID windows and the three-message budget persist only the inspected checkpoint", async () => {
+test("personal INBOX publishes the latest three first without losing earlier mail across sparse UID windows", async () => {
   const t = await normalSyncFixture({ messages: new Map([[205, RAW_MESSAGE], [206, RAW_MESSAGE], [207, RAW_MESSAGE], [208, RAW_MESSAGE]]), uidNext: 209 });
   try {
-    for (const after of [100, 200, 207, 208]) {
-      const result = await t.sync(); assert.equal(result.status, 200, result.text);
-      assert.equal(result.body.cursor.afterUid, after); assert.equal(result.body.complete, after === 208);
-    }
+    const first = await t.sync(); assert.equal(first.status, 200, first.text);
+    assert.deepEqual((await t.h.db.prepare("SELECT uid FROM normal_inbox_messages ORDER BY uid").all()).results.map(r => r.uid), [206, 207, 208]);
+    assert.equal(first.body.cursor.afterUid, 208); assert.equal(first.body.complete, false);
+    await t.h.restart();
+    const second = await t.sync(); assert.equal(second.status, 200, second.text);
+    assert.equal(second.body.cursor.afterUid, 208); assert.equal(second.body.complete, true);
     assert.equal(await t.h.db.prepare("SELECT COUNT(*) n FROM normal_inbox_messages").first("n"), 4);
   } finally { await t.close(); }
 });

@@ -10,7 +10,7 @@ import { stageNormalInbox, commitNormalInbox } from "./normal-inbox-store";
 import { readImapMessages } from "./normal-imap-client";
 import { rateLimit } from "./rate-limits";
 import type { ReceiveFence } from "./normal-folder-inbox-target";
-import { claimValues, receiveClaimFence } from "./normal-inbox-claim";
+import { claimValues, normalHistory, receiveClaimFence } from "./normal-inbox-claim";
 
 // Internal receive primitive only. Public routes must add source-aware read and attachment authorization first.
 export async function syncNormalInbox(env: Env, identity: Identity, id: string, revision: number, requestId?: string, receiveFence?: ReceiveFence) {
@@ -33,7 +33,8 @@ export async function syncNormalInbox(env: Env, identity: Identity, id: string, 
       claim.receiveFence = { sql: `${receiveFence.sql} AND ${credential.fence.sql}`, values: [...receiveFence.values, ...credential.fence.values] };
       if (!await env.DB.prepare(`SELECT 1 WHERE ${receiveClaimFence(claim)}`).bind(...claimValues(claim)).first()) throw new HttpError(409, "normal_inbox_changed");
     }
-    const batch = await readImapMessages(endpoint, account.username, credential.authentication, claim.cursor);
+    claim.recent = await normalHistory(env, claim);
+    const batch = await readImapMessages(endpoint, account.username, credential.authentication, claim.cursor, claim.recent);
     const plan = await planNormalInbox(claim, account.email_address, batch);
     await stageNormalInbox(env, claim, plan);
     for (const object of plan.objects) {

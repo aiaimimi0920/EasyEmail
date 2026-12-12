@@ -8,6 +8,35 @@ import { normalAccessFixture } from "./normal-access-fixture.mjs";
 import { ATTACHMENT, multipartMessage } from "./normal-mime-fixture.mjs";
 import { PASSWORD } from "./runtime-harness.mjs";
 
+test("Chrome: mobile starts with recent personal mail and imports earlier messages only on the next sync", { timeout: 120000 }, async () => {
+  const messages = new Map([1, 200, 4000, 90000].map(uid => [uid, new TextEncoder().encode(
+    "From: sender@example.test\r\nTo: alice@example.test\r\nSubject: latest-" + uid + "\r\n\r\nMessage " + uid)]));
+  const t = await normalAccessFixture({ browser: true, messages, uidNext: 90001 });
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } }); page.setDefaultTimeout(15000);
+    await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
+    await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
+    await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
+    await page.getByRole("button", { name: "alice@example.test", exact: true }).click();
+    const region = page.getByRole("region", { name: "普通邮箱", exact: true });
+    const button = name => region.getByRole("button", { name, exact: true });
+    await region.getByText(/优先同步最近/).waitFor();
+    assert.equal(t.opens.length, 0); await button("同步普通邮箱").click();
+    await button("latest-90000").waitFor();
+    assert.equal(await button("latest-1").count(), 0);
+    await region.getByRole("status").filter({ hasText: "继续同步可加载更早的邮件" }).waitFor();
+    await button("刷新缓存邮件").click(); await button("latest-90000").waitFor();
+    assert.equal(t.opens.length, 1);
+    await button("同步普通邮箱").click(); await button("latest-1").waitFor();
+    assert.equal(t.opens.length, 2);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await button("latest-90000").click();
+    await region.getByTestId("mail-body").filter({ hasText: "Message 90000" }).waitFor();
+  } finally { await browser?.close(); await t.close(); }
+});
+
 test("Chrome: public normal receive, inert HTML, exact binary downloads, restart reading and original sync reconciliation", { timeout: 240000 }, async () => {
   const raw = multipartMessage(), t = await normalAccessFixture({ browser: true, messages: new Map([[1, raw]]), uidNext: 2 });
   let browser, page;

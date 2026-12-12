@@ -2,6 +2,7 @@ import type { Env } from "./contracts";
 import { HttpError } from "./http";
 import { cacheEndpoint, type NormalAccount } from "./normal-account-model";
 import type { ImapCursor } from "./normal-imap-read";
+import { checkedHistory, type HistoryRange } from "./normal-imap-recent";
 import { tokenHash } from "./security";
 import type { FolderInboxTarget, ReceiveFence } from "./normal-folder-inbox-target";
 
@@ -16,6 +17,7 @@ export interface InboxState {
 export interface InboxClaim {
   accountId: string; userId: string; revision: number; sourceHash: string; token: string;
   version: number; epochId: string | null; cursor: ImapCursor | null;
+  recent?: HistoryRange[];
   requestId?: string;
   serverFolder?: FolderInboxTarget; receiveFence?: ReceiveFence;
 }
@@ -47,6 +49,19 @@ export async function claimNormalInbox(env: Env, account: NormalAccount, sourceH
   return { accountId: account.id, userId: account.user_id, revision: account.revision, sourceHash, token,
     version: state.version, requestId, epochId: sameSource ? state.epoch_id : null,
     cursor: sameSource && state.uid_validity ? { uidValidity: state.uid_validity, afterUid: state.after_uid } : null };
+}
+export async function normalHistory(env: Env, claim: InboxClaim): Promise<HistoryRange[]> {
+  if (!claim.cursor || !claim.epochId) return [];
+  // Only committed manifests are checkpoints. Retiring message bytes does not
+  // rewind history. Ignore forward-only receipts from an intervening rollback.
+  const row = await env.DB.prepare(`SELECT manifest,after_uid FROM normal_inbox_batches
+    WHERE account_id=? AND status='committed' AND epoch_id=? AND source_hash=? AND uid_validity=?
+    AND from_version<? AND json_type(manifest,'$.recent') IS NOT NULL ORDER BY from_version DESC LIMIT 1`)
+    .bind(claim.accountId, claim.epochId, claim.sourceHash, claim.cursor.uidValidity, claim.version)
+    .first<{ manifest: string; after_uid: number }>();
+  if (!row) return [];
+  if (row.after_uid > claim.cursor.afterUid) throw new HttpError(409, "imap_uid_checkpoint_invalid");
+  return checkedHistory(JSON.parse(row.manifest).recent, row.after_uid);
 }
 export async function releaseNormalInbox(env: Env, claim: InboxClaim) {
   await env.DB.prepare(`UPDATE normal_inbox_state SET claim_token=NULL,claim_revision=NULL,claim_lease_until=NULL,request_id=NULL
