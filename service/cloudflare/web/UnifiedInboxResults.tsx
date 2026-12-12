@@ -1,5 +1,6 @@
 import { useConfirmation } from "./Confirmation";
 import { Button, Notice } from '@neuro/ui';
+import { MailArtwork } from './MailArtwork';
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage, type Compose, type Page } from "./api";
 import type { UnifiedMessageSummary } from "./normal-inbox";
@@ -15,12 +16,14 @@ import { useMixedOrganization } from "./MixedOrganization";
 import { canOrganizeMessage, messageSelectionKey } from "./mixed-organization-plan";
 import { MessageWorkspace } from './MessageWorkspace';
 
-export function UnifiedInboxResults({ query, onCompose, labels, folders, action, revision, refresh }: {
+export function UnifiedInboxResults({ query, onCompose, labels, folders, action, revision, refresh, onEmpty }: {
+  onEmpty?: () => void;
   query: string; onCompose: Compose; labels: Label[]; folders: Folder[]; action: OrganizationController; revision: number; refresh: () => void;
 }) {
   const [page, setPage] = useState<Page<UnifiedMessageSummary> | null>(null), [selected, setSelected] = useState<UnifiedMessageSummary | null>(null);
   const [error, setError] = useState(""), [pending, setPending] = useState(true), [selection, setSelection] = useState<string[]>([]);
   const [pageIds, setPageIds] = useState<string[]>([]), generation = useRef(0), path = `/messages?${query}`;
+  const [filingKey, setFilingKey] = useState<string | null>(null);
   const activeRequest = useRef<AbortController | null>(null), busy = useRef(false);
   const normal = useNormalOrganization(), mixed = useMixedOrganization(), locked = action.locked || normal.locked || mixed.locked;
   useEffect(() => {
@@ -59,17 +62,26 @@ export function UnifiedInboxResults({ query, onCompose, labels, folders, action,
     return action.submit(targets.map(item => item.id), patch);
   } };
   const confirm = useConfirmation([path, revision, page, locked, selection]);
-  return <MessageWorkspace selected={!!selected} onBack={() => setSelected(null)} list={<>
-    <div className="row"><Button disabled={pending || locked} onClick={refresh} variant="quiet" wrap>刷新缓存列表</Button>
-      <small role="status">{pending ? "读取缓存…" : `已加载 ${page?.items.length ?? 0} 封`}</small></div>
+  const address = page?.items[0]?.mailboxAddress;
+  const singleSource = address && page?.items.every(item => item.mailboxAddress === address
+    && (item.sourceKind !== "normal" || !item.serverFolderId)) ? address : undefined;
+  return <MessageWorkspace listFirst selected={!!selected} readingKey={selected && messageSelectionKey(selected)} onBack={() => setSelected(null)} list={<>
+    <div className="inbox-list-meta">
+      <small role="status">{pending ? "读取缓存…" : page && `已加载 ${page.items.length} 封`}</small>
+      <Button aria-label="刷新缓存列表" title="刷新已同步的邮件列表" disabled={pending || locked} onClick={refresh} variant="quiet">刷新</Button>
+    </div>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
-    <BatchOrganization ids={selection} labels={labels} folders={folders} action={batchAction} disabled={pending || locked}
+    <BatchOrganization compact source={singleSource} ids={selection} labels={labels} folders={folders} action={batchAction} disabled={pending || locked}
       selectPage={() => setSelection(pageIds.slice(0, 50))} clear={() => setSelection([])} />
-    {page && <MessageList items={page.items} pending={pending || locked} onOpen={setSelected} selection={selection} selectionKey={messageSelectionKey} selectedKey={selected ? messageSelectionKey(selected) : undefined}
+    {page && !page.items.length && onEmpty ? <div className="inbox-empty">
+      <MailArtwork /><h2>还没有已同步的来信</h2>
+      <Button onClick={onEmpty} variant="quiet">添加或同步邮箱</Button>
+    </div> : page && <MessageList singleSource={!!singleSource} items={page.items} pending={pending || locked} onOpen={setSelected} selection={selection} selectionKey={messageSelectionKey} selectedKey={selected ? messageSelectionKey(selected) : undefined}
       onSelect={(id, checked) => setSelection(old => checked ? [...new Set([...old, id])].slice(0, 50) : old.filter(value => value !== id))} />}
     {page?.nextCursor && <Button disabled={pending || locked} onClick={() => void more()} wrap>加载更多聚合邮件</Button>}
     </>}>
-    {selected?.sourceKind === "normal" ? <NormalMessageDetail key={`${messageSelectionKey(selected)}:${revision}`} {...selected} />
+    {selected?.sourceKind === "normal" ? <NormalMessageDetail key={`${messageSelectionKey(selected)}:${revision}`} {...selected}
+      filingControl={{ open: filingKey === messageSelectionKey(selected), onOpenChange: open => setFilingKey(open ? messageSelectionKey(selected) : null) }} />
       : selected && <MessageDetail key={`temporary:${selected.id}:${revision}`} mailboxId={selected.mailboxId} id={selected.id}
         onStateChanged={refresh} onLabelsChanged={refresh} onRemoved={() => { setSelected(null); refresh(); }} onCompose={onCompose} />}
   </MessageWorkspace>;

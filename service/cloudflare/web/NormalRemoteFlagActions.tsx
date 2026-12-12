@@ -5,7 +5,9 @@ import type { NormalMail } from "./normal-inbox";
 import { latestRemoteFlag, type RemoteFlagOperation } from "./normal-remote-flags";
 import { useNormalRemoteFlags } from "./NormalRemoteFlags";
 
-export function NormalRemoteFlagActions({ message, disabled }: { message: NormalMail; disabled: boolean }) {
+export function NormalRemoteFlagActions({ message, disabled, onRecord }: {
+  message: NormalMail; disabled: boolean; onRecord: (open: boolean) => void;
+}) {
   const action = useNormalRemoteFlags(), [operation, setOperation] = useState<RemoteFlagOperation | null>(null);
   const [reading, setReading] = useState(true), [error, setError] = useState(""), [acknowledged, setAcknowledged] = useState(false), [refresh, setRefresh] = useState(0);
   useEffect(() => {
@@ -16,6 +18,9 @@ export function NormalRemoteFlagActions({ message, disabled }: { message: Normal
     return () => controller.abort();
   }, [message.accountId, message.id, message.serverFolderId, message.epochId, message.accountRevision, action.revision, refresh]);
   const unknown = operation?.state === "unknown", pending = operation?.state === "pending";
+  useEffect(() => {
+    if (error || operation) onRecord(true);
+  }, [error, operation, onRecord]);
   const locked = disabled || action.locked || reading || !!error || pending || (unknown && !acknowledged);
   const seen = message.remoteFlags.some(flag => flag.toLowerCase() === "\\seen"), starred = message.remoteFlags.some(flag => flag.toLowerCase() === "\\flagged");
   return <section aria-label="服务器邮件标记"><p>服务器缓存：{seen ? "已读" : "未读"} · {starred ? "星标" : "无星标"}</p>

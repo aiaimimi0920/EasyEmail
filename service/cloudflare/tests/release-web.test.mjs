@@ -23,12 +23,13 @@ for (const isolated of [false, true]) test(`Chrome ${isolated ? 'planned workers
         const response = await f.dispatch(request.url(), { method: request.method(), headers: await request.allHeaders(), body: request.postDataBuffer() ?? undefined });
         const headers = Object.fromEntries(response.headers); delete headers['content-length']; delete headers['content-encoding'];
         await route.fulfill({ status: response.status, headers, body: Buffer.from(await response.arrayBuffer()) });
-      } catch (error) { errors.push(`Local transport: ${error.message}`); await route.abort('failed'); }
+      } catch (error) { errors.push(`Local transport ${request.method()} ${new URL(request.url()).pathname}: ${error.message}`); await route.abort('failed'); }
     });
     page = await context.newPage(); page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message));
     await page.goto(f.target.platform.origin); await page.getByLabel('用户名', { exact: true }).fill(user.username);
     await page.getByLabel('密码', { exact: true }).fill(RELEASE_PASSWORD); await page.getByRole('button', { name: '登录', exact: true }).click();
     await page.getByRole('button', { name: '账号菜单', exact: true }).waitFor();
+    await page.getByRole('button', { name: '邮箱管理', exact: true }).click();
     const cookie = (await context.cookies()).find(row => row.name === '__Host-ee_session');
     assert.ok(cookie); assert.equal(cookie.secure, true); assert.equal(cookie.httpOnly, true); assert.equal(cookie.sameSite, 'Strict');
     await page.getByRole('combobox', { name: '域名', exact: true }).selectOption(f.target.email.domains[0]);
@@ -41,9 +42,18 @@ for (const isolated of [false, true]) test(`Chrome ${isolated ? 'planned workers
     assert.match(await page.getByTestId('mail-body').textContent(), /724681/);
     await page.getByRole('button', { name: '提取缓存邮件', exact: true }).click(); assert.equal(await page.getByTestId('otp-code').textContent(), '724681');
     await page.screenshot({ path: path.join(f.directory, 'release-mail-mobile.png'), fullPage: true });
-    await page.reload(); await page.getByRole('button', { name: box.address, exact: true }).click();
+    const reopenMailbox = async () => {
+      await page.reload();
+      await page.getByRole('button', { name: '聚合收件箱', pressed: true, exact: true }).waitFor();
+      await page.getByRole('region', { name: '聚合邮件' }).getByRole('button', { name: 'Verify complete worker', exact: true }).waitFor();
+      await page.getByRole('button', { name: '邮箱管理', exact: true }).click();
+      await page.getByRole('button', { name: box.address, exact: true }).click();
+    };
+    await reopenMailbox();
     await page.getByRole('button', { name: 'Verify complete worker', exact: true }).waitFor();
-    await f.restart(); await page.reload(); await page.getByRole('button', { name: box.address, exact: true }).click();
+    // The cached list can paint before the selected mailbox refresh finishes. Drain it before disposing the local Workers.
+    await page.waitForLoadState('networkidle');
+    await f.restart(); await reopenMailbox();
     await page.getByRole('button', { name: 'Verify complete worker', exact: true }).click();
     await page.getByTestId('mail-body').waitFor(); assert.match(await page.getByTestId('mail-body').textContent(), /724681/);
     const text = await page.locator('body').innerText(); assert.equal(text.includes('synthetic-release-'), false);

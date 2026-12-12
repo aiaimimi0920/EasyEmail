@@ -39,7 +39,7 @@ test("Chrome: SMTP validation is editable, direct send lost-response recovery is
       return route.continue();
     });
     await send.getByRole("button", { name: "发送普通邮件", exact: true }).click(); await send.getByRole("alert").waitFor();
-    await page.getByRole("navigation").getByRole("button", { name: "联系人", exact: true }).click();
+    await navigateWorkbench(page, "联系人");
     await navigateWorkbench(page, "普通邮箱");
     await send.getByRole("button", { name: "核对原普通邮件发送", exact: true }).click(); await send.getByRole("alert").filter({ hasText: "频繁" }).waitFor();
     await send.getByRole("button", { name: "核对原普通邮件发送", exact: true }).click();
@@ -68,7 +68,7 @@ test("Chrome: stale SMTP configuration has an explicit refresh path and original
       if (first) { first = false; await route.fetch(); return route.abort("failed"); } return route.continue();
     });
     await smtp.getByRole("button", { name: "保存 SMTP 配置", exact: true }).click(); await smtp.getByRole("button", { name: "核对原 SMTP 配置", exact: true }).waitFor();
-    await page.getByRole("navigation").getByRole("button", { name: "联系人", exact: true }).click();
+    await navigateWorkbench(page, "联系人");
     await navigateWorkbench(page, "普通邮箱");
     await smtp.getByRole("button", { name: "核对原 SMTP 配置", exact: true }).click();
     await smtp.getByText("SMTP 凭据：已加密保存 · 版本 3", { exact: true }).waitFor();

@@ -38,6 +38,7 @@ test("Chrome: Gmail requires explicit fallback without OAuth; QQ supports origin
     await page.getByLabel("用户名", { exact: true }).fill(user.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await button("登录").click();
+    await button("添加或同步邮箱").click();
     const wizard = page.getByRole("region", { name: "接入已有邮箱" });
     const email = wizard.getByLabel("邮箱地址", { exact: true }), secret = wizard.getByLabel("应用密码或授权码", { exact: true });
     await email.waitFor();
@@ -85,7 +86,7 @@ test("Chrome: Gmail requires explicit fallback without OAuth; QQ supports origin
     await button("打开聚合收件箱").click();
     await button("收件验收").click();
     await page.getByRole("region", { name: "普通邮件详情" }).getByText("验证码 742951", { exact: false }).waitFor();
-    await page.reload(); await button("sam@qq.com").waitFor();
+    await page.reload(); await button("邮箱管理").click(); await button("sam@qq.com").waitFor();
     assert.equal(await wizard.isVisible(), false);
     await button("添加邮箱").click(); await email.fill("SAM@qq.com"); await email.press("Enter");
     await button("打开已有邮箱").click(); await button("同步普通邮箱").waitFor();
@@ -139,7 +140,7 @@ test("Chrome: normal account configuration, read-only connection test, private c
     });
     await region.getByRole("button", { name: "保存普通邮箱", exact: true }).click();
     await region.getByRole("button", { name: "核对原账号操作", exact: true }).waitFor();
-    await page.getByRole("button", { name: "联系人", exact: true }).click();
+    await navigateWorkbench(page, "联系人");
     await navigateWorkbench(page, "普通邮箱");
     await region.getByRole("button", { name: "核对原账号操作", exact: true }).click();
     await region.getByRole("alert").filter({ hasText: "频繁" }).waitFor();

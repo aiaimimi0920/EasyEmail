@@ -13,13 +13,14 @@ function shortTime(value: number | null) {
   return d.toLocaleDateString('zh-CN', { year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric', month: 'numeric', day: 'numeric' });
 }
 
-export function MessageList<T extends UnifiedMessageSummary>({ items, pending, onOpen, selection, onSelect, selectionKey, selectedKey }: {
+export function MessageList<T extends UnifiedMessageSummary>({ items, pending, onOpen, selection, onSelect, selectionKey, selectedKey, singleSource }: {
+  singleSource?: boolean;
   items: T[]; pending: boolean; onOpen: (message: T) => void;
   selection?: string[]; onSelect?: (id: string, checked: boolean) => void;
   selectionKey?: (message: T) => string; selectedKey?: string;
 }) {
   return <>
-    <ul className="message-list">{items.map((item) => {
+    <ul className="message-list" data-single-source={singleSource}>{items.map((item) => {
       const id = selectionKey ? selectionKey(item) : item.id;
       const state = messageState(item);
       const subject = item.subject || '（无主题）';
@@ -35,9 +36,11 @@ export function MessageList<T extends UnifiedMessageSummary>({ items, pending, o
           <span className="message-from"><bdi title={item.sender}>{item.sender}</bdi>
             {state.starred && <Icon name="star" />}<time title={dateText(item.receivedAt)}>{shortTime(item.receivedAt)}</time></span>
           <bdi className="message-subject" title={subject}>{subject}</bdi>
-          <small className={item.sourceKind === 'normal' || state.archived ? undefined : 'n-sr-only'}>{status}</small>
-          {item.mailboxAddress && <small>{item.mailboxDisplayName || item.mailboxAddress}{item.sourceKind === "normal" ? ` · ${item.mailboxAddress}` : ` · ${item.providerId}`}</small>}
-          {item.sourceKind === "normal" && item.serverFolderId && <small>{item.serverFolderName || "服务器文件夹"}</small>}
+          <small className={state.archived || item.sourceKind === 'normal' && item.platformState.trashedAt !== null ? 'message-state' : 'n-sr-only'}>{status}</small>
+          {item.mailboxAddress && <small className={singleSource ? 'n-sr-only' : 'message-source'} title={item.mailboxAddress}>
+            {item.mailboxDisplayName && item.mailboxDisplayName !== item.mailboxAddress && `${item.mailboxDisplayName} · `}{item.mailboxAddress}
+            {item.sourceKind === "normal" && item.serverFolderId && ` · ${item.serverFolderName || "服务器文件夹"}`}
+          </small>}
         </span>
       </Button>
     </li>; })}</ul>

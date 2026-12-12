@@ -29,7 +29,7 @@ test("Chrome: unified ordinary search opens the protected reader, exact download
     });
     await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "聚合收件箱", exact: true }).click();
+    await page.getByRole("navigation").getByRole("button", { name: "聚合收件箱", exact: true, pressed: true }).waitFor();
     const region = page.getByRole("region", { name: "聚合邮件", exact: true });
     await region.getByRole("status").filter({ hasText: "已加载 3 封" }).waitFor();
     phase("mixed timeline loaded");
@@ -47,6 +47,7 @@ test("Chrome: unified ordinary search opens the protected reader, exact download
       const download = await event, target = path.join(t.h.directory, filename); phase(`download event ${filename}`);
       await download.saveAs(target); phase(`saved ${filename}`); assert.deepEqual(await readFile(target), Buffer.from(expected)); phase(`bytes verified ${filename}`);
     }
+    await region.getByRole("button", { name: "更多筛选", exact: true }).click();
     await region.getByRole("combobox", { name: "邮件来源", exact: true }).selectOption("temporary"); await region.getByLabel("搜索缓存邮件", { exact: true }).fill("");
     await region.getByRole("button", { name: "搜索邮件", exact: true }).click(); await region.getByRole("button", { name: "Temporary unified", exact: true }).waitFor();
     phase("temporary source selected");

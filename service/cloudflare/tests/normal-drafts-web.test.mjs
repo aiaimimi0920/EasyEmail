@@ -45,7 +45,7 @@ test("Chrome: ordinary cloud draft lost-save recovery reuses its identity and lo
     assert.equal(await region.getByRole("button", { name: "添加普通邮箱", exact: true }).isDisabled(), true);
     assert.equal(await send.getByRole("button", { name: "保存普通邮箱云端草稿", exact: true }).isDisabled(), true);
     assert.equal(await drafts.getByRole("button", { name: "删除草稿", exact: true }).isDisabled(), true);
-    await page.getByRole("navigation").getByRole("button", { name: "联系人", exact: true }).click();
+    await navigateWorkbench(page, "联系人");
     await navigateWorkbench(page, "普通邮箱");
     await send.getByRole("button", { name: "核对原普通邮件发送", exact: true }).click();
     await send.getByRole("status").filter({ hasText: "此普通草稿已提交发送" }).waitFor();

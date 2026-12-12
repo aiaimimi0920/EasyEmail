@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -46,7 +47,7 @@ test("Chrome: multiple recipient editor, targeted contact selection, cross-devic
     });
     await field(b, "我已核对收件地址和内容，确认提交一次发送").check(); await button(b, "确认发送").click(); await button(b, "检查本次发送结果").waitFor();
     for (const label of ["收件地址", "抄送地址", "密送地址"]) assert.equal(await field(b, label).isDisabled(), true);
-    await button(b, "联系人").click(); await button(b, "写信与发送记录").click(); await button(b, "检查本次发送结果").click();
+    await navigateWorkbench(b, "联系人"); await button(b, "写信与发送记录").click(); await button(b, "检查本次发送结果").click();
     await b.getByRole("region", { name: "写信", exact: true }).getByRole("status").filter({ hasText: "渠道已接受" }).waitFor();
     assert.deepEqual(writes[0], writes[1]); assert.equal(sendCalls(f).length, 1); assert.deepEqual(sendCalls(f)[0].body.bcc, ["private@example.test"]);
     await b.getByRole("region", { name: "发送记录", exact: true }).getByRole("button", { name: "完整收件人草稿", exact: true }).click();

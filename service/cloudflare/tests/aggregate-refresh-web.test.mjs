@@ -49,7 +49,7 @@ test("Chrome offline: aggregate search keeps a matching reader on refresh and cl
     await refresh.click();
     await region.getByText("暂无匹配的缓存邮件", { exact: true }).waitFor();
     assert.equal(await region.getByRole("article", { name: "邮件详情" }).count(), 0, "stale reader remains beside empty results");
-    await region.getByRole("heading", { name: "选择一封邮件" }).waitFor();
+    await region.getByTestId("message-reading-pane").waitFor({ state: "hidden" });
     assert.equal(await search.inputValue(), "取件");
     assert.equal(filteredReads, 3);
     assert.deepEqual(errors, []); assert.deepEqual(unexpected, []);

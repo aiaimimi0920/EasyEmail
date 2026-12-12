@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -23,16 +24,17 @@ test("Chrome: explicit folder move survives lost POST and navigation, preserves 
     await chooseMove(detail, t.folder(t.destination)); assert.equal(t.opens.length, opens);
     await button(detail, "移动服务器邮件").click(); await page.getByTestId("remote-mutation-request-key").waitFor();
     const key = await page.getByTestId("remote-mutation-request-key").textContent(); assert.equal(key, posts[0].key); assert.deepEqual(posts[0].body, t.body);
-    await button(page.getByRole("navigation"), "联系人").click(); await button(page.getByRole("navigation"), "聚合收件箱").click();
+    await navigateWorkbench(page, "联系人"); await button(page.getByRole("navigation"), "聚合收件箱").click();
     assert.equal(await page.getByTestId("remote-mutation-request-key").textContent(), key);
     await button(page, "只读核对原移动／删除").click(); await page.getByRole("status").filter({ hasText: "服务器移动／删除已确认" }).waitFor();
     assert.equal(reads.length, 1); assert.ok(reads[0].endsWith(`${t.sourceBase}/remote-mutation-operations/${key}`));
     const aggregate = page.getByRole("region", { name: "聚合邮件", exact: true }); await button(aggregate, "Sent mail").click();
     await aggregate.getByRole("status").filter({ hasText: "源邮件移除已确认" }).waitFor();
+    await button(aggregate, "返回邮件列表").click();
     await button(aggregate, "会话视图").click(); await aggregate.getByRole("button", { name: /^打开会话 Sent mail/ }).click();
     const members = aggregate.getByRole("region", { name: "会话邮件", exact: true }); await button(members, "Sent mail").click();
     await members.getByRole("status").filter({ hasText: "源邮件移除已确认" }).waitFor();
-    await button(page.getByRole("navigation"), "订阅邮件").click(); await button(page, "查看订阅 Updates").click();
+    await navigateWorkbench(page, "订阅邮件"); await button(page, "查看订阅 Updates").click();
     const subscription = page.getByRole("region", { name: "订阅成员", exact: true }); await button(subscription, "Sent mail").click();
     await subscription.getByRole("status").filter({ hasText: "源邮件移除已确认" }).waitFor();
     assert.equal(await button(subscription, "永久删除服务器邮件").isDisabled(), true);

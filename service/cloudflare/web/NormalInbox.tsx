@@ -33,14 +33,14 @@ export function NormalInbox({ account, visible, disabled, onBusy, onAggregate }:
     {first && <div className="connect-start">
       <ConnectProgress step={account.credentialConfigured ? 2 : 1} />
       <h3>{!account.credentialConfigured ? "请先完成邮箱授权" : !account.enabled ? "请先在管理邮箱中允许连接" : "同步第一批邮件"}</h3>
-      <p>点击同步后，NeuroMail 会连接邮箱并分批保存收件箱邮件。已同步的邮件也能在聚合收件箱阅读。</p>
+      <p>点击同步后，NeuroMail 会连接邮箱并分批保存来信。已同步的邮件会出现在首页收件箱。</p>
     </div>}
     {!first && <h3>收件</h3>}
     {folderError && <Notice role="alert" tone="danger">{folderError}</Notice>}
     <div className="row"><Button variant="primary" aria-label={state.uncertain ? "重试原同步" : "同步普通邮箱"}
       disabled={disabled || action.locked || state.pending || extracting || !account.enabled || !account.credentialConfigured}
       onClick={() => void state.synchronize()} wrap>{state.pending ? "同步中…" : state.uncertain ? "重试原同步" : result && !result.complete ? "继续同步" : "同步收件箱"}</Button>
-      {onAggregate && <Button variant="quiet" onClick={onAggregate}>打开聚合收件箱</Button>}
+      {onAggregate && <Button variant="quiet" aria-label="打开聚合收件箱" onClick={onAggregate}>打开收件箱</Button>}
       {!first && <Button disabled={state.pending || extracting} onClick={() => void state.refresh()} variant="quiet" wrap>刷新缓存邮件</Button>}
       {state.uncertain && <Button disabled={state.pending} onClick={() => void state.synchronize(true)} wrap>核对本次同步</Button>}</div>
     {!first && <Field label="普通平台文件夹"><Select value={location} disabled={action.locked || state.pending || extracting} onChange={event => setLocation(event.target.value)}>

@@ -38,9 +38,18 @@ test("Chrome: aggregate directory batches and detail taxonomy share exact paths 
     assert.ok(writes.every(row => row.body.messageIds.length === 2));
     await button(inbox, "Sent projection 1").click(); const detail = inbox.getByRole("region", { name: "普通邮件详情", exact: true });
     await button(detail, "标为未读").waitFor(); await button(detail, "加星标").click(); await button(detail, "取消星标").waitFor();
+    await detail.getByText("标签与文件夹", { exact: true }).click();
     await detail.getByRole("combobox", { name: "添加邮件标签", exact: true }).selectOption(label); await button(detail, "添加到此邮件").click();
     await button(detail, "移除标签 目录标签").waitFor();
     await detail.getByRole("combobox", { name: "移动到文件夹", exact: true }).selectOption(location); await button(detail, "移动此邮件").click();
+    await inbox.getByText("已加载 5 封", { exact: true }).waitFor();
+    await detail.waitFor({ state: "hidden" });
+    await button(inbox, "更多筛选").click();
+    await inbox.getByLabel("自定义文件夹筛选", { exact: true }).selectOption(location);
+    await button(inbox, "应用筛选").click();
+    await inbox.getByText("已加载 1 封", { exact: true }).waitFor();
+    await button(inbox, "Sent projection 1").click();
+    await detail.getByText("标签与文件夹", { exact: true }).click();
     await detail.getByText("当前位置：目录位置", { exact: true }).waitFor();
     assert.ok(writes.slice(3).every(row => row.path === `${t.folderPath("Sent")}/messages/organize`));
     await page.screenshot({ path: path.join(t.h.directory, "folder-organization-aggregate-mobile.png"), fullPage: true });
@@ -77,7 +86,7 @@ for (const readOnly of [true, false]) test(`Chrome: mismatched directory receipt
     await page.getByRole("alert").filter({ hasText: "整理回执不匹配" }).waitFor(); await button(page, "核对原普通整理").waitFor();
     expect(await t.organize("Sent", writes[0].body.messageIds, { isRead: false }));
     await t.h.db.prepare("UPDATE normal_server_folder_catalogs SET folders='[]' WHERE account_id=?").bind(t.id).run();
-    await button(page.getByRole("navigation"), "联系人").click();
+    await navigateWorkbench(page, "联系人");
     await button(page, readOnly ? "核对原普通整理" : "重试原普通整理").click();
     await page.getByRole("status").filter({ hasText: "已核对原操作" }).waitFor();
     assert.equal(writes.length, readOnly ? 1 : 2); if (!readOnly) assert.deepEqual(writes[0], writes[1]);

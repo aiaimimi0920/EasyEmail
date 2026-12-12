@@ -123,7 +123,7 @@ test("Chrome: logout aborts a late reply preview and cannot navigate a different
     await button(detail, "回复").click(); await entering; await signOutFromMenu(page);
     await page.getByLabel("用户名", { exact: true }).fill(bob.username); await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
     await page.getByRole("navigation").waitFor(); release(); await finished;
-    assert.equal(await page.getByRole("navigation").getByRole("button", { name: "邮箱管理", exact: true }).getAttribute("aria-pressed"), "true");
+    assert.equal(await page.getByRole("navigation").getByRole("button", { name: "聚合收件箱", exact: true }).getAttribute("aria-pressed"), "true");
     await navigateWorkbench(page, "普通邮箱"); await page.getByText("暂无普通邮箱", { exact: true }).waitFor();
     assert.equal(await page.getByText(/^回复原邮件 /).count(), 0); assert.equal(t.opens.length, 0);
   } finally { release?.(); await ui?.browser.close(); await t.close(); }

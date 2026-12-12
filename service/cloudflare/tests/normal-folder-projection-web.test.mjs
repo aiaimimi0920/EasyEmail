@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
@@ -36,6 +37,7 @@ test("Chrome: folder messages open from aggregate, conversation and subscription
     const verifyDetail = async scope => {
       await button(scope, "Sent projection 1").click(); const detail = scope.getByRole("region", { name: "普通邮件详情", exact: true });
       await detail.getByTestId("mail-body").filter({ hasText: "纯文本" }).waitFor(); assert.match(await detail.textContent(), /recipient@example.test/);
+      await detail.getByText("服务器操作", { exact: true }).click();
       assert.equal(await button(detail, "服务器加星标").count(), 1);
       assert.equal(await button(detail, "回复").count(), 1);
       assert.equal(await button(detail, "归档").count(), 1); return detail;
@@ -46,11 +48,12 @@ test("Chrome: folder messages open from aggregate, conversation and subscription
       await download.saveAs(target); assert.deepEqual(await readFile(target), Buffer.from(bytes));
     }
     await page.screenshot({ path: path.join(t.h.directory, "folder-projection-unified-mobile.png"), fullPage: true });
+    await button(inbox, "返回邮件列表").click();
     await button(inbox, "会话视图").click(); const conversations = inbox.getByRole("region", { name: "会话列表", exact: true });
     await conversations.getByRole("button", { name: /^打开会话 Sent projection/ }).click();
     const members = conversations.getByRole("region", { name: "会话邮件", exact: true }); await members.getByText("已加载 2 封会话邮件", { exact: true }).waitFor();
     detail = await verifyDetail(members); assert.match(await detail.textContent(), /Sent/);
-    await button(page.getByRole("navigation"), "订阅邮件").click(); const subscriptions = page.getByRole("region", { name: "订阅管理", exact: true });
+    await navigateWorkbench(page, "订阅邮件"); const subscriptions = page.getByRole("region", { name: "订阅管理", exact: true });
     const sentGroup = subscriptions.locator("li").filter({ has: page.getByText("Sent", { exact: true }) });
     await button(sentGroup, "查看订阅 Updates").click(); const subscriptionMembers = subscriptions.getByRole("region", { name: "订阅成员", exact: true });
     await subscriptionMembers.getByText("已加载 2 封订阅邮件", { exact: true }).waitFor(); await verifyDetail(subscriptionMembers);

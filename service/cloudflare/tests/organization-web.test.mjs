@@ -24,6 +24,7 @@ test("Chrome: organize mailboxes, aggregate two providers, paginate, search and 
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByLabel("邀请口令", { exact: true }).fill(INVITE);
     await page.getByRole("button", { name: "注册", exact: true }).click();
+    await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
     await page.getByRole("combobox", { name: "域名", exact: true }).selectOption("cf.example.test");
     await page.getByRole("button", { name: "分配随机邮箱", exact: true }).click();
     await page.getByRole("heading", { name: "收件箱", exact: true }).waitFor();
@@ -64,6 +65,7 @@ test("Chrome: organize mailboxes, aggregate two providers, paginate, search and 
     await page.getByRole("button", { name: "Temp welcome", exact: true }).waitFor();
     const calls = f.calls.length;
     await page.getByRole("button", { name: "聚合收件箱", exact: true }).click();
+    await page.getByRole("button", { name: "更多筛选", exact: true }).click();
     await page.getByRole("combobox", { name: "邮件来源", exact: true }).selectOption("temporary");
     await page.getByRole("button", { name: "搜索邮件", exact: true }).click();
     await page.getByRole("button", { name: "Temp welcome", exact: true }).waitFor();
@@ -103,7 +105,6 @@ test("Chrome: organize mailboxes, aggregate two providers, paginate, search and 
     await page.getByRole("button", { name: "归档", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "已加载 0 封" }).waitFor();
     await page.getByRole("combobox", { name: "文件夹", exact: true }).selectOption("archive");
-    await page.getByRole("button", { name: "更多筛选" }).click();
     await page.getByRole("combobox", { name: "阅读状态", exact: true }).selectOption("true");
     await page.getByRole("combobox", { name: "星标筛选", exact: true }).selectOption("true");
     await page.getByRole("button", { name: "搜索邮件", exact: true }).click();
@@ -119,6 +120,7 @@ test("Chrome: organize mailboxes, aggregate two providers, paginate, search and 
     const message = await h.db.prepare("SELECT id FROM messages WHERE subject = 'Project note'").first();
     assert.equal((await h.request(`/api/v1/mailboxes/${box.id}/messages/${message.id}`, { token, method: "PATCH", origin: null, body: { archived: true } })).status, 200);
     await page.reload();
+    await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
     await page.getByRole("button", { name: box.address, exact: true }).click();
     await page.getByRole("button", { name: "邮箱设置", exact: true }).click();
     assert.equal(await page.getByLabel("邮箱名称", { exact: true }).inputValue(), "项目收件箱");

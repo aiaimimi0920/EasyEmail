@@ -108,7 +108,7 @@ export function MailAiAssistantPanel({
   }
 
   return (
-    <Disclosure title="AI 邮件摘要与回复起草（PrivacyGuard 保护）">
+    <Disclosure title="AI 摘要与回复" className="mail-assistant">
       {!localGuard.allowed ? (
         <Notice role="status" tone="warning">
           {localGuard.reason}
@@ -116,7 +116,7 @@ export function MailAiAssistantPanel({
       ) : (
         <div>
           <p>
-            可见正文约 {localGuard.preview.charCount} 字符，可按设置包含主题。自动脱敏不能识别所有敏感信息。
+            仅处理这封邮件的可见正文（约 {localGuard.preview.charCount} 字符），可按设置包含主题。自动脱敏不能识别所有敏感信息。
           </p>
           <Checkbox
             checked={consentChecked}

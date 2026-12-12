@@ -2,7 +2,8 @@ import { Button } from '@neuro/ui';
 import { MailArtwork } from './MailArtwork';
 import { useEffect, useRef, type ReactNode } from 'react';
 
-export function MessageWorkspace({ selected, onBack, list, children, tools, active = true }: {
+export function MessageWorkspace({ selected, onBack, list, children, tools, active = true, listFirst = false, readingKey }: {
+  listFirst?: boolean; readingKey?: string | null;
   selected: boolean; onBack: () => void; list: ReactNode; children: ReactNode; tools?: ReactNode; active?: boolean;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -10,19 +11,24 @@ export function MessageWorkspace({ selected, onBack, list, children, tools, acti
   const previous = useRef<HTMLButtonElement | null>(null);
   const wasSelected = useRef(false), restoreFocus = useRef(false);
   useEffect(() => {
+    if (!readingKey || !active) return;
+    readingRef.current?.scrollTo(0, 0);
+    listRef.current?.querySelector('.message-open[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [readingKey, active]);
+  useEffect(() => {
     if (active && selected) {
-      if (!wasSelected.current && window.matchMedia('(max-width: 700px)').matches) {
+      if (!wasSelected.current && (listFirst || window.matchMedia('(max-width: 700px)').matches)) {
         readingRef.current?.focus({ preventScroll: true });
-        readingRef.current?.scrollIntoView({ block: 'start' });
+        if (window.matchMedia('(max-width: 700px)').matches) readingRef.current?.scrollIntoView({ block: 'start' });
       }
     } else if (active && restoreFocus.current) {
       previous.current?.focus(); restoreFocus.current = false;
     }
     wasSelected.current = selected;
-  }, [active, selected]);
-  return <div className="message-workspace" data-open={selected} data-tools={!!tools}>
+  }, [active, selected, listFirst]);
+  return <div className="message-workspace" data-open={selected} data-tools={!!tools} data-list-first={listFirst}>
     <div ref={listRef} className="message-list-pane" data-testid="message-list-pane">{list}</div>
-    <div ref={readingRef} className="message-reading-pane" data-testid="message-reading-pane" tabIndex={-1}>
+    <div ref={readingRef} className="message-reading-pane" hidden={listFirst && !selected} data-testid="message-reading-pane" tabIndex={-1}>
       <div className="reader-content">
         {selected ? <><Button className="reader-back" onClick={() => {
           previous.current = listRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]') ?? null;

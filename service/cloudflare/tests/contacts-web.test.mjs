@@ -20,7 +20,7 @@ test("Chrome: private contact CRUD, conflicts, lost writes, original-key recover
     page.on("pageerror", error => errors.push(error.message));
     page.on("request", request => { if (!request.url().startsWith(h.baseUrl.origin)) external.push(request.url()); });
     await page.goto(h.baseUrl.href); await field(page, "用户名").fill(alice.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
-    await button(page, "联系人").click(); await page.getByRole("status").filter({ hasText: "已加载 0 位联系人" }).waitFor();
+    await navigateWorkbench(page, "联系人"); await page.getByRole("status").filter({ hasText: "已加载 0 位联系人" }).waitFor();
     await field(page, "联系人姓名").fill("客户甲"); await field(page, "联系人邮箱").fill("PERSON@Example.Test");
     await field(page, "联系人备注").fill('<img src=x onerror="window.contactExecuted=true">');
     const writes = []; let lost = false;
@@ -33,7 +33,7 @@ test("Chrome: private contact CRUD, conflicts, lost writes, original-key recover
     const key = await page.getByTestId("contact-operation-key").textContent(); assert.equal(await field(page, "联系人姓名").isDisabled(), true);
     const id = await h.db.prepare("SELECT id FROM contacts WHERE user_id=? AND email_address='person@example.test'").bind(alice.id).first("id");
     expect(await contactWrite(h, alice, "PATCH", id, { expectedVersion: 1, note: "另一设备的新备注" }));
-    await button(page, "邮箱管理").click(); await button(page, "联系人").click(); assert.equal(await page.getByTestId("contact-operation-key").textContent(), key);
+    await button(page, "邮箱管理").click(); await navigateWorkbench(page, "联系人"); assert.equal(await page.getByTestId("contact-operation-key").textContent(), key);
     await button(page, "核对并完成原联系人操作").click(); await button(page, "编辑联系人 客户甲").waitFor();
     assert.deepEqual(writes[0], writes[1]); assert.equal(expect(await getContact(h, alice, id)).contact.version, 2);
     assert.equal(expect(await getContact(h, alice, id)).contact.note, "另一设备的新备注"); await page.unroute("**/api/v1/contacts");
@@ -69,9 +69,9 @@ test("Chrome: private contact CRUD, conflicts, lost writes, original-key recover
     await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("contacts"); await field(page, "名称").fill("contacts automation"); await button(page, "创建 Key").click();
     const token = await page.getByTestId("new-key").textContent(); expect(await h.request("/api/v1/contacts", { token, origin: null })); expect(await h.request("/api/v1/mailboxes", { token, origin: null }), 403);
-    await page.reload(); await button(page, "联系人").click(); await button(page, "编辑联系人 同邮箱新联系人").waitFor();
+    await page.reload(); await navigateWorkbench(page, "联系人"); await button(page, "编辑联系人 同邮箱新联系人").waitFor();
     await signOutFromMenu(page); await field(page, "用户名").fill(bob.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
-    await button(page, "联系人").click(); await page.getByRole("status").filter({ hasText: "已加载 0 位联系人" }).waitFor(); assert.equal(await field(page, "联系人邮箱").inputValue(), "");
+    await navigateWorkbench(page, "联系人"); await page.getByRole("status").filter({ hasText: "已加载 0 位联系人" }).waitFor(); assert.equal(await field(page, "联系人邮箱").inputValue(), "");
     await h.db.batch(Array.from({ length: 52 }, (_, i) => h.db.prepare(`INSERT INTO contacts(user_id,id,display_name,name_key,email_address,version,created_at,updated_at)
       VALUES(?,?,?,?,?,1,unixepoch(),unixepoch())`).bind(bob.id, crypto.randomUUID(), `分页${i}`, `分页${i}`, `p${i}@example.test`)));
     await button(page, "刷新联系人").click(); await page.getByRole("status").filter({ hasText: "已加载 50 位联系人" }).waitFor();

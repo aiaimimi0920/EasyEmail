@@ -211,7 +211,7 @@ test(
       await page.getByRole("button", { name: "关闭预览", exact: true }).click();
 
       // 3. Contact candidate extraction from recent incoming mail -> 1-click add to Contacts
-      await nav.getByRole("button", { name: "联系人", exact: true }).click();
+      await navigateWorkbench(page, "联系人");
       await page.getByText("联系人去重合并、近期发件人提取与 vCard 导入／导出").click();
       await page.getByRole("button", { name: "从近期收件提取候选联系人", exact: true }).click();
       await page.getByText("Ada Lovelace (ada@example.test)").waitFor();

@@ -24,7 +24,7 @@ test("Chrome: subscription browsing is source-exact, complete, private and never
     page = await context.newPage(); page.setDefaultTimeout(10000); page.on("pageerror", e => errors.push(e.message));
     page.on("request", r => { if (r.method() !== "GET") writes.push(r.url()); });
     await page.goto(h.baseUrl.href); await field(page, "用户名").fill(alice.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
-    await button(page, "订阅邮件").click(); const list = page.getByRole("region", { name: "订阅管理", exact: true });
+    await navigateWorkbench(page, "订阅邮件"); const list = page.getByRole("region", { name: "订阅管理", exact: true });
     await list.getByText("28 封 · 28 封未读 · 版本 0", { exact: true }).waitFor();
     await field(list, "搜索订阅邮件").fill("Needle"); await button(list, "搜索订阅").click();
     await button(list, "查看订阅 Updates").click(); const members = page.getByRole("region", { name: "订阅成员", exact: true });
@@ -37,7 +37,7 @@ test("Chrome: subscription browsing is source-exact, complete, private and never
     await button(detail, "标为已读").click(); await list.getByText("28 封 · 27 封未读 · 版本 0", { exact: true }).waitFor();
     await button(detail, "回复").click(); await page.getByRole("heading", { name: "回复邮件", exact: true }).waitFor();
     assert.equal(await field(page, "收件地址").inputValue(), "noreply@example.test"); assert.equal(await field(page, "邮件主题").inputValue(), "Re: Needle");
-    await button(page, "订阅邮件").click(); await button(list, "查看订阅 Updates").click();
+    await navigateWorkbench(page, "订阅邮件"); await button(list, "查看订阅 Updates").click();
     const methods = page.getByRole("region", { name: "退订方法", exact: true });
     await field(methods, "退订地址").selectOption({ index: 0 });
     await confirmAction(page, async () => { await button(methods, "打开退订地址").click(); }, dialog => dialog.dismiss()); assert.deepEqual(external, []);
@@ -49,7 +49,7 @@ test("Chrome: subscription browsing is source-exact, complete, private and never
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(h.directory, "subscriptions-mobile.png"), fullPage: true });
     await signOutFromMenu(page); await field(page, "用户名").fill(bob.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
-    await button(page, "订阅邮件").click(); await list.getByText("暂无匹配的订阅", { exact: true }).waitFor();
+    await navigateWorkbench(page, "订阅邮件"); await list.getByText("暂无匹配的订阅", { exact: true }).waitFor();
     assert.equal(await button(list, "查看订阅 Updates").count(), 0); assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
     assert.deepEqual(errors, []); console.log(`Subscriptions browser evidence: ${h.directory}`);
   } catch (error) {
@@ -70,7 +70,7 @@ test("Chrome: subscription list pagination, explicit copy and browser-side URL v
     page.on("request", r => { if (!r.url().startsWith(h.baseUrl.origin)) external.push(r.url()); });
     await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async value => { window.syntheticCopied = value; } } }));
     await page.goto(h.baseUrl.href); await field(page, "用户名").fill(alice.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
-    await button(page, "订阅邮件").click(); const list = page.getByRole("region", { name: "订阅管理", exact: true });
+    await navigateWorkbench(page, "订阅邮件"); const list = page.getByRole("region", { name: "订阅管理", exact: true });
     await list.getByRole("status").filter({ hasText: "已加载 25 个订阅" }).waitFor();
     await button(list, "加载更多订阅").click(); await list.getByRole("status").filter({ hasText: "已加载 26 个订阅" }).waitFor();
     await field(list, "搜索订阅邮件").fill("Newsletter 26"); await button(list, "搜索订阅").click();
@@ -97,7 +97,7 @@ test("Chrome: lost subscription preference response retains original key/body ac
     browser = await chromium.launch({ executablePath: process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
     page = await browser.newPage(); page.setDefaultTimeout(10000);
     await page.goto(h.baseUrl.href); await field(page, "用户名").fill(alice.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
-    await button(page, "订阅邮件").click(); const list = page.getByRole("region", { name: "订阅管理", exact: true });
+    await navigateWorkbench(page, "订阅邮件"); const list = page.getByRole("region", { name: "订阅管理", exact: true });
     await button(list, "隐藏订阅 Updates").waitFor(); let lost = false; const writes = [];
     await page.route("**/api/v1/subscriptions/*/*", async route => {
       if (route.request().method() !== "PATCH") return route.continue();
@@ -107,7 +107,7 @@ test("Chrome: lost subscription preference response retains original key/body ac
     await button(list, "隐藏订阅 Updates").click(); await button(list, "核对原订阅操作").waitFor();
     const key = await list.getByTestId("subscription-operation-key").textContent(); assert.equal(await button(list, "隐藏订阅 Updates").isDisabled(), true);
     const hidden = expect(await subscriptions(h, alice, "visibility=hidden")).items[0]; expect(await hideSubscription(h, alice, hidden, false));
-    await button(page, "邮箱管理").click(); await button(page, "订阅邮件").click();
+    await button(page, "邮箱管理").click(); await navigateWorkbench(page, "订阅邮件");
     assert.equal(await list.getByTestId("subscription-operation-key").textContent(), key);
     await button(list, "核对原订阅操作").click(); await list.getByText("1 封 · 1 封未读 · 版本 2", { exact: true }).waitFor();
     assert.deepEqual(writes[0], writes[1]); assert.equal(expect(await subscriptions(h, alice)).items[0].hidden, false);

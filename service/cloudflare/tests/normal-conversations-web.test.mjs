@@ -47,6 +47,7 @@ test("Chrome: all/normal conversations paginate complete groups, open source-exa
     assert.deepEqual(writes, []); assert.equal(t.opens.length, 9);
     await button(detail, "标为已读").click(); await list.getByText("26 封 · 25 封未读 · 邮件头关联", { exact: true }).waitFor();
     await button(detail, "加星标").click(); await list.getByText("26 封 · 25 封未读 · 星标 · 邮件头关联", { exact: true }).waitFor();
+    await button(inbox, "更多筛选").click();
     await inbox.getByRole("combobox", { name: "邮件来源", exact: true }).selectOption("normal"); await button(inbox, "搜索邮件").click();
     await list.getByText("26 封 · 25 封未读 · 星标 · 邮件头关联", { exact: true }).waitFor();
     assert.equal(await button(list, "打开会话 Temporary only").count(), 0);
@@ -65,6 +66,7 @@ test("Chrome: ordinary conversation pending/failure clears stale results and ret
     await t.receiveAll(); let inbox; ({ browser, page, inbox } = await open(t)); let mode = "normal_conversation_index_pending", reads = 0;
     await page.route("**/api/v1/conversations?**", route => { reads++; return mode
       ? route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: mode } }) }) : route.continue(); });
+    await button(inbox, "更多筛选").click();
     await inbox.getByRole("combobox", { name: "邮件来源", exact: true }).selectOption("normal"); await button(inbox, "搜索邮件").click(); await button(inbox, "会话视图").click();
     const list = inbox.getByRole("region", { name: "会话列表", exact: true }); await list.getByRole("alert").filter({ hasText: "正在建立普通邮件会话索引" }).waitFor(); assert.equal(reads, 1);
     mode = ""; await button(list, "刷新会话列表").click(); await list.getByText("已加载 2 个会话", { exact: true }).waitFor();

@@ -19,6 +19,7 @@ async function webFixture() {
         await page.goto(h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(user.username);
         await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
         await page.getByRole("button", { name: "账号菜单", exact: true }).waitFor();
+        await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
       },
       async audit() {
         const text = await page.locator("body").innerText(); assert.equal(text.includes("remote-random:"), false);
@@ -39,7 +40,8 @@ test("Chrome: remote allocation with a lost ACK shows no invented address, survi
     await page.getByRole("status").filter({ hasText: "创建结果待确认：unknown" }).waitFor();
     const row = await h.db.prepare("SELECT * FROM mailbox_creations").first(); assert.equal(f.calls.length, 1);
     await a.audit(); await page.screenshot({ path: path.join(h.directory, "remote-unknown-mobile.png"), fullPage: true });
-    await page.reload(); await page.getByRole("status").filter({ hasText: "创建结果待确认：unknown" }).waitFor();
+    await page.reload(); await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "创建结果待确认：unknown" }).waitFor();
     assert.equal(await page.getByRole("combobox", { name: "分配方式", exact: true }).isDisabled(), true);
     const checked = page.waitForResponse(res => res.url().endsWith(`/mailbox-creations/${row.mailbox_id}`));
     await page.getByRole("button", { name: "检查创建结果", exact: true }).click(); await checked; assert.equal(f.calls.length, 1);

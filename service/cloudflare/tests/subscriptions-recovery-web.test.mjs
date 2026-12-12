@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -8,7 +9,7 @@ test("Chrome: subscription first-page failure is not empty and explicit retry re
   try {
     session = await openRecovery(f); const { page } = session, target = memberPath(f.rows[0]);
     f.faults.fail(target);
-    await button(page, "订阅邮件").click(); await button(page, "查看订阅 Updates").click();
+    await navigateWorkbench(page, "订阅邮件"); await button(page, "查看订阅 Updates").click();
     const members = region(page, "订阅成员");
     await errorVisible(members);
     assert.equal(await members.getByText("暂无匹配的缓存邮件", { exact: true }).count(), 0);
@@ -43,7 +44,7 @@ test("Chrome: failed subscription pagination retains loaded messages and retries
   const f = await recoveryFixture(); let session;
   try {
     session = await openRecovery(f); const { page } = session, target = memberPath(f.rows[0]);
-    await button(page, "订阅邮件").click(); await button(page, "查看订阅 Updates").click();
+    await navigateWorkbench(page, "订阅邮件"); await button(page, "查看订阅 Updates").click();
     const members = region(page, "订阅成员");
     await button(members, "Newsletter 1").click();
     const heading = members.getByRole("heading", { name: "Newsletter 1", exact: true }); await heading.waitFor();
@@ -73,7 +74,7 @@ test("Chrome: a failed member refresh keeps the loaded list and reader until a s
   const f = await recoveryFixture(); let session;
   try {
     session = await openRecovery(f); const { page } = session, target = memberPath(f.rows[0]);
-    await button(page, "订阅邮件").click(); await button(page, "查看订阅 Updates").click();
+    await navigateWorkbench(page, "订阅邮件"); await button(page, "查看订阅 Updates").click();
     const members = region(page, "订阅成员");
     await button(members, "加载更多订阅邮件").click(); await button(members, "Newsletter 28").click();
     const heading = members.getByRole("heading", { name: "Newsletter 28", exact: true }); await heading.waitFor();
@@ -92,7 +93,7 @@ test("Chrome: group first-page failure is not an empty success and existing refr
   const f = await recoveryFixture(); let session;
   try {
     session = await openRecovery(f); const { page } = session, target = "/api/v1/subscriptions";
-    f.faults.fail(target); await button(page, "订阅邮件").click();
+    f.faults.fail(target); await navigateWorkbench(page, "订阅邮件");
     const list = region(page, "订阅管理"); await errorVisible(list);
     assert.equal(await list.getByText("暂无匹配的订阅", { exact: true }).count(), 0);
     assert.equal(await list.getByText("已加载 0 个订阅", { exact: true }).count(), 0);
@@ -109,7 +110,7 @@ test("Chrome: group pagination recovery does not unmount the loaded reader but i
   const f = await recoveryFixture({ groups: true }); let session;
   try {
     session = await openRecovery(f); const { page } = session, target = "/api/v1/subscriptions";
-    await button(page, "订阅邮件").click();
+    await navigateWorkbench(page, "订阅邮件");
     const list = region(page, "订阅管理"), members = region(page, "订阅成员");
     await list.getByText("已加载 25 个订阅", { exact: true }).waitFor();
     const group = list.getByRole("button", { name: /^查看订阅 / }).first(); await group.click();
@@ -135,7 +136,7 @@ test("Chrome: switching same-named folder subscriptions cancels failed-page retr
     const sent = f.rows.find(row => row.latest.serverFolderName === "Sent");
     const archive = f.rows.find(row => row.latest.serverFolderName !== "Sent" && row.latest.serverFolderId);
     assert.ok(sent && archive); session = await openRecovery(f); const { page } = session;
-    await button(page, "订阅邮件").click();
+    await navigateWorkbench(page, "订阅邮件");
     const list = region(page, "订阅管理"), members = region(page, "订阅成员");
     const group = name => list.locator("li").filter({ has: page.getByText(name, { exact: true }) }).getByRole("button", { name: "查看订阅 Updates", exact: true });
     for (const more of [false, true]) {

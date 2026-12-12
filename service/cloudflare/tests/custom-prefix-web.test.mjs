@@ -16,6 +16,7 @@ async function setup(remoteOptions = {}) {
     await page.goto(t.h.baseUrl.href);
     await page.getByLabel('用户名', { exact: true }).fill(t.alice.username); await page.getByLabel('密码', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: '登录', exact: true }).click();
+    await page.getByRole('button', { name: '邮箱管理', exact: true }).click();
     await page.getByRole("button", { name: "分配选项", exact: true }).click();
     await page.getByRole('combobox', { name: '命名方式', exact: true }).selectOption('custom');
     return { ...t, page, errors, external,
@@ -48,7 +49,8 @@ test('Chrome: exact custom address, invalid input, persistent unknown and read-o
     assert.equal(await page.getByRole('combobox', { name: '命名方式', exact: true }).isDisabled(), true);
     assert.equal(await page.getByLabel('邮箱前缀', { exact: true }).isDisabled(), true);
     const row = await t.h.db.prepare("SELECT * FROM mailbox_creations WHERE state='unknown'").first();
-    await page.reload(); await page.getByRole('status').filter({ hasText: 'weblost@cf.example.test' }).waitFor();
+    await page.reload(); await page.getByRole('button', { name: '邮箱管理', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: 'weblost@cf.example.test' }).waitFor();
     const checked = page.waitForResponse((res) => res.url().endsWith(`/mailbox-creations/${row.mailbox_id}`) && res.request().method() === 'GET');
     await page.getByRole('button', { name: '检查创建结果', exact: true }).click(); assert.equal((await checked).status(), 200);
     assert.equal(t.writes().length, 2); assert.equal(t.f.calls.some((call) => call.path === '/cf/admin/new_address'), false);
