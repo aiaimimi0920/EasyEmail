@@ -10,8 +10,9 @@ import type { NormalReplyIntent, ReplyGuard } from "./NormalReply";
 interface Config { revision: number; accountRevision: number; endpointId: string; username: string; credentialConfigured: boolean; enabled: boolean; current: boolean }
 interface Endpoint { id: string; label: string; hostname: string; port: number; security?: "tls" | "starttls"; authentication?: "password" | "google-oauth2" }
 interface Write { accountId: string; key: string; body: Record<string, unknown> }
-export function NormalSmtp({ account, disabled, onBusy, reply, replyGuard, onReplyConsumed }: {
+export function NormalSmtp({ account, disabled, onBusy, onReady, reply, replyGuard, onReplyConsumed }: {
   account: NormalAccount; disabled: boolean; onBusy: (busy: boolean) => void;
+  onReady: (ready: boolean) => void;
   reply: NormalReplyIntent | null; replyGuard: ReplyGuard; onReplyConsumed: () => void;
 }) {
   const [config, setConfig] = useState<Config | null>(null), [endpoints, setEndpoints] = useState<Endpoint[]>([]);
@@ -32,18 +33,20 @@ export function NormalSmtp({ account, disabled, onBusy, reply, replyGuard, onRep
   const locked = pending || !!attempt || sendLocked;
   const reportSend = useCallback((value: boolean) => setSendLocked(value), []);
   useEffect(() => { onBusy(locked || dirty); }, [locked, dirty, onBusy]);
-  useEffect(() => {
+  // Match the send guard before the new account's credential actions become clickable.
+  useLayoutEffect(() => {
+    onReady(false);
     const controller = new AbortController(); setConfig(null); setError(""); setNotice(""); setPassword(""); setForget(false); setDirty(false);
     void Promise.all([api<{ smtp: Config }>(`/normal-accounts/${account.id}/smtp`, "GET", undefined, undefined, controller.signal),
       api<{ items: Endpoint[] }>("/normal-accounts/smtp-endpoints", "GET", undefined, undefined, controller.signal)]).then(([response, servers]) => {
       if (controller.signal.aborted) return;
       const compatible = servers.items.filter(row => (row.authentication === "google-oauth2") === oauth);
       const saved = compatible.find(row => row.id === response.smtp.endpointId);
-      setConfig(response.smtp); setEndpoints(compatible); setEndpointId(saved?.id ?? compatible[0]?.id ?? "");
+      setConfig(response.smtp); onReady(true); setEndpoints(compatible); setEndpointId(saved?.id ?? compatible[0]?.id ?? "");
       setUsername(saved && response.smtp.username || account.username); setEnabled(!!saved && response.smtp.enabled);
     }).catch(failure => { if (!controller.signal.aborted) setError(errorMessage(failure)); });
     return () => controller.abort();
-  }, [account.id, account.revision, refreshRevision]);
+  }, [account.id, account.revision, refreshRevision, onReady]);
   async function save(event?: FormEvent) {
     event?.preventDefault(); if (busy.current || (!config && !attempt)) return; busy.current = true;
     const current = attempt ?? { accountId: account.id, key: crypto.randomUUID(), body: { expectedRevision: account.revision, smtpRevision: config!.revision,

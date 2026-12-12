@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -24,7 +25,7 @@ test("Chrome: configure explicit public DuckMail, probe without a Key, allocate,
     await page.getByRole("combobox", { name: "域名", exact: true }).locator("option").first().waitFor({ state: "attached" });
     const startupCalls = f.calls.length; assert.equal(startupCalls, 2);
     assert.ok(f.calls.every(call => call.method === "GET" && call.path === "/domains" && !call.headers.authorization));
-    await page.getByRole("button", { name: "平台管理", exact: true }).click();
+    await navigateWorkbench(page, "平台管理");
     await page.getByRole("heading", { name: "平台用量", exact: true }).waitFor();
     await page.getByRole("button", { name: "新增供应商", exact: true }).click();
     await page.getByLabel("实例 ID", { exact: true }).fill("extra-duck");

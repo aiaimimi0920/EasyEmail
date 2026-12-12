@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -18,7 +19,7 @@ test("Chrome: changed domains refresh on workspace return and disabled catalogs 
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.getByRole("combobox", { name: "域名", exact: true }).selectOption("cf.example.test");
-    await page.getByRole("button", { name: "平台管理", exact: true }).click();
+    await navigateWorkbench(page, "平台管理");
     await page.getByRole("button", { name: "编辑 self", exact: true }).click();
     await page.getByRole("textbox", { name: "域名白名单", exact: true }).fill("other.example.test");
     await page.getByRole("button", { name: "保存供应商", exact: true }).click();
@@ -30,7 +31,7 @@ test("Chrome: changed domains refresh on workspace return and disabled catalogs 
     await page.getByRole("status").filter({ hasText: "创建结果待确认" }).waitFor();
     const guard = await h.db.prepare("SELECT * FROM mailbox_creations LIMIT 1").first();
     assert.equal(guard.state, "unknown");
-    await page.getByRole("button", { name: "平台管理", exact: true }).click();
+    await navigateWorkbench(page, "平台管理");
     const list = (await h.request("/api/v1/admin/providers", { cookie: admin.cookie })).body.items;
     for (const row of list) {
       const saved = await h.request(`/api/v1/admin/providers/${row.config.id}`, { cookie: admin.cookie, method: "PUT",

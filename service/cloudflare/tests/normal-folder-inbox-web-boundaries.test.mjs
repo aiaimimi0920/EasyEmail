@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -13,7 +14,7 @@ for (const mode of ["json-408", "json-429", "missing-state", "wrong-folder", "wr
       const page = await browser.newPage();
       await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
       await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
-      const nav = page.getByRole("navigation"); await button(nav, "普通邮箱").click();
+      const nav = page.getByRole("navigation"); await navigateWorkbench(page, "普通邮箱");
       const account = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(account, "普通邮箱").click();
       const catalog = account.getByRole("region", { name: "服务器文件夹", exact: true }); await button(catalog, "查看 Sent 邮件").click();
       const inbox = catalog.getByRole("region", { name: "服务器文件夹邮件", exact: true }); await inbox.getByText("暂无缓存邮件", { exact: true }).waitFor();
@@ -34,7 +35,7 @@ for (const mode of ["json-408", "json-429", "missing-state", "wrong-folder", "wr
       assert.equal(await button(catalog, "关闭文件夹邮件").isDisabled(), true);
       if (mode === "catalog-removed") {
         await t.h.db.prepare("UPDATE normal_server_folder_catalogs SET folders='[]' WHERE account_id=?").bind(t.id).run();
-        await button(nav, "联系人").click(); await button(nav, "普通邮箱").click();
+        await button(nav, "联系人").click(); await navigateWorkbench(page, "普通邮箱");
         await catalog.getByText("服务器返回空目录", { exact: true }).waitFor();
         assert.equal(await button(inbox, "核对文件夹同步").count(), 1);
       }

@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { chromium } from "playwright-core";
 import { PASSWORD } from "./runtime-harness.mjs";
 
@@ -12,7 +13,7 @@ export async function openMutationUi(t, source = t.source) {
     await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
     async function detail(name = source, subject = name === "INBOX" ? "Inbox mail" : name === "Sent" ? "Sent mail" : "Archive mail") {
-      await button(page.getByRole("navigation"), "普通邮箱").click();
+      await navigateWorkbench(page, "普通邮箱");
       const normal = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(normal, "普通邮箱").click();
       const catalog = normal.getByRole("region", { name: "服务器文件夹", exact: true });
       await button(catalog, `查看 ${t.folder(name).name} 邮件`).click(); await button(catalog, subject).click();

@@ -25,6 +25,7 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, 
   const [manual, setManual] = useState(false), [inboxOnly, setInboxOnly] = useState(!!authorizedId);
   const { connecting } = state;
   const [oauthLocked, setOauthLocked] = useState(false), [folderLocked, setFolderLocked] = useState(false);
+  const [smtpReady, setSmtpReady] = useState(false);
   const baseLocked = state.pending || state.unconfirmed || mailLocked || smtpLocked || action.locked || folderLocked, locked = baseLocked || oauthLocked;
   const account = state.selected;
   const legacy = state.endpoints?.some(row => row.hostname === "imap.gmail.com" && row.authentication !== "google-oauth2" && row.id === account?.endpointId);
@@ -104,10 +105,10 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, 
     {state.endpoints?.length === 0 && <Notice role="status" tone="info">尚未配置 IMAP 服务器</Notice>}
     {state.unconfirmed && !guided && <Button disabled={state.pending} onClick={() => void (connecting ? connection.save() : state.write())} wrap>核对原账号操作</Button>}
     </div></div></div>
-    {account && (account.authentication === "google-oauth2" || canUpgrade) && <GoogleAuthorization account={account} disabled={baseLocked || dirty}
+    {account && (account.authentication === "google-oauth2" || canUpgrade) && <GoogleAuthorization account={account} disabled={!smtpReady || baseLocked || dirty}
       canAct={() => state.canChoose() && !baseLocked && !dirty && smtpGuard.current?.() === true} onBusy={setOauthLocked} onAccount={state.replaceAccount} />}
     {account && fallback && (placeholder || legacy && !reading) &&
-      <GmailPasswordChange key={formKey} account={account} endpointId={fallback.id} disabled={locked || dirty}
+      <GmailPasswordChange key={formKey} account={account} endpointId={fallback.id} disabled={!smtpReady || locked || dirty}
         save={body => {
           if (!locked && !dirty && state.canChoose() && smtpGuard.current?.() === true) void state.write({
             path: `/normal-accounts/${account.id}`, method: "PUT", key: crypto.randomUUID(), body });
@@ -130,7 +131,8 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, 
     </section>}
     {account && <NormalServerFolders key={`server-folders:${account.id}:${account.revision}`} account={account} visible={visible && !reading}
       disabled={state.pending || state.unconfirmed || dirty || mailLocked || smtpLocked || action.locked || oauthLocked} onBusy={setFolderLocked} />}
-    {account && <NormalSmtp account={account} disabled={state.pending || state.unconfirmed || dirty || mailLocked || action.locked || oauthLocked || folderLocked} onBusy={setSmtpLocked}
+    {account && <NormalSmtp account={account} onReady={setSmtpReady}
+      disabled={state.pending || state.unconfirmed || dirty || mailLocked || action.locked || oauthLocked || folderLocked} onBusy={setSmtpLocked}
       reply={composerReply} replyGuard={smtpGuard} onReplyConsumed={() => setComposerReply(null)} />}
     </div>
   </Panel></>;

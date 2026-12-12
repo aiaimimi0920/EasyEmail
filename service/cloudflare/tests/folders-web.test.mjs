@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -78,7 +79,7 @@ test("Chrome: folder hierarchy, placement, filtering, archive compatibility, los
     await button(page, "核对原文件夹操作").click(); await button(page, "编辑文件夹 子目录").waitFor({ state: "detached" });
     assert.deepEqual(deletions[0], deletions[1]); await page.unroute("**/api/v1/folders/*");
     await page.getByRole("status").filter({ hasText: "已加载 2 封" }).waitFor();
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await combo(page, "权限").selectOption("folders"); await field(page, "名称").fill("folder automation"); await button(page, "创建 Key").click();
     const token = await page.getByTestId("new-key").textContent(); expect(await h.request("/api/v1/folders", { token, origin: null }));
     expect(await organize(h, alice, { messageIds: ids, trashed: true }, crypto.randomUUID(), { token, origin: null }), 403);

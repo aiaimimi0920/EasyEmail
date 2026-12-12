@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -69,7 +70,7 @@ test("Chrome: lost normal organization response retains exact body/key across na
     const id = attempts[0].body.messageIds[0];
     assert.equal((await t.h.request(`${t.base}/messages/organize`, { method: "POST", cookie: t.alice.cookie,
       headers: { "idempotency-key": crypto.randomUUID() }, body: { messageIds: [id], isRead: false } })).status, 200);
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     const normal = page.getByRole("region", { name: "普通邮箱", exact: true });
     await button(normal, "普通邮箱").waitFor(); assert.equal(await button(normal, "普通邮箱").isDisabled(), true);
     await button(page, "重试原普通整理").click(); await page.getByRole("status").filter({ hasText: "已核对原操作" }).waitFor();
@@ -79,7 +80,7 @@ test("Chrome: lost normal organization response retains exact body/key across na
     await button(normal, "普通邮箱").click(); await combo(normal, "普通平台文件夹").selectOption("all");
     await button(normal, "收件验收").first().click(); await button(normal, "加星标").click();
     await page.getByText("已整理 1 封普通邮件", { exact: true }).waitFor();
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByLabel("名称", { exact: true }).fill("normal-platform-key"); await combo(page, "权限").selectOption("normal-trash");
     await button(page, "创建 Key").click(); const token = await page.getByTestId("new-key").textContent();
     const scopes = JSON.parse((await t.h.db.prepare("SELECT scopes FROM api_keys WHERE name='normal-platform-key'").first()).scopes);
@@ -89,7 +90,7 @@ test("Chrome: lost normal organization response retains exact body/key across na
     assert.equal(independent.status, 200, independent.text);
     assert.equal((await t.h.request(`${t.base}/sync`, { method: "POST", token, origin: null, body: {} })).status, 403);
     await button(page, "隐藏").click();
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     assert.equal(t.opens.length, 1); assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
     await evidence(page, t, "normal-organization-original-key.png");
   } catch (error) { if (page) await evidence(page, t, "normal-organization-original-key-failure.png"); throw error; }

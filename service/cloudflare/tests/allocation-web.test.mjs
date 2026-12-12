@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -78,7 +79,7 @@ test("Chrome: cooling is visible to users and administrators, explicit probe rec
     await page.getByRole("button", { name: "自动分配邮箱", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "创建结果待确认：unknown · self" }).waitFor();
     const unknown = (await h.db.prepare("SELECT * FROM mailbox_creations").all()).results[0];
-    await page.getByRole("button", { name: "平台管理", exact: true }).click();
+    await navigateWorkbench(page, "平台管理");
     await page.getByText(/新分配：冷却至/).waitFor();
     await page.getByText(/分配错误：provider_invalid_response/).waitFor();
     f.modes.clear(); await page.getByRole("button", { name: "探测 self", exact: true }).click();

@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
@@ -17,7 +18,7 @@ const chrome = () => chromium.launch({ executablePath: process.env.EASYEMAIL_CHR
 async function login(page, h, user, tab = "Agent 任务") {
   try {
     await page.goto(h.baseUrl.href); await field(page, "用户名").fill(user.username); await field(page, "密码").fill(PASSWORD);
-    await button(page, "登录").click(); await page.getByRole("navigation").getByRole("button", { name: tab, exact: true }).click();
+    await button(page, "登录").click(); await navigateWorkbench(page, tab);
   } catch (error) {
     console.error(error); console.error(await page.locator("body").ariaSnapshot({ timeout: 2000 }).catch(failure => failure.message));
     await page.screenshot({ path: path.join(h.directory, "agent-senders-login-failure.png"), fullPage: true, timeout: 2000 }).catch(() => {}); throw error;
@@ -61,7 +62,7 @@ test("Chrome: configure, explicitly use, send and clear a private service defaul
     await confirmAction(page, async () => { await button(page, "保存服务修改").click(); }, dialog => dialog.accept());
     await page.waitForFunction(() => [...document.querySelectorAll("small")].some(row => row.textContent?.includes("版本 2")));
     assert.equal(expect(await getService(t.h, t.alice, t.serviceId)).service.defaultSenderAccountId, t.accountId);
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 任务", exact: true }).click();
+    await navigateWorkbench(page, "Agent 任务");
     await select(page, "任务远程服务").selectOption(t.serviceId); assert.equal(await select(page, "任务发件邮箱").inputValue(), "");
     await button(page, "使用服务默认邮箱").click();
     await page.waitForFunction(id => document.querySelector('select[required]') && [...document.querySelectorAll("select")].some(row => row.value === id), t.accountId);
@@ -76,7 +77,7 @@ test("Chrome: configure, explicitly use, send and clear a private service defaul
     assert.equal(Object.hasOwn(posts[0], "defaultSenderAccountId"), false); assert.equal(t.opens.length, 0);
     await t.run(); await button(page, "刷新 Agent 任务状态").click(); await detail.getByRole("status").filter({ hasText: "SMTP 已接受，送达未确认" }).waitFor();
     assert.equal(t.messages.length, 1); assert.match(t.messages[0], /From: <sender@example\.test>/);
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 服务", exact: true }).click(); await button(page, "编辑服务 远程任务服务").click();
+    await navigateWorkbench(page, "Agent 服务"); await button(page, "编辑服务 远程任务服务").click();
     assert.equal(await select(page, "服务默认发件邮箱").inputValue(), t.accountId); await select(page, "服务默认发件邮箱").selectOption("");
     await confirmAction(page, async () => { await button(page, "保存服务修改").click(); }, dialog => dialog.accept());
     await page.waitForFunction(() => [...document.querySelectorAll("small")].some(row => row.textContent?.includes("版本 3")));
@@ -139,7 +140,7 @@ test("Chrome: unknown default writes keep the original body and key; replay cann
     assert.equal(await select(page, "服务默认发件邮箱").isDisabled(), true); assert.equal(writes[0].body.defaultSenderAccountId, t.accountId);
     expect(await serviceWrite(t.h, t.alice, "PATCH", t.serviceId, { expectedVersion: 2, defaultSenderAccountId: null }));
     await page.getByRole("navigation").getByRole("button", { name: "邮箱管理", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 服务", exact: true }).click();
+    await navigateWorkbench(page, "Agent 服务");
     assert.equal(await page.getByTestId("agent-service-operation-key").textContent(), writes[0].key);
     await button(page, "核对原服务操作").click();
     await page.waitForFunction(() => [...document.querySelectorAll("small")].some(row => row.textContent?.includes("版本 3")));

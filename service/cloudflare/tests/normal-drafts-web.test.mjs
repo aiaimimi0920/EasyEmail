@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -10,7 +11,7 @@ async function open(t) {
   const page = await browser.newPage({ viewport: { width: 1100, height: 1000 } }); page.setDefaultTimeout(10000);
   await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
   await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page.getByRole("navigation", { name: "邮件工作台" }).getByRole("button", { name: "普通邮箱", exact: true }).click();
+  await navigateWorkbench(page, "普通邮箱");
   const region = page.getByRole("region", { name: "普通邮箱", exact: true }); await region.getByRole("button", { name: "普通发信邮箱", exact: true }).click();
   const send = page.getByRole("region", { name: "普通邮箱发信", exact: true });
   await send.getByRole("button", { name: "保存普通邮箱云端草稿", exact: true }).waitFor({ state: "visible" });
@@ -45,7 +46,7 @@ test("Chrome: ordinary cloud draft lost-save recovery reuses its identity and lo
     assert.equal(await send.getByRole("button", { name: "保存普通邮箱云端草稿", exact: true }).isDisabled(), true);
     assert.equal(await drafts.getByRole("button", { name: "删除草稿", exact: true }).isDisabled(), true);
     await page.getByRole("navigation").getByRole("button", { name: "联系人", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     await send.getByRole("button", { name: "核对原普通邮件发送", exact: true }).click();
     await send.getByRole("status").filter({ hasText: "此普通草稿已提交发送" }).waitFor();
     assert.equal(posts.length, 1); assert.ok(posts[0].body.draftId); assert.equal(posts[0].body.draftRevision, 1);
@@ -78,7 +79,7 @@ test("Chrome: old ordinary draft requires explicit account-revision rebinding, t
     await send.getByRole("button", { name: "发送普通邮件", exact: true }).click(); await send.getByRole("status").filter({ hasText: "服务器已接受" }).waitFor();
     assert.equal(t.messages.length, 1); const row = await t.h.db.prepare("SELECT normal_account_revision,state,revision FROM drafts WHERE id=?").bind(id).first();
     assert.deepEqual(row, { normal_account_revision: 2, state: "submitted", revision: 3 });
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("normal-drafts");
     await page.getByRole("textbox", { name: "名称", exact: true }).fill("普通草稿只写不发送"); await page.getByRole("button", { name: "创建 Key", exact: true }).click();
     await page.getByTestId("new-key").waitFor(); const token = await page.getByTestId("new-key").textContent();

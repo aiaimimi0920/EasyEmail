@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -71,7 +72,7 @@ test("Chrome: private labels, batch selection, filtering, lost responses, naviga
     await confirmAction(page, async () => { await button(page, "删除标签 项目绿").click(); }, dialog => dialog.accept());
     await button(page, "编辑标签 项目绿").waitFor({ state: "detached" });
     assert.equal(await h.db.prepare("SELECT COUNT(*) n FROM message_labels").first("n"), 0);
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("labels"); await field(page, "名称").fill("labels web key"); await button(page, "创建 Key").click();
     const token = await page.getByTestId("new-key").textContent();
     expect(await h.request("/api/v1/labels", { token, origin: null }));

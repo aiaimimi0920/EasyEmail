@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction, observeConfirmations } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -28,7 +29,7 @@ test("Chrome: task-root follow-ups explicitly confirm actual routing, send indep
     await followups.getByRole("button", { name: "取消这封跟进派发", exact: true }).click(); await followups.getByText("跟进派发已取消", { exact: true }).waitFor();
     await t.run(); assert.equal(t.messages.length, 2); assert.equal(await t.h.db.prepare("SELECT state FROM agent_followups WHERE id=?").bind(second.id).first("state"), "cancelled");
     assert.equal(await t.h.db.prepare("SELECT COUNT(*) n FROM agent_threads").first("n"), 1);
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("agent-followups"); await page.getByLabel("名称", { exact: true }).fill("follow-up only");
     await page.getByRole("button", { name: "创建 Key", exact: true }).click(); const token = await page.getByTestId("new-key").textContent();
     const scopes = JSON.parse(await t.h.db.prepare("SELECT scopes FROM api_keys WHERE name='follow-up only'").first("scopes"));
@@ -36,7 +37,7 @@ test("Chrome: task-root follow-ups explicitly confirm actual routing, send indep
     expect(await t.followupRead(first.id, { token })); expect(await t.h.request("/api/v1/agent-tasks", { method: "POST", token, body: {} }), 403);
     expect(await t.h.request(`/api/v1/agent-threads/${task.id}/state`, { method: "PUT", token, body: {} }), 403);
     expect(await t.h.request(`/api/v1/agent-accounts/${t.accountId}`, { method: "PUT", token, body: {} }), 403);
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 线程", exact: true }).click();
+    await navigateWorkbench(page, "Agent 线程");
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(t.h.directory, "agent-followups-mobile.png"), fullPage: true });
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0); assert.deepEqual(t.errors, []);

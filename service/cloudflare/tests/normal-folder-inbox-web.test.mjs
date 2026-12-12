@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
@@ -10,7 +11,7 @@ const button = (scope, name) => scope.getByRole("button", { name, exact: true })
 async function login(t, page) {
   await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
   await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
-  await button(page.getByRole("navigation"), "普通邮箱").click();
+  await navigateWorkbench(page, "普通邮箱");
   const account = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(account, "普通邮箱").click();
   const catalog = account.getByRole("region", { name: "服务器文件夹", exact: true });
   await catalog.getByText("中文", { exact: true }).waitFor(); return catalog;
@@ -30,7 +31,7 @@ test("Chrome: explicit folder sync, unknown POST reconciliation, navigation and 
     await page.route(`**${t.folderPath("Sent")}/sync`, async route => { syncs++; await route.fetch(); await route.abort("connectionfailed"); });
     await button(inbox, "同步此文件夹").click(); await button(inbox, "核对文件夹同步").waitFor();
     assert.equal(t.opens.length, opens + 1); assert.equal(await button(catalog, "查看 中文 邮件").isDisabled(), true);
-    await button(page.getByRole("navigation"), "联系人").click(); await button(page.getByRole("navigation"), "普通邮箱").click();
+    await button(page.getByRole("navigation"), "联系人").click(); await navigateWorkbench(page, "普通邮箱");
     await button(inbox, "核对文件夹同步").click(); await button(inbox, "Sent mail").waitFor();
     assert.equal(syncs, 1); assert.equal(t.opens.length, opens + 1);
     await button(inbox, "Sent mail").click();

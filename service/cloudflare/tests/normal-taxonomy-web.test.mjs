@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -42,7 +43,7 @@ test("Chrome: ordinary labels, shared filters and custom folder navigation use t
     await button(inbox, "搜索邮件").click(); await button(inbox, "收件验收").click();
     await placement.getByText("当前位置：工作", { exact: true }).waitFor();
     await button(labels, "移除标签 待处理").waitFor();
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     const normal = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(normal, "普通邮箱").click();
     await combo(normal, "普通平台文件夹").selectOption(`custom:${t.folder}`); await button(normal, "收件验收").click();
     labels = normal.getByRole("region", { name: "邮件标签", exact: true }); await button(labels, "移除标签 待处理").click();
@@ -74,13 +75,13 @@ test("Chrome: unknown taxonomy keeps the exact key and targets across navigation
     assert.equal(await combo(placement, "移动到文件夹").isDisabled(), true);
     const id = attempts[0].body.messageIds[0];
     expect(await t.h.request(`${t.base}/messages/organize`, { method: "POST", cookie: t.alice.cookie, headers: { "idempotency-key": crypto.randomUUID() }, body: { messageIds: [id], folderId: null } }));
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     const normal = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(normal, "普通邮箱").waitFor();
     assert.equal(await button(normal, "普通邮箱").isDisabled(), true);
     await button(page, "重试原普通整理").click(); await page.getByRole("status").filter({ hasText: "已核对原操作" }).waitFor();
     assert.deepEqual(attempts[0], attempts[1]); assert.equal(attempts.length, 2);
     assert.equal(expect(await t.h.request(`${t.base}/messages/${id}/folder`, { cookie: t.alice.cookie })).folder, null);
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByLabel("名称", { exact: true }).fill("normal-taxonomy-key"); await combo(page, "权限").selectOption("normal-taxonomy");
     await button(page, "创建 Key").click(); const token = await page.getByTestId("new-key").textContent();
     const scopes = JSON.parse((await t.h.db.prepare("SELECT scopes FROM api_keys WHERE name='normal-taxonomy-key'").first()).scopes);

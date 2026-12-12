@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -89,7 +90,7 @@ test("Chrome: inert HTML, explicit verified download, independent API permission
     assert.equal(bytesHash(await readFile(target)), bytesHash(fixture.bytes));
     assert.equal(f.calls.length, calls + 1);
 
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("attachments");
     await page.getByLabel("名称", { exact: true }).fill("verified-download-key");
     await page.getByRole("button", { name: "创建 Key", exact: true }).click();

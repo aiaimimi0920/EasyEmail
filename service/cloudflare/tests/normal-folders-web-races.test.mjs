@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -13,7 +14,7 @@ for (const outcome of ["late-cache", "late-error", "early-error"]) test(`Chrome:
     const page = await browser.newPage();
     await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
-    const nav = page.getByRole("navigation"); await button(nav, "普通邮箱").click();
+    const nav = page.getByRole("navigation"); await navigateWorkbench(page, "普通邮箱");
     const account = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(account, "普通邮箱").click();
     const catalog = account.getByRole("region", { name: "服务器文件夹", exact: true }); await catalog.getByText("中文", { exact: true }).waitFor();
     gate = t.holdCommand(/ LIST /); await button(catalog, "发现服务器文件夹").click(); await gate.entered;
@@ -26,7 +27,7 @@ for (const outcome of ["late-cache", "late-error", "early-error"]) test(`Chrome:
       try { await route.fulfill({ status: outcome === "late-cache" ? response.status() : 503,
         contentType: "application/json", body: outcome === "late-cache" ? text : JSON.stringify({ error: "normal_folder_storage_unknown" }) }); } finally { settled(); }
     });
-    await button(nav, "联系人").click(); await button(nav, "普通邮箱").click(); await capturedPromise;
+    await button(nav, "联系人").click(); await navigateWorkbench(page, "普通邮箱"); await capturedPromise;
     if (outcome === "early-error") { release(); release = null; await settledPromise; await catalog.getByRole("alert").waitFor(); }
     t.scenario({ rows: ['* LIST () "/" INBOX\r\n', '* LIST (\\Sent) "/" FreshDirectory\r\n'] });
     gate.release(); gate = null; await catalog.getByText("FreshDirectory", { exact: true }).waitFor();
@@ -50,7 +51,7 @@ test("Chrome: failed discovery invalidates navigation GET and releases both busy
     const page = await browser.newPage();
     await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
-    const nav = page.getByRole("navigation"); await button(nav, "普通邮箱").click();
+    const nav = page.getByRole("navigation"); await navigateWorkbench(page, "普通邮箱");
     const account = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(account, "普通邮箱").click();
     const catalog = account.getByRole("region", { name: "服务器文件夹", exact: true }); await catalog.getByText("中文", { exact: true }).waitFor();
     gate = t.holdCommand(/ LIST /); await button(catalog, "发现服务器文件夹").click(); await gate.entered;
@@ -61,7 +62,7 @@ test("Chrome: failed discovery invalidates navigation GET and releases both busy
       await route.fetch(); captured(); await released;
       try { await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "normal_folder_storage_unknown" }) }); } finally { settled(); }
     });
-    await button(nav, "联系人").click(); await button(nav, "普通邮箱").click(); await capturedPromise;
+    await button(nav, "联系人").click(); await navigateWorkbench(page, "普通邮箱"); await capturedPromise;
     t.scenario({ rows: ['* LIST () "/" "&broken-"\r\n'] }); gate.release(); gate = null;
     await catalog.getByRole("alert").filter({ hasText: "服务器文件夹名称不符合" }).waitFor();
     assert.equal(await button(catalog, "发现服务器文件夹").isEnabled(), true);

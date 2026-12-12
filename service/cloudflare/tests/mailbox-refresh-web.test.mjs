@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { retentionWebFixture } from "./retention-web-fixture.mjs";
@@ -14,7 +15,7 @@ test("Chrome: delayed workspace refresh disables cached actions and opening a ma
     await page.getByRole("button", { name: box.address, exact: true }).click();
     await page.getByRole("button", { name: "刷新收信", exact: true }).waitFor();
     await page.getByRole("button", { name: "邮箱设置", exact: true }).click();
-    await page.getByRole("button", { name: "平台管理", exact: true }).click();
+    await navigateWorkbench(page, "平台管理");
     await h.db.prepare("UPDATE mailboxes SET expires_at=unixepoch()-1 WHERE id=?").bind(box.id).run();
     let entered;
     const reached = new Promise((resolve) => { entered = resolve; });

@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -13,7 +14,7 @@ async function open(t) {
   try {
     await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
-    await button(page.getByRole("navigation"), "普通邮箱").click();
+    await navigateWorkbench(page, "普通邮箱");
     const normal = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(normal, "普通发信邮箱").click();
     const send = normal.getByRole("region", { name: "普通邮箱发信", exact: true }); await send.getByLabel("普通邮件正文", { exact: true }).waitFor();
     return { browser, page, normal, send };
@@ -46,7 +47,7 @@ test("Chrome: directory reply reuses composer, attachment/draft reopen and read-
     await page.route(`**${t.path}/outgoing?requestKey=*`, route => { reads.push(route.request().url()); return route.continue(); });
     await button(send, "发送普通邮件").click(); await button(send, "核对原普通邮件发送").waitFor();
     await button(await aggregate(ui), "回复").click(); await page.getByRole("alert").filter({ hasText: "请先处理普通邮箱的未决操作或未保存内容" }).waitFor();
-    await button(page.getByRole("navigation"), "普通邮箱").click(); await button(send, "核对原普通邮件发送").click();
+    await navigateWorkbench(page, "普通邮箱"); await button(send, "核对原普通邮件发送").click();
     await send.getByRole("status").filter({ hasText: "此普通草稿已提交发送" }).waitFor();
     assert.equal(previews.length, 1); assert.equal(posts.length, 1); assert.equal(posts[0].replyToMessageId, source.id); assert.equal(posts[0].attachments.length, 1);
     assert.equal(reads.length, 1); assert.equal(t.messages.length, 1); assert.match(t.messages[0], /In-Reply-To: <archive@example.test>/);
@@ -66,13 +67,13 @@ test("Chrome: aggregate folder reply rejects mismatched preview identity and can
       const response = await route.fetch(), body = await response.json(); body.reply.serverFolderId = "0".repeat(64); await route.fulfill({ response, json: body });
     });
     await button(detail, "回复").click(); await page.getByRole("alert").filter({ hasText: "连接失败" }).waitFor();
-    await button(page.getByRole("navigation"), "普通邮箱").click();
+    await navigateWorkbench(page, "普通邮箱");
     assert.equal(await send.getByText(/^回复原邮件 /).count(), 0); assert.equal(await send.getByLabel("收件地址", { exact: true }).inputValue(), "");
     await page.unroute(`**${source.path}/reply`);
     let entered; const entering = new Promise(resolve => { entered = resolve; }), gate = new Promise(resolve => { release = resolve; });
     await page.route(`**${source.path}/reply`, async route => { const response = await route.fetch(); entered(); await gate; await route.fulfill({ response }); });
     await button(page.getByRole("navigation"), "聚合收件箱").click();
-    await button(detail, "回复").click(); await entering; await button(page.getByRole("navigation"), "普通邮箱").click();
+    await button(detail, "回复").click(); await entering; await navigateWorkbench(page, "普通邮箱");
     await send.getByLabel("普通邮件主题", { exact: true }).fill("必须保留的未保存主题"); release();
     await page.getByRole("alert").filter({ hasText: "请先处理普通邮箱的未决操作或未保存内容" }).waitFor();
     assert.equal(await send.getByLabel("普通邮件主题", { exact: true }).inputValue(), "必须保留的未保存主题");

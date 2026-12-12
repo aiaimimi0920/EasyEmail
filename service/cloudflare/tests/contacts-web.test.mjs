@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
@@ -65,7 +66,7 @@ test("Chrome: private contact CRUD, conflicts, lost writes, original-key recover
     assert.deepEqual(deletions[0], deletions[1]); expect(await getContact(h, alice, replacement.operation.contactId)); await page.unroute("**/api/v1/contacts/*");
     await field(page, "搜索联系人").fill("不存在"); await button(page, "搜索联系人").click(); await page.getByRole("status").filter({ hasText: "已加载 0 位联系人" }).waitFor();
     await field(page, "搜索联系人").fill("PERSON"); await button(page, "搜索联系人").click(); await button(page, "编辑联系人 同邮箱新联系人").waitFor();
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("contacts"); await field(page, "名称").fill("contacts automation"); await button(page, "创建 Key").click();
     const token = await page.getByTestId("new-key").textContent(); expect(await h.request("/api/v1/contacts", { token, origin: null })); expect(await h.request("/api/v1/mailboxes", { token, origin: null }), 403);
     await page.reload(); await button(page, "联系人").click(); await button(page, "编辑联系人 同邮箱新联系人").waitFor();

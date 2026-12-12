@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
@@ -12,7 +13,7 @@ async function open(t, read = true) {
   const page = await browser.newPage({ viewport: { width: 1100, height: 1000 } }); page.setDefaultTimeout(10000);
   await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
   await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
-  await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+  await navigateWorkbench(page, "普通邮箱");
   const normal = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(normal, "普通发信邮箱").click();
   if (read) await normal.getByRole("region", { name: "普通邮箱收件", exact: true }).getByRole("button", { name: "Reply acceptance", exact: true }).click();
   return { browser, page, normal, detail: normal.getByRole("region", { name: "普通邮件详情", exact: true }), send: normal.getByRole("region", { name: "普通邮箱发信", exact: true }) };
@@ -39,7 +40,7 @@ test("Chrome: ordinary reply previews raw target, saves/reopens source-bound dra
     const inbox = page.getByRole("region", { name: "聚合邮件", exact: true }); await button(inbox, "Reply acceptance").click();
     await button(inbox.getByRole("region", { name: "普通邮件详情", exact: true }), "回复").click();
     await page.getByRole("alert").filter({ hasText: "请先处理普通邮箱的未决操作或未保存内容" }).waitFor();
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click(); await button(send, "核对原普通邮件发送").click();
+    await navigateWorkbench(page, "普通邮箱"); await button(send, "核对原普通邮件发送").click();
     await send.getByRole("status").filter({ hasText: "此普通草稿已提交发送" }).waitFor();
     assert.equal(posts.length, 1); assert.equal(posts[0].body.replyToMessageId, source.id); assert.equal(posts[0].body.draftRevision, 1);
     assert.equal(reads.length, 1); assert.ok(reads[0].includes(posts[0].key)); assert.equal(t.messages.length, 1); assert.match(t.messages[0], /In-Reply-To: <original@example.test>/);
@@ -65,7 +66,7 @@ for (const target of ["same-revision", "other-account"]) test(`Chrome: delayed $
     await page.getByRole("navigation").getByRole("button", { name: "聚合收件箱", exact: true }).click();
     const inbox = page.getByRole("region", { name: "聚合邮件", exact: true }); await button(inbox, "Reply acceptance").click();
     await button(inbox.getByRole("region", { name: "普通邮件详情", exact: true }), "回复").click(); await entering;
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     await send.getByLabel("收件地址", { exact: true }).fill("receiver@example.test"); await send.getByLabel("普通邮件主题", { exact: true }).fill("原始未决邮件");
     await send.getByLabel("普通邮件正文", { exact: true }).fill("不得被回复预填覆盖");
     await page.route(`**/api/v1/normal-accounts/${t.id}/send`, async route => {
@@ -95,10 +96,10 @@ test("Chrome: dirty IMAP/SMTP/composer reject replies and manual switching witho
       const inbox = page.getByRole("region", { name: "聚合邮件", exact: true }); await button(inbox, "Reply acceptance").click();
       await button(inbox.getByRole("region", { name: "普通邮件详情", exact: true }), "回复").click();
       await page.getByRole("alert").filter({ hasText: "请先处理普通邮箱的未决操作或未保存内容" }).waitFor();
-      await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+      await navigateWorkbench(page, "普通邮箱");
       assert.equal(await normal.getByLabel(label, { exact: true }).inputValue(), changed);
       if (label === "IMAP 用户名") {
-        await page.reload(); await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click(); await button(normal, "普通发信邮箱").click();
+        await page.reload(); await navigateWorkbench(page, "普通邮箱"); await button(normal, "普通发信邮箱").click();
       } else if (label === "SMTP 用户名") {
         await confirmAction(page, async () => { await button(normal, "刷新 SMTP 配置").click(); }, d => d.accept());
         await page.waitForFunction(() => document.querySelector('input') && [...document.querySelectorAll("input")].some(i => i.value === "Alice"));
@@ -123,7 +124,7 @@ test("Chrome: logout aborts a late reply preview and cannot navigate a different
     await page.getByLabel("用户名", { exact: true }).fill(bob.username); await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
     await page.getByRole("navigation").waitFor(); release(); await finished;
     assert.equal(await page.getByRole("navigation").getByRole("button", { name: "邮箱管理", exact: true }).getAttribute("aria-pressed"), "true");
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click(); await page.getByText("暂无普通邮箱", { exact: true }).waitFor();
+    await navigateWorkbench(page, "普通邮箱"); await page.getByText("暂无普通邮箱", { exact: true }).waitFor();
     assert.equal(await page.getByText(/^回复原邮件 /).count(), 0); assert.equal(t.opens.length, 0);
   } finally { release?.(); await ui?.browser.close(); await t.close(); }
 });

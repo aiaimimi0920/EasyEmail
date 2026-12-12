@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
@@ -13,7 +14,7 @@ const select = (page, name) => page.getByRole("combobox", { name, exact: true })
 const loaded = (page, count) => page.getByRole("status").filter({ hasText: `已加载 ${count} 个远程服务` }).waitFor();
 async function login(page, h, user) {
   await page.goto(h.baseUrl.href); await field(page, "用户名").fill(user.username); await field(page, "密码").fill(PASSWORD);
-  await button(page, "登录").click(); await button(page, "Agent 服务").click();
+  await button(page, "登录").click(); await navigateWorkbench(page, "Agent 服务");
 }
 const chrome = () => chromium.launch({ executablePath: process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
 
@@ -36,7 +37,7 @@ test("Chrome: service CRUD, explicit trust confirmation, conflict preservation, 
     const key = await page.getByTestId("agent-service-operation-key").textContent(); assert.equal(await field(page, "服务名称").isDisabled(), true);
     const id = await h.db.prepare("SELECT id FROM agent_services WHERE user_id=? AND email_address='research@example.test'").bind(alice.id).first("id");
     expect(await serviceWrite(h, alice, "PATCH", id, { expectedVersion: 1, description: "另一设备的最新说明", trustLevel: "blocked", status: "disabled" }));
-    await button(page, "邮箱管理").click(); await button(page, "Agent 服务").click();
+    await button(page, "邮箱管理").click(); await navigateWorkbench(page, "Agent 服务");
     assert.equal(await page.getByTestId("agent-service-operation-key").textContent(), key);
     await button(page, "核对原服务操作").click(); await button(page, "编辑服务 研究服务").waitFor();
     assert.equal(posts.length, 1, "Committed lost response is reconciled with GET, not another mutation");
@@ -62,11 +63,11 @@ test("Chrome: service CRUD, explicit trust confirmation, conflict preservation, 
     const replacement = expect(await createService(h, alice, serviceBody("research@example.test", "同地址新服务")), 201).operation.serviceId;
     await button(page, "核对原服务操作").click(); await button(page, "编辑服务 同地址新服务").waitFor(); assert.equal(deletes.length, 1);
     expect(await getService(h, alice, replacement)); await page.unroute("**/api/v1/agent-services/*");
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await select(page, "权限").selectOption("agent-services"); await field(page, "名称").fill("service automation"); await button(page, "创建 Key").click();
     const token = await page.getByTestId("new-key").textContent(); expect(await h.request("/api/v1/agent-services", { token, origin: null }));
     expect(await h.request("/api/v1/mailboxes", { token, origin: null }), 403);
-    await page.reload(); await button(page, "Agent 服务").click(); await button(page, "编辑服务 同地址新服务").waitFor();
+    await page.reload(); await navigateWorkbench(page, "Agent 服务"); await button(page, "编辑服务 同地址新服务").waitFor();
     await signOutFromMenu(page); await login(page, h, bob); await loaded(page, 0);
     assert.equal(await field(page, "服务邮箱").inputValue(), "");
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -108,7 +109,7 @@ test("Chrome: uncommitted lost requests retain the original key, and late pagina
       const response = await route.fetch(); entered(); await gate; await route.fulfill({ response });
     });
     await button(page, "加载更多远程服务").click(); await enteredPromise;
-    await button(page, "邮箱管理").click(); await button(page, "Agent 服务").click(); await loaded(page, 25); release();
+    await button(page, "邮箱管理").click(); await navigateWorkbench(page, "Agent 服务"); await loaded(page, 25); release();
     await page.waitForResponse(response => new URL(response.url()).searchParams.has("cursor"));
     await loaded(page, 25); await page.unroute("**/api/v1/agent-services?**");
     await button(page, "加载更多远程服务").click(); await loaded(page, 28);

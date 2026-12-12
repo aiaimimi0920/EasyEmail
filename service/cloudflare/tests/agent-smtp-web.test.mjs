@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
@@ -12,7 +13,7 @@ const executablePath = process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Go
 async function login(page, user) {
   await page.getByLabel("用户名", { exact: true }).fill(user.username); await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
+  await navigateWorkbench(page, "Agent 邮箱");
 }
 async function open(page, t) {
   await page.goto(t.h.baseUrl.href); await login(page, t.alice);
@@ -44,8 +45,8 @@ test("Chrome: Agent SMTP private config, parent interlock, original-key reconcil
     await smtp.getByRole("button", { name: "保存 Agent SMTP 配置", exact: true }).click();
     await smtp.getByRole("button", { name: "核对原 Agent SMTP 配置", exact: true }).waitFor();
     assert.equal(await smtp.getByLabel("Agent SMTP 应用密码", { exact: true }).inputValue(), "");
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 服务", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
+    await navigateWorkbench(page, "Agent 服务");
+    await navigateWorkbench(page, "Agent 邮箱");
     await smtp.getByRole("button", { name: "核对原 Agent SMTP 配置", exact: true }).click();
     await smtp.getByText("SMTP 凭据：已加密保存 · 版本 1", { exact: true }).waitFor(); assert.equal(writes, 1); assert.equal(reads, 1);
     await page.unroute(`**/api/v1/agent-accounts/${t.id}/smtp`);
@@ -53,14 +54,14 @@ test("Chrome: Agent SMTP private config, parent interlock, original-key reconcil
     await smtp.getByRole("button", { name: "保存 Agent SMTP 配置", exact: true }).click(); await smtp.getByText("SMTP 凭据：未保存 · 版本 2", { exact: true }).waitFor();
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(t.h.directory, "agent-smtp-mobile.png"), fullPage: true });
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("agent-accounts");
     await page.getByLabel("名称", { exact: true }).fill("Agent SMTP config program"); await page.getByRole("button", { name: "创建 Key", exact: true }).click();
     const token = await page.getByTestId("new-key").textContent(); expect(await t.h.request(t.route, { token }));
     expect(await t.h.request(`/api/v1/normal-accounts/${t.id}/smtp`, { token }), 403);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
     assert.equal((await page.locator("body").textContent()).includes(AGENT_SMTP_PASSWORD), false);
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
+    await navigateWorkbench(page, "Agent 邮箱");
     await confirmAction(page, async () => { await account.getByRole("button", { name: "移除 Agent 邮箱", exact: true }).click(); }, d => d.dismiss());
     assert.equal(await t.h.db.prepare("SELECT deleted_at FROM agent_accounts WHERE id=?").bind(t.id).first("deleted_at"), null);
     await fill(smtp); await smtp.getByRole("button", { name: "保存 Agent SMTP 配置", exact: true }).click();

@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
@@ -14,7 +15,7 @@ const executablePath = process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Go
 async function open(page, t) {
   await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
   await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
+  await navigateWorkbench(page, "Agent 邮箱");
   const accounts = page.getByRole("region", { name: "Agent 邮箱", exact: true }); await accounts.getByRole("button", { name: "普通邮箱", exact: true }).click();
   return accounts.getByRole("region", { name: "Agent 收件", exact: true });
 }
@@ -35,14 +36,14 @@ test("Chrome: Agent IMAP receive, isolated cache, inert HTML, digest-verified at
     await downloadButton.scrollIntoViewIfNeeded(); await downloadButton.hover();
     const event = page.waitForEvent("download"); await downloadButton.click();
     const download = await event, target = path.join(t.h.directory, "agent-inbox-attachment.bin"); await download.saveAs(target); assert.deepEqual(await readFile(target), Buffer.from(ATTACHMENT));
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("agent-inbox"); await page.getByLabel("名称", { exact: true }).fill("Agent receive API");
     await page.getByRole("button", { name: "创建 Key", exact: true }).click(); const token = await page.getByTestId("new-key").textContent();
     expect(await t.messages("", { token })); expect(await t.h.request("/api/v1/agent-tasks", { token }), 403);
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
+    await navigateWorkbench(page, "Agent 邮箱");
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(t.h.directory, "agent-inbox-mobile.png"), fullPage: true });
-    await page.reload(); await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
+    await page.reload(); await navigateWorkbench(page, "Agent 邮箱");
     await page.getByRole("region", { name: "Agent 邮箱", exact: true }).getByRole("button", { name: "普通邮箱", exact: true }).click();
     await region.getByRole("button", { name: "attachments", exact: true }).waitFor(); assert.equal(t.opens.length, 1, "cache reads never connect automatically");
     assert.equal(await t.h.db.prepare("SELECT COUNT(*) n FROM normal_inbox_messages").first("n"), 0);
@@ -65,15 +66,15 @@ test("Chrome: unknown or malformed Agent receive responses retain one original k
     const accounts = page.getByRole("region", { name: "Agent 邮箱", exact: true });
     await page.waitForFunction(() => [...document.querySelectorAll("button")].some(row => row.textContent === "移除 Agent 邮箱" && row.disabled));
     assert.equal(await accounts.getByRole("button", { name: "移除 Agent 邮箱", exact: true }).isDisabled(), true);
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 服务", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click(); await recover.click();
+    await navigateWorkbench(page, "Agent 服务");
+    await navigateWorkbench(page, "Agent 邮箱"); await recover.click();
     await region.getByRole("alert").filter({ hasText: "响应不匹配" }).waitFor(); await recover.click();
     await page.waitForFunction(() => [...document.querySelectorAll("button")].some(row => row.textContent === "核对原 Agent 同步" && !row.disabled));
     assert.equal(keys.length, 2); assert.equal(new Set(keys).size, 1); assert.equal(new Set(bodies).size, 1); assert.equal(t.opens.length, 1);
     valid = true; await recover.click(); await region.getByRole("status").filter({ hasText: "本批保存 2 封" }).waitFor(); assert.equal(keys.length, 2); assert.equal(t.opens.length, 1);
     const bob = await t.h.register("agent-inbox-web-bob"); await signOutFromMenu(page);
     await page.getByLabel("用户名", { exact: true }).fill(bob.username); await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click(); await accounts.getByText("暂无 Agent 邮箱", { exact: true }).waitFor();
+    await navigateWorkbench(page, "Agent 邮箱"); await accounts.getByText("暂无 Agent 邮箱", { exact: true }).waitFor();
     assert.equal(await region.count(), 0); assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
   } finally { await browser?.close(); await t.close(); }
 });
@@ -83,7 +84,7 @@ test("Chrome: task detail shows actual header-linked replies without claiming se
   try {
     const task = await t.task(); t.scenario({ messages: new Map([[1, agentReply(task.messageId, { subject: "任务回信验收" })]]), uidNext: 2 }); expect(await t.receive());
     browser = await chromium.launch({ executablePath, headless: true }); const page = await browser.newPage(); page.setDefaultTimeout(10000); await open(page, t);
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 任务", exact: true }).click(); const tasks = page.getByRole("region", { name: "Agent 任务", exact: true });
+    await navigateWorkbench(page, "Agent 任务"); const tasks = page.getByRole("region", { name: "Agent 任务", exact: true });
     await tasks.getByRole("button", { name: "回信关联合成任务", exact: true }).click(); const detail = tasks.getByRole("article", { name: "Agent 任务详情", exact: true });
     await detail.getByRole("status").filter({ hasText: "等待派发" }).waitFor(); const replies = detail.getByRole("region", { name: "任务关联回信", exact: true });
     await replies.getByRole("button", { name: "任务回信验收", exact: true }).click(); await replies.getByText("已关联任务 · 发件身份未验证", { exact: true }).waitFor();

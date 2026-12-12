@@ -1,3 +1,4 @@
+import { navigateWorkbench, checkAdminEntry } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -26,7 +27,7 @@ test("Chrome: admin-only configuration, write-only secrets, explicit probes, CAS
       await target.getByRole("button", { name: "账号菜单", exact: true }).waitFor();
     };
     await login(page, "admin-web-operator");
-    await page.getByRole("button", { name: "平台管理", exact: true }).click();
+    await navigateWorkbench(page, "平台管理");
     await page.getByRole("heading", { name: "平台用量", exact: true }).waitFor();
     assert.equal(await page.getByRole("region", { name: "平台管理", exact: true }).count(), 1);
     assert.equal(f.calls.length, 0, "Viewing admin never probes upstream");
@@ -96,7 +97,7 @@ test("Chrome: admin-only configuration, write-only secrets, explicit probes, CAS
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
     const ordinary = await browser.newPage(); ordinary.setDefaultTimeout(10000);
     await login(ordinary, "admin-web-ordinary");
-    assert.equal(await ordinary.getByRole("button", { name: "平台管理", exact: true }).count(), 0);
+    await checkAdminEntry(ordinary, false);
     assert.equal(await ordinary.evaluate(async () => (await fetch("/api/v1/admin/providers")).status), 403);
     assert.deepEqual(errors, []); assert.deepEqual(external, []);
     console.log(`M3e Chrome evidence: ${h.directory}`);

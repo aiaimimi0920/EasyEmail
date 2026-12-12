@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -10,7 +11,7 @@ async function open(t) {
   const page = await browser.newPage({ viewport: { width: 1100, height: 1000 } }); page.setDefaultTimeout(10000);
   await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
   await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page.getByRole("navigation", { name: "邮件工作台" }).getByRole("button", { name: "普通邮箱", exact: true }).click();
+  await navigateWorkbench(page, "普通邮箱");
   const region = page.getByRole("region", { name: "普通邮箱", exact: true });
   await region.getByRole("button", { name: "普通发信邮箱", exact: true }).click();
   const smtp = page.getByRole("region", { name: "普通邮箱 SMTP", exact: true });
@@ -39,7 +40,7 @@ test("Chrome: SMTP validation is editable, direct send lost-response recovery is
     });
     await send.getByRole("button", { name: "发送普通邮件", exact: true }).click(); await send.getByRole("alert").waitFor();
     await page.getByRole("navigation").getByRole("button", { name: "联系人", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     await send.getByRole("button", { name: "核对原普通邮件发送", exact: true }).click(); await send.getByRole("alert").filter({ hasText: "频繁" }).waitFor();
     await send.getByRole("button", { name: "核对原普通邮件发送", exact: true }).click();
     await send.getByRole("status").filter({ hasText: "服务器已接受，投递未确认" }).waitFor();
@@ -68,7 +69,7 @@ test("Chrome: stale SMTP configuration has an explicit refresh path and original
     });
     await smtp.getByRole("button", { name: "保存 SMTP 配置", exact: true }).click(); await smtp.getByRole("button", { name: "核对原 SMTP 配置", exact: true }).waitFor();
     await page.getByRole("navigation").getByRole("button", { name: "联系人", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     await smtp.getByRole("button", { name: "核对原 SMTP 配置", exact: true }).click();
     await smtp.getByText("SMTP 凭据：已加密保存 · 版本 3", { exact: true }).waitFor();
     assert.equal(keys.length, 2); assert.equal(new Set(keys).size, 1); assert.equal(t.opens.length, 0);

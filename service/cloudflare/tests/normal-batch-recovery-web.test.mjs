@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { normalBatchFixture, openNormalBatch, button, selection, captureNormalWrites, assertNormalPlatformOnly } from "./normal-batch-fixture.mjs";
@@ -29,7 +30,7 @@ test("Chrome: independent normal batch retains exact targets after lost commit, 
     await button(page, "核对原普通整理").click(); await page.getByRole("status").filter({ hasText: "已整理 2 封普通邮件（已核对原操作）" }).waitFor();
     assert.equal(reads, 2); assert.equal(writes.length, 2);
     assert.equal(await t.h.db.prepare("SELECT COUNT(*) n FROM normal_message_state WHERE starred=1").first("n"), 0);
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     await button(inbox, "选择当前页邮件").click(); await selection(inbox, 2); await assertNormalPlatformOnly(t, page);
   } finally { await browser?.close(); await t.close(); }
 });

@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { observeConfirmations } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
@@ -25,8 +26,8 @@ test("Chrome: uncertain follow-ups retain the original key/body through navigati
     assert.equal(await threads.getByRole("button", { name: "其他跟进线程", exact: true }).isDisabled(), true);
     assert.equal(await t.detail.getByRole("button", { name: "标记人工完成", exact: true }).isDisabled(), true);
     assert.equal(await followups.getByRole("textbox", { name: "跟进正文", exact: true }).isDisabled(), true);
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 服务", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 线程", exact: true }).click(); await recover.click();
+    await navigateWorkbench(page, "Agent 服务");
+    await navigateWorkbench(page, "Agent 线程"); await recover.click();
     await followups.getByRole("alert").filter({ hasText: "跟进响应不匹配" }).waitFor();
     assert.deepEqual(sequence, ["POST", "GET", "POST"]); assert.equal(new Set(keys).size, 1); assert.equal(new Set(bodies).size, 1);
     await recover.click(); await page.waitForFunction(() => [...document.querySelectorAll("button")].some(button => button.textContent === "核对原跟进操作" && !button.disabled));
@@ -54,12 +55,12 @@ test("Chrome: uncertain queued cancellation reconciles by ID without another POS
     await t.compose("刷新时未决跟进"); await followups.getByRole("button", { name: "排队发送同线程跟进", exact: true }).click();
     await followups.getByRole("button", { name: "核对原跟进操作", exact: true }).waitFor(); assert.equal(sends, 1);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0); await page.reload();
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 线程", exact: true }).click(); await t.threads.getByRole("button", { name: task.subject, exact: true }).click();
+    await navigateWorkbench(page, "Agent 线程"); await t.threads.getByRole("button", { name: task.subject, exact: true }).click();
     await followups.getByText("暂无同线程跟进", { exact: true }).waitFor({ state: "detached" });
     assert.equal(await followups.getByRole("button", { name: "核对原跟进操作", exact: true }).count(), 0); assert.equal(sends, 1);
     const bob = await t.h.register("followup-browser-bob"); await signOutFromMenu(page);
     await page.getByLabel("用户名", { exact: true }).fill(bob.username); await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
-    await page.getByRole("button", { name: "登录", exact: true }).click(); await page.getByRole("navigation").getByRole("button", { name: "Agent 线程", exact: true }).click();
+    await page.getByRole("button", { name: "登录", exact: true }).click(); await navigateWorkbench(page, "Agent 线程");
     await t.threads.getByText("暂无 Agent 线程", { exact: true }).waitFor(); assert.equal(await t.detail.count(), 0); assert.equal(sends, 1);
     assert.equal(await t.h.db.prepare("SELECT COUNT(*) n FROM agent_followups").first("n"), 2); assert.deepEqual(t.errors, []);
   } catch (error) { console.error(await t.page.locator("body").ariaSnapshot()); throw error; }

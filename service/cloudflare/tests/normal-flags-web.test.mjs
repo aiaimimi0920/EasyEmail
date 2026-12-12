@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -13,7 +14,7 @@ async function open(t) {
     const page = await browser.newPage({ viewport: { width: 1100, height: 1000 } }); page.setDefaultTimeout(10000);
     await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     const region = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(region, "普通邮箱").click();
     await button(region, t.item.subject).click();
     return { browser, page, region, detail: region.getByRole("region", { name: "普通邮件详情", exact: true }) };
@@ -48,7 +49,7 @@ test("Chrome: remote flag receipts survive navigation/lost response and shared d
     await button(page.getByRole("navigation"), "订阅邮件").click(); await button(page, "查看订阅 Updates").click();
     const subscription = page.getByRole("region", { name: "订阅成员", exact: true }); await button(subscription, "Remote flags").click();
     await button(subscription, "服务器取消星标").waitFor(); assert.equal(t.opens.length, initialOpens + 1);
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("normal-remote-flags");
     await page.getByLabel("名称", { exact: true }).fill("remote flags profile"); await button(page, "创建 Key").click();
     const token = await page.getByTestId("new-key").textContent();
@@ -117,7 +118,7 @@ test("Chrome: unknown remote outcomes never retry implicitly and another intent 
     await button(detail, "服务器加星标").click(); await detail.getByRole("alert").filter({ hasText: "原操作结果未知" }).waitFor();
     assert.equal(await button(detail, "服务器加星标").isDisabled(), true);
     const stores = t.calls.filter(line => / STORE /.test(line)).length;
-    await page.reload(); await button(page.getByRole("navigation"), "普通邮箱").click();
+    await page.reload(); await navigateWorkbench(page, "普通邮箱");
     const region = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(region, "普通邮箱").click(); await button(region, t.item.subject).click();
     detail = region.getByRole("region", { name: "普通邮件详情", exact: true });
     const confirmation = detail.getByLabel("我已核对服务器状态，知悉原操作结果仍未知", { exact: true }); await confirmation.check();

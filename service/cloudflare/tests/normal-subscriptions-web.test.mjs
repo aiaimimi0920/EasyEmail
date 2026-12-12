@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -40,7 +41,7 @@ test("Chrome: mixed subscription sources dispatch protected readers, paginate wh
     await detail.getByRole("button", { name: "加星标", exact: true }).click(); await button(detail, "取消星标").waitFor();
     await list.getByLabel("订阅来源", { exact: true }).selectOption("temporary"); await list.getByText("暂无匹配的订阅", { exact: true }).waitFor();
     await list.getByLabel("订阅来源", { exact: true }).selectOption("normal"); await button(list, "查看订阅 Updates").waitFor();
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("unified-subscriptions"); await page.getByLabel("名称", { exact: true }).fill("ordinary subscriptions"); await button(page, "创建 Key").click();
     const token = await page.getByTestId("new-key").textContent(); expect(await t.list(undefined, { cookie: undefined, token, origin: null }));
     expect(await t.h.request(`${t.base}/sync`, { method: "POST", token, origin: null, body: { expectedRevision: 1 }, headers: { "idempotency-key": crypto.randomUUID() } }), 403);

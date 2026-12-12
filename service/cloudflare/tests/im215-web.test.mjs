@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -20,7 +21,7 @@ test("Chrome: configure authorized 215.im, allocate with actual expiry, resume c
     await page.getByRole("button", { name: "登录", exact: true }).click(); await page.getByRole("button", { name: "账号菜单", exact: true }).waitFor();
     await page.getByRole("combobox", { name: "域名", exact: true }).locator("option").filter({ hasText: "im215.example.test" }).waitFor({ state: "attached" });
     const startup = f.calls.length;
-    await page.getByRole("button", { name: "平台管理", exact: true }).click(); await page.getByRole("heading", { name: "平台用量", exact: true }).waitFor();
+    await navigateWorkbench(page, "平台管理"); await page.getByRole("heading", { name: "平台用量", exact: true }).waitFor();
     await page.getByRole("button", { name: "新增供应商", exact: true }).click(); await page.getByLabel("实例 ID", { exact: true }).fill("extra-im215");
     await page.getByRole("combobox", { name: "供应商类型", exact: true }).selectOption("im215");
     assert.equal(await page.getByLabel("发送渠道", { exact: true }).count(), 0); assert.equal(await page.getByLabel("上游访问方式", { exact: true }).count(), 0);

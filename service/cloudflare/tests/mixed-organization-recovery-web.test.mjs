@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
 import { test } from "node:test";
@@ -25,7 +26,7 @@ test("Chrome: partial commit survives navigation, 403 retry and 404 read; GET re
     assert.equal(writes.length, 2); const original = writes[1];
     const later = await t.h.request(`/api/v1/normal-accounts/${account}/messages/organize`, { method: "POST", cookie: t.alice.cookie,
       headers: { "idempotency-key": crypto.randomUUID() }, body: { messageIds: original.body.messageIds, isRead: false } }); assert.equal(later.status, 200);
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     const normal = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(normal, "普通邮箱").waitFor();
     assert.equal(await button(normal, "普通邮箱").isDisabled(), true);
     await button(page, `原键重试 ${name}`).click(); await group(page, name).getByRole("alert").filter({ hasText: "forbidden" }).waitFor();

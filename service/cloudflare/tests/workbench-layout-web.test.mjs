@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createHarness, PASSWORD } from './runtime-harness.mjs';
 import { providerFixture } from './provider-fixture.mjs';
+import { navigateWorkbench } from './workbench-navigation-driver.mjs';
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const views = ['邮箱管理', '聚合收件箱', '写信与发送记录', '联系人', '订阅邮件', '收件规则', '普通邮箱',
@@ -35,11 +36,29 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
     const trigger = button(page, '账号菜单');
     const popup = page.getByRole('menu', { name: '账号菜单' });
     const logout = page.getByRole('menuitem', { name: '退出登录', exact: true });
+    const primary = ['写信与发送记录', '邮箱管理', '聚合收件箱', '订阅邮件', '联系人'];
+    const entries = [...primary, 'Agent', '设置'];
+    assert.deepEqual(await nav.getByRole('button').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))), entries);
+    for (const name of ['Agent', '设置']) {
+      const item = button(nav, name);
+      await item.press('Enter');
+      const menu = page.getByRole('menu', { name, exact: true });
+      await menu.waitFor();
+      assert.equal(await menu.getByRole('menuitem').count(), name === 'Agent' ? 5 : 6);
+      await shot('rail-' + name);
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'hidden' });
+      await page.waitForFunction(label => document.activeElement?.getAttribute('aria-label') === label, name);
+    }
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       for (const [i, name] of views.entries()) {
-        await button(nav, name).click();
+        if (primary.includes(name)) await button(nav, name).click();
+        else await navigateWorkbench(page, name);
         await page.getByRole('heading', { name: name + '工作区', exact: true }).waitFor();
+        const selected = primary.includes(name) ? name : /^(Agent |WorkBuddy )/.test(name) ? 'Agent' : '设置';
+        assert.equal(await button(nav, selected).getAttribute('aria-current'), 'page');
+        assert.equal(await nav.locator('[aria-current="page"]').count(), 1);
         await page.locator('#workspace-content h2:visible').first().waitFor();
         const admin = page.getByRole('region', { name: '平台管理', exact: true });
         assert.equal(await admin.count(), name === '平台管理' ? 1 : 0, name + ' must not retain an orphan admin panel');
@@ -91,7 +110,14 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
       }
     }
     assert.deepEqual(overflows, []);
+    for (const width of [320, 360, 390, 540]) {
+      await page.setViewportSize({ width, height: 800 });
+      await shot('compact-' + width);
+      assert.ok(await nav.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'No clipped shortcuts at ' + width);
+    }
+    await page.setViewportSize({ width: 390, height: 900 });
     await button(page, '全部导航').click();
+    await shot('mobile-navigation');
     await button(nav, '邮箱管理').click();
     assert.equal(await page.getByRole('button', { name: '新增供应商', exact: true }).count(), 0);
     assert.equal(await button(page, '全部导航').getAttribute('aria-expanded'), 'false');
@@ -112,6 +138,10 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
       await popup.waitFor({ state: 'hidden' });
       await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '账号菜单');
     }
+    await navigateWorkbench(page, 'Agent 任务');
+    await button(nav, 'Agent').click();
+    await page.getByRole('menuitem', { name: 'Agent 任务', exact: true }).locator('[aria-current="page"]').waitFor();
+    await page.keyboard.press('Escape');
     await trigger.click();
     await popup.getByRole('menuitem', { name: /账号安全/ }).click();
     await page.getByRole('region', { name: '账号安全' }).waitFor();

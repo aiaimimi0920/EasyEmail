@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -82,7 +83,7 @@ test("Chrome: confirm/cancel trash, restore, purge, disable/enable and explicitl
     assert.equal(f.calls.length, calls, "All platform lifecycle operations stay local");
     for (const [permission, name, scopes] of [["cleanup", "cache cleanup", ["mailboxes:read", "messages:read", "messages:delete"]],
       ["release", "platform release", ["mailboxes:read", "mailboxes:delete"]]]) {
-      await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+      await navigateWorkbench(page, "API Key");
       await page.getByRole("combobox", { name: "权限", exact: true }).selectOption(permission);
       await page.getByLabel("名称", { exact: true }).fill(name);
       const created = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/api-keys" && response.request().method() === "POST");

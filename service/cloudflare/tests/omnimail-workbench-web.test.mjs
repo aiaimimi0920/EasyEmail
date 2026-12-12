@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -53,7 +54,7 @@ test(
       await nav.waitFor();
 
       // 1. Create an active inbound rule via @neuro/ui InboxRulesPanel
-      await nav.getByRole("button", { name: "收件规则", exact: true }).click();
+      await navigateWorkbench(page, "收件规则");
       await page.getByRole("heading", { name: "多条件收件规则与 30 天只读 Dry-Run 预览", exact: true }).waitFor();
       await page.getByLabel("规则名称", { exact: true }).fill("自动已读通知");
       await page.getByLabel("匹配值", { exact: true }).fill("example.test");
@@ -222,10 +223,10 @@ test(
       assert.equal(savedContact.email_address, "ada@example.test");
 
       // 4. AI Settings & WorkBuddy panels render cleanly with @neuro/ui and responsive 390px layout
-      await nav.getByRole("button", { name: "AI 与翻译设置", exact: true }).click();
+      await navigateWorkbench(page, "AI 与翻译设置");
       await page.getByRole("region", { name: "AI 与翻译设置", exact: true }).waitFor();
 
-      await nav.getByRole("button", { name: "WorkBuddy 邮箱", exact: true }).click();
+      await navigateWorkbench(page, "WorkBuddy 邮箱");
       await page.getByRole("region", { name: "WorkBuddy 智能体邮箱", exact: true }).waitFor();
 
       await page.setViewportSize({ width: 390, height: 844 });

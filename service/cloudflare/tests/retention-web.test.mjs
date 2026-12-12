@@ -1,3 +1,4 @@
+import { navigateWorkbench, checkAdminEntry } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -57,7 +58,7 @@ test("Chrome: retention preview, cancellation, save, expiry, content redaction a
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
     await page.screenshot({ path: path.join(h.directory, "retention-mobile.png"), fullPage: true });
     const ordinary = await a.browser.newPage(); await a.login(ordinary, alice.username);
-    assert.equal(await ordinary.getByRole("button", { name: "平台管理", exact: true }).count(), 0);
+    await checkAdminEntry(ordinary, false);
     assert.equal(await ordinary.getByRole("region", { name: "数据保留", exact: true }).count(), 0);
     assert.equal(await ordinary.evaluate(async () => (await fetch("/api/v1/admin/retention")).status), 403);
     assert.deepEqual(a.errors, []); assert.deepEqual(a.external, []);
@@ -89,7 +90,7 @@ test("Chrome: an unknown maintenance response keeps the original key across work
     const key = await page.getByTestId("retention-attempt-key").innerText(); assert.equal(key, keys[0]);
     const preserved = await seedRetentionMessage(h, admin.id, box);
     await page.getByRole("button", { name: "聚合收件箱", exact: true }).click();
-    await page.getByRole("button", { name: "平台管理", exact: true }).click();
+    await navigateWorkbench(page, "平台管理");
     assert.equal(await page.getByTestId("retention-attempt-key").innerText(), key);
     assert.equal(await panel.getByRole("button", { name: "刷新保留策略", exact: true }).isDisabled(), true);
     const checked = await a.request("检查维护结果", "/admin/retention/run", "POST");

@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -13,7 +14,7 @@ async function open(t) {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } }); page.setDefaultTimeout(15000);
     await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
-    await button(page.getByRole("navigation"), "普通邮箱").click();
+    await navigateWorkbench(page, "普通邮箱");
     const normal = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(normal, "普通邮箱").click();
     const catalog = normal.getByRole("region", { name: "服务器文件夹", exact: true }); await button(catalog, "查看 Sent 邮件").click();
     await button(catalog, "Sent mail").click();
@@ -78,7 +79,7 @@ test("Chrome: wrong-folder receipts retain the original request and refresh only
       const response = await route.fetch(), body = await response.json(); body.operation.serverFolderId = "0".repeat(64); await route.fulfill({ response, json: body });
     });
     await page.reload();
-    await button(page.getByRole("navigation"), "普通邮箱").click();
+    await navigateWorkbench(page, "普通邮箱");
     const normal = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(normal, "普通邮箱").click();
     const catalog = normal.getByRole("region", { name: "服务器文件夹", exact: true }); await button(catalog, "查看 Sent 邮件").click(); await button(catalog, "Sent mail").click();
     const current = catalog.getByRole("region", { name: "普通邮件详情", exact: true });
@@ -87,7 +88,7 @@ test("Chrome: wrong-folder receipts retain the original request and refresh only
     await current.getByRole("status").filter({ hasText: "服务器标记核对时间" }).waitFor();
     t.scenario({ storeResponse: tag => `${tag} NO synthetic refusal\r\n` }); await button(current, "服务器取消星标").click();
     await current.getByRole("alert").filter({ hasText: "原操作结果未知" }).waitFor(); const stores = t.calls.filter(line => / STORE /.test(line)).length;
-    await page.reload(); await button(page.getByRole("navigation"), "普通邮箱").click(); await button(normal, "普通邮箱").click();
+    await page.reload(); await navigateWorkbench(page, "普通邮箱"); await button(normal, "普通邮箱").click();
     await button(catalog, "查看 Sent 邮件").click(); await button(catalog, "Sent mail").click();
     const ack = current.getByLabel("我已核对服务器状态，知悉原操作结果仍未知", { exact: true }); await ack.waitFor();
     assert.equal(await button(current, "服务器取消星标").isDisabled(), true); assert.equal(t.calls.filter(line => / STORE /.test(line)).length, stores);
