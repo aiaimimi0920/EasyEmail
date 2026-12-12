@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { observeConfirmations } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -12,7 +13,7 @@ async function browserFor(f) {
   const page = await browser.newPage({ viewport: { width: 1100, height: 1000 } }); page.setDefaultTimeout(10000);
   await page.goto(f.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(f.alice.username);
   await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+  await navigateWorkbench(page, "普通邮箱");
   return { browser, page, region: page.getByRole("region", { name: "普通邮箱", exact: true }) };
 }
 
@@ -54,7 +55,7 @@ test("Chrome: Gmail fallback is explicit, encrypted and SMTP is separate, no aut
     assert.equal(await f.h.db.prepare("SELECT enabled FROM normal_smtp_configs").first("enabled"), 1);
     assert.equal(f.calls.length + f.opens.length, 0);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
-    await page.getByRole("navigation").getByRole("button", { name: "账号安全" }).click();
+    await navigateWorkbench(page, "账号安全");
     await page.getByRole("button", { name: "申请清理 Google 邮件数据" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "确认", exact: true }).click();
     await page.getByText(/已提交，等待受理/).waitFor();
@@ -114,7 +115,7 @@ test("Chrome: disabled OAuth account, exact Google cross-site return, Strict ses
     await expectDisabled(page, region.getByRole("button", { name: "重新授权 Google", exact: true }));
     await expectDisabled(page, region.getByRole("button", { name: "断开 Google 授权（仅本地）", exact: true }));
     await page.getByRole("navigation").getByRole("button", { name: "联系人", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     assert.equal(await region.getByRole("region", { name: "普通邮箱发信", exact: true }).locator("code").first().textContent(), originalKey);
     await region.getByRole("button", { name: "另起普通邮件", exact: true }).click();
     await region.getByRole("button", { name: "断开 Google 授权（仅本地）", exact: true }).click();
@@ -137,13 +138,21 @@ test("Chrome: administrator configures the client privately, existing Gmail migr
     await f.h.db.prepare("UPDATE normal_accounts SET endpoint_hash=? WHERE id=?").bind(hash, f.id).run();
     const setup = await browserFor(f); browser = setup.browser; const { page, region } = setup;
     const button = name => page.getByRole("button", { name, exact: true });
-    await button("平台管理").click(); await button("配置 Gmail 授权").click();
+    await navigateWorkbench(page, "平台管理"); await button("配置 Gmail 授权").click();
     const secret = "GOCSPX-test-client-123456789";
     await page.getByLabel("Google 客户端 ID", { exact: true }).fill("synthetic.apps.googleusercontent.com");
     await page.getByLabel("Google 客户端密钥", { exact: true }).fill(secret);
     await button("保存 Gmail 客户端").click(); await page.getByText(/客户端已加密保存/).waitFor();
     assert.equal((await page.content()).includes(secret), false);
-    await button("普通邮箱").click(); await region.getByRole("button", { name: f.input.displayName, exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
+    let release;
+    const hold = new Promise(resolve => { release = resolve; });
+    const smtpRoute = "**/api/v1/normal-accounts/*/smtp";
+    await page.route(smtpRoute, async route => { await hold; await route.continue(); });
+    try {
+      await Promise.all([page.waitForRequest(smtpRoute), region.getByRole("button", { name: f.input.displayName, exact: true }).click()]);
+      assert.equal(await button("改用 Google 授权").isDisabled(), true, "Authorization must not silently ignore the first click while SMTP loads");
+    } finally { release(); }
     assert.equal(await region.getByLabel("IMAP 应用密码", { exact: true }).count(), 0);
     assert.equal(await region.getByLabel("SMTP 应用密码", { exact: true }).count(), 0);
     await page.route("https://accounts.google.com/o/oauth2/v2/auth?**", async route => {

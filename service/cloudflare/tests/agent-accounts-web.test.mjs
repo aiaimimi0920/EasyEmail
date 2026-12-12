@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
@@ -13,7 +14,7 @@ async function login(page, user) {
   await page.getByLabel("用户名", { exact: true }).fill(user.username);
   await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
+  await navigateWorkbench(page, "Agent 邮箱");
 }
 async function fill(region, name = "Agent 专用测试邮箱") {
   await region.getByLabel("邮箱地址", { exact: true }).fill("alice@example.test");
@@ -48,15 +49,15 @@ test("Chrome: independent Agent config, read-only connection, lost-response reco
     await page.route("**/api/v1/agent-account-operations/*", route => { reads++; return route.continue(); });
     await region.getByRole("button", { name: "保存 Agent 邮箱", exact: true }).click();
     await region.getByRole("button", { name: "核对原 Agent 账号操作", exact: true }).waitFor();
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     const ordinary = page.getByRole("region", { name: "普通邮箱", exact: true });
     await ordinary.getByRole("button", { name: "普通邮箱", exact: true }).waitFor(); assert.equal((await ordinary.textContent()).includes("Agent 原键恢复"), false);
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
+    await navigateWorkbench(page, "Agent 邮箱");
     assert.equal(await region.getByRole("button", { name: "保存 Agent 邮箱", exact: true }).isDisabled(), true);
     await region.getByRole("button", { name: "核对原 Agent 账号操作", exact: true }).click();
     await region.getByText("凭据：已加密保存 · 版本 2", { exact: true }).waitFor(); assert.equal(writes, 1); assert.equal(reads, 1); assert.ok(originalKey);
     await page.unroute(`**/api/v1/agent-accounts/${id}`);
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("agent-accounts");
     await page.getByLabel("名称", { exact: true }).fill("Agent account program"); await page.getByRole("button", { name: "创建 Key", exact: true }).click();
     const token = await page.getByTestId("new-key").textContent(); expect(await h.request("/api/v1/agent-accounts", { token }));

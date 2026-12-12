@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -17,7 +18,7 @@ test("Chrome: ordinary cache preview, explicit confirmation, lost-response recon
     page.on("request", request => { if (!request.url().startsWith(t.h.baseUrl.origin)) external.push(request.url()); });
     await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.getByRole("button", { name: "平台管理", exact: true }).click();
+    await navigateWorkbench(page, "平台管理");
     const panel = page.getByRole("region", { name: "数据保留", exact: true });
     await panel.getByRole("button", { name: "预览保留影响", exact: true }).click();
     const preview = panel.getByRole("region", { name: "保留预览", exact: true });
@@ -33,7 +34,7 @@ test("Chrome: ordinary cache preview, explicit confirmation, lost-response recon
     await confirmAction(page, async () => { await panel.getByRole("button", { name: "执行一批维护", exact: true }).click(); }, dialog => dialog.accept());
     await panel.getByRole("status").filter({ hasText: "维护结果待确认" }).waitFor();
     await page.getByRole("button", { name: "聚合收件箱", exact: true }).click();
-    await page.getByRole("button", { name: "平台管理", exact: true }).click();
+    await navigateWorkbench(page, "平台管理");
     await panel.getByRole("button", { name: "检查维护结果", exact: true }).click();
     await panel.getByRole("status").filter({ hasText: "未再执行一批" }).waitFor();
     await panel.getByRole("status").filter({ hasText: "普通对象待确认回收：2" }).waitFor();

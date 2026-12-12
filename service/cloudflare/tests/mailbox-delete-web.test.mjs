@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -57,7 +58,7 @@ test("Chrome: mailbox confirmation/cancel, persistent unknown, read-only check a
     await page.getByRole("button", { name: "刷新远端邮箱删除记录", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "上游邮箱的 D1 数据已删除；平台缓存保留" }).waitFor();
     assert.equal(t.writes().length, 2);
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("mailbox-remote-delete");
     await page.getByLabel("名称", { exact: true }).fill("conditional mailbox cleaner");
     await page.getByRole("button", { name: "创建 Key", exact: true }).click(); await page.getByTestId("new-key").waitFor();

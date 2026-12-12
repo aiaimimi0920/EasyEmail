@@ -1,3 +1,4 @@
+import { navigateWorkbench, checkAdminEntry } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
@@ -113,7 +114,7 @@ test("Chrome: NAccount-only login, existing session binding, PKCE callback, cred
     await seedMailbox(f.h, ownerId, "vmjcv666@aiaimimi.com");
     await f.h.restart({ NACCOUNT_CONFIG: JSON.stringify({ issuer: ISSUER, clientId: CLIENT_ID }) });
     await page.reload();
-    await page.getByRole("button", { name: "账号安全", exact: true }).click();
+    await navigateWorkbench(page, "账号安全");
     const link = page.getByRole("button", { name: "绑定我的 NAccount" });
     await confirmAction(page, () => link.click(), d => d.dismiss());
     assert.equal(seenAuthRequests.length, 1);
@@ -133,12 +134,12 @@ test("Chrome: NAccount-only login, existing session binding, PKCE callback, cred
     await page.getByRole("button", { name: "vmjcv666@aiaimimi.com", exact: true }).waitFor();
     assert.equal((await f.h.db.prepare("SELECT count(*) AS n FROM naccount_owner_bindings").first()).n, 0);
     await page.reload();
-    await page.getByRole("button", { name: "账号安全", exact: true }).click();
+    await navigateWorkbench(page, "账号安全");
     await confirmAction(page, () => link.click(), d => d.accept());
     await page.getByRole("link", { name: "Approve NAccount login" }).click();
     await page.getByRole("navigation", { name: "邮件工作台", exact: true }).waitFor();
     await page.getByRole("button", { name: "vmjcv666@aiaimimi.com", exact: true }).waitFor();
-    assert.equal(await page.getByRole("button", { name: "平台管理", exact: true }).count(), 0);
+    await checkAdminEntry(page, false);
     assert.equal(page.url(), `${f.h.appOrigin}/`);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
 
@@ -149,7 +150,7 @@ test("Chrome: NAccount-only login, existing session binding, PKCE callback, cred
     assert.equal(session.sameSite, "Strict");
     const key = await newKey(f.h, `__Host-ee_session=${session.value}`);
 
-    await page.getByRole("button", { name: "账号安全", exact: true }).click();
+    await navigateWorkbench(page, "账号安全");
     const securityPanel = page.getByRole("region", { name: "账号安全", exact: true });
     const portalLink = securityPanel.getByRole("link", { name: "前往 NAccount 账号中心", exact: true });
     assert.equal(await portalLink.getAttribute("href"), `${ISSUER}/account`);
@@ -172,8 +173,8 @@ test("Chrome: NAccount-only login, existing session binding, PKCE callback, cred
 
     await page.getByRole("button", { name: "使用 NAccount 登录", exact: true }).click();
     await page.getByRole("link", { name: "Approve NAccount login" }).click();
-    await page.getByRole("button", { name: "平台管理", exact: true }).waitFor();
-    await page.getByRole("button", { name: "账号安全", exact: true }).click();
+    await checkAdminEntry(page, true);
+    await navigateWorkbench(page, "账号安全");
     await page.getByRole("button", { name: "退出 NeuroMail 与 NAccount 全站登录", exact: true }).click();
     await page.getByRole("link", { name: "Complete SSO logout" }).click();
     await page.getByRole("button", { name: "使用 NAccount 登录", exact: true }).waitFor();

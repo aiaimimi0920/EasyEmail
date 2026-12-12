@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction, observeConfirmations } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
@@ -12,7 +13,7 @@ const executablePath = process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Go
 async function open(page, t) {
   await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
   await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page.getByRole("navigation").getByRole("button", { name: "Agent 线程", exact: true }).click();
+  await navigateWorkbench(page, "Agent 线程");
   return page.getByRole("region", { name: "Agent 线程", exact: true });
 }
 
@@ -35,7 +36,7 @@ test("Chrome: thread filter, detail, explicit completion/archive/restore, least-
     await detail.getByRole("button", { name: "恢复处理中", exact: true }).click(); await detail.getByRole("status").filter({ hasText: "处理中" }).waitFor();
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(t.h.directory, "agent-threads-mobile.png"), fullPage: true });
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("agent-threads"); await page.getByLabel("名称", { exact: true }).fill("thread metadata");
     await page.getByRole("button", { name: "创建 Key", exact: true }).click(); const token = await page.getByTestId("new-key").textContent();
     const scopes = JSON.parse(await t.h.db.prepare("SELECT scopes FROM api_keys WHERE name='thread metadata'").first("scopes"));
@@ -71,8 +72,8 @@ test("Chrome: unknown thread writes retain one body/key through navigation, reco
     assert.equal(await region.getByText("线程状态已保存", { exact: true }).count(), 0);
     assert.equal(await region.getByRole("combobox", { name: "线程状态筛选", exact: true }).isDisabled(), true);
     assert.equal(await region.getByRole("button", { name: "其他线程", exact: true }).isDisabled(), true);
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 服务", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 线程", exact: true }).click();
+    await navigateWorkbench(page, "Agent 服务");
+    await navigateWorkbench(page, "Agent 线程");
     await recover.click(); await region.getByRole("alert").filter({ hasText: "线程响应不匹配" }).waitFor(); await recover.click();
     await page.waitForFunction(() => [...document.querySelectorAll("button")].some(row => row.textContent === "核对原线程操作" && !row.disabled));
     assert.equal(keys.length, 2); assert.equal(new Set(keys).size, 1); assert.equal(new Set(bodies).size, 1);
@@ -87,7 +88,7 @@ test("Chrome: unknown thread writes retain one body/key through navigation, reco
     await detail.getByRole("status").filter({ hasText: "已归档" }).waitFor();
     const bob = await t.h.register("thread-browser-bob"); await signOutFromMenu(page);
     await page.getByLabel("用户名", { exact: true }).fill(bob.username); await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 线程", exact: true }).click(); await region.getByText("暂无 Agent 线程", { exact: true }).waitFor();
+    await navigateWorkbench(page, "Agent 线程"); await region.getByText("暂无 Agent 线程", { exact: true }).waitFor();
     assert.equal(await detail.count(), 0); assert.equal(t.opens.length, 0);
   } catch (error) { if (page) console.error(await page.locator("body").ariaSnapshot()); throw error; }
   finally { releaseContext?.(); await browser?.close(); await t.close(); }

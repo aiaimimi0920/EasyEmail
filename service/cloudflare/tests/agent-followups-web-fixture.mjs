@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { chromium } from "playwright-core";
 import { PASSWORD } from "./runtime-harness.mjs";
 import { agentFollowupsMailFixture } from "./agent-followups-mail-fixture.mjs";
@@ -15,7 +16,7 @@ export async function agentFollowupsWebFixture() {
       async open(title) {
         await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
         await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
-        await page.getByRole("navigation").getByRole("button", { name: "Agent 线程", exact: true }).click();
+        await navigateWorkbench(page, "Agent 线程");
         await threads.getByRole("button", { name: title, exact: true }).click(); await followups.waitFor();
       },
       async compose(subject, text = "合成网页跟进正文") {

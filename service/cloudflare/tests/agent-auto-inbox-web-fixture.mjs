@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { observeConfirmations } from './confirmation-driver.mjs';
 import { chromium } from "playwright-core";
 import { autoInboxFixture } from "./agent-auto-inbox-fixture.mjs";
@@ -17,7 +18,7 @@ export async function autoInboxWebFixture() {
         await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
       },
       async open() {
-        await this.login(); await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
+        await this.login(); await navigateWorkbench(page, "Agent 邮箱");
         await accounts.getByRole("button", { name: "普通邮箱", exact: true }).click();
         await automatic.getByRole("button", { name: "保存自动收件", exact: true }).waitFor();
       },

@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -15,7 +16,7 @@ test("Chrome: directory discovery is explicit, cached reads do not connect, and 
     page.on("request", request => { if (!request.url().startsWith(t.h.baseUrl.origin)) external.push(request.url()); });
     await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
-    await button(page.getByRole("navigation"), "普通邮箱").click();
+    await navigateWorkbench(page, "普通邮箱");
     const region = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(region, "普通邮箱").click();
     const catalog = region.getByRole("region", { name: "服务器文件夹", exact: true });
     await catalog.getByText("暂无当前来源目录", { exact: true }).waitFor(); assert.equal(t.opens.length, 0);
@@ -24,7 +25,7 @@ test("Chrome: directory discovery is explicit, cached reads do not connect, and 
     assert.equal(t.opens.length, 1); await button(catalog, "刷新缓存目录").click();
     await catalog.getByText("中文", { exact: true }).waitFor(); assert.equal(t.opens.length, 1);
     assert.equal(await catalog.getByRole("listitem").count(), 5);
-    await button(page.getByRole("navigation"), "联系人").click(); await button(page.getByRole("navigation"), "普通邮箱").click();
+    await button(page.getByRole("navigation"), "联系人").click(); await navigateWorkbench(page, "普通邮箱");
     await catalog.getByText("中文", { exact: true }).waitFor(); assert.equal(t.opens.length, 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);

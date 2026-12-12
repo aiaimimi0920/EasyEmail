@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
 import { test } from "node:test";
@@ -21,8 +22,8 @@ test("Chrome: unknown automatic authorization keeps original key/body across nav
     const recover = automatic.getByRole("button", { name: "核对原自动收件配置", exact: true });
     assert.equal(await accounts.getByRole("button", { name: "添加 Agent 邮箱", exact: true }).isDisabled(), true);
     assert.equal(await accounts.getByRole("button", { name: "同步 Agent 邮箱", exact: true }).isDisabled(), true);
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 服务", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
+    await navigateWorkbench(page, "Agent 服务");
+    await navigateWorkbench(page, "Agent 邮箱");
     await recover.click(); await automatic.getByRole("alert").filter({ hasText: "响应不匹配" }).waitFor();
     await recover.click(); await automatic.getByRole("alert").filter({ hasText: "响应不匹配" }).waitFor();
     assert.equal(keys.length, 2); assert.equal(new Set(keys).size, 1); assert.equal(new Set(bodies).size, 1); assert.equal(t.dialogs.length, 1);
@@ -30,7 +31,7 @@ test("Chrome: unknown automatic authorization keeps original key/body across nav
     await automatic.getByRole("alert").waitFor(); assert.equal(await recover.count(), 0); assert.equal(keys.length, 2);
     failRefresh = false; await automatic.getByRole("button", { name: "刷新自动收件", exact: true }).click();
     await automatic.getByText("配置版本 1 · 已启用", { exact: true }).waitFor(); await t.tick(); assert.equal(t.opens.length, 1);
-    await page.reload(); await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
+    await page.reload(); await navigateWorkbench(page, "Agent 邮箱");
     await accounts.getByRole("button", { name: "普通邮箱", exact: true }).click(); await automatic.getByText("配置版本 1 · 已启用", { exact: true }).waitFor();
     assert.equal(keys.length, 2); assert.equal(t.opens.length, 1); assert.deepEqual(t.errors, []);
   } catch (error) { console.error(await page.locator("body").ariaSnapshot()); throw error; }
@@ -50,7 +51,7 @@ test("Chrome: obsolete original CAS plus a second exact 404 releases an absent i
     await automatic.getByRole("button", { name: "刷新自动收件", exact: true }).click(); await automatic.getByText("配置版本 1 · 已启用", { exact: true }).waitFor();
     const bob = await t.h.register("automatic-web-bob"); await signOutFromMenu(page);
     await t.tick(); assert.equal(t.opens.length, 1); await t.login(bob);
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
+    await navigateWorkbench(page, "Agent 邮箱");
     await page.getByText("暂无 Agent 邮箱", { exact: true }).waitFor(); assert.equal(await automatic.count(), 0); assert.equal(writes, 2);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
   } finally { await t.close(); }

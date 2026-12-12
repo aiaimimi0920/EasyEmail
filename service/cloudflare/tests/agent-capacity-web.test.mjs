@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -19,7 +20,7 @@ test("Chrome: Agent receive survives large history, 429 leaves no intent, and lo
     page.on("request", request => { if (!request.url().startsWith(t.h.baseUrl.origin)) external.push(request.url()); });
     await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
+    await navigateWorkbench(page, "Agent 邮箱");
     const accounts = page.getByRole("region", { name: "Agent 邮箱", exact: true });
     await accounts.getByRole("button", { name: "普通邮箱", exact: true }).click();
     const region = accounts.getByRole("region", { name: "Agent 收件", exact: true });
@@ -49,7 +50,7 @@ test("Chrome: Agent receive survives large history, 429 leaves no intent, and lo
     await page.waitForFunction(() => [...document.querySelectorAll("button")].some(button => button.textContent === "移除 Agent 邮箱" && !button.disabled));
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(t.h.directory, "agent-capacity-mobile.png"), fullPage: true });
-    await page.reload(); await page.getByRole("navigation").getByRole("button", { name: "Agent 邮箱", exact: true }).click();
+    await page.reload(); await navigateWorkbench(page, "Agent 邮箱");
     await accounts.getByRole("button", { name: "普通邮箱", exact: true }).click(); await region.getByRole("button", { name: "同步 Agent 邮箱", exact: true }).waitFor();
     assert.equal(t.opens.length, 2); assert.deepEqual(errors, []); assert.deepEqual(external, []);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);

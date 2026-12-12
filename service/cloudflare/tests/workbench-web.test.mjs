@@ -1,3 +1,4 @@
+import { navigateWorkbench, checkAdminEntry } from "./workbench-navigation-driver.mjs";
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -40,7 +41,7 @@ test('Web workbench: real owned cache, split reading, scoped settings, retained 
     await page.getByLabel('密码', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: '登录', exact: true }).click();
     await page.getByRole('navigation', { name: '邮件工作台', exact: true }).waitFor();
-    assert.equal(await page.getByRole('button', { name: '平台管理', exact: true }).count(), 0);
+    await checkAdminEntry(page, false);
     assert.equal(await page.getByRole('heading', { name: 'API Key', exact: true }).isVisible(), false);
     await page.getByRole('button', { name: '收起导航', exact: true }).click();
     assert.equal(await page.getByRole('button', { name: '展开导航', exact: true }).getAttribute('aria-expanded'), 'false');
@@ -119,7 +120,7 @@ test('Web workbench: real owned cache, split reading, scoped settings, retained 
     await page.getByRole('button', { name: '联系人', exact: true }).click();
     await page.getByRole('button', { name: '写信与发送记录', exact: true }).click();
     assert.equal(await page.getByLabel('邮件主题', { exact: true }).inputValue(), 'Retained local workbench draft');
-    await page.getByRole('button', { name: 'API Key', exact: true }).click();
+    await navigateWorkbench(page, 'API Key');
     await page.getByRole('heading', { name: 'API Key', exact: true }).waitFor();
     await page.getByRole('button', { name: '邮箱管理', exact: true }).click();
     await page.getByTestId('mail-body').waitFor();

@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
@@ -116,7 +117,7 @@ test("Chrome: lost subscription preference response retains original key/body ac
     await list.getByText("暂无匹配的订阅", { exact: true }).waitFor(); await field(list, "订阅可见性").selectOption("hidden");
     await button(list, "恢复订阅 Updates").click(); await list.getByText("暂无匹配的订阅", { exact: true }).waitFor();
     await field(list, "订阅可见性").selectOption("active"); await list.getByText("1 封 · 1 封未读 · 版本 4", { exact: true }).waitFor();
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("subscriptions"); await field(page, "名称").fill("subscription automation"); await button(page, "创建 Key").click();
     const token = await page.getByTestId("new-key").textContent(); expect(await h.request("/api/v1/subscriptions", { token, origin: null }));
     expect(await h.request(`/api/v1/mailboxes/${box.id}/sync`, { token, origin: null, method: "POST", body: {} }), 403);

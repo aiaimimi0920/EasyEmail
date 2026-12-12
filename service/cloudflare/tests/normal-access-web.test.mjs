@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
@@ -17,7 +18,7 @@ test("Chrome: public normal receive, inert HTML, exact binary downloads, restart
     page.on("request", request => { if (!request.url().startsWith(t.h.baseUrl.origin)) external.push(request.url()); });
     await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     const region = page.getByRole("region", { name: "普通邮箱", exact: true });
     await region.getByRole("button", { name: "普通邮箱", exact: true }).click();
     const keys = [];
@@ -28,7 +29,7 @@ test("Chrome: public normal receive, inert HTML, exact binary downloads, restart
     await region.getByRole("button", { name: "核对本次同步", exact: true }).waitFor();
     assert.equal(await region.getByRole("button", { name: "移除普通邮箱", exact: true }).isDisabled(), true);
     await page.getByRole("navigation").getByRole("button", { name: "联系人", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     await region.getByRole("button", { name: "核对本次同步", exact: true }).click();
     await region.getByRole("status").filter({ hasText: "本批保存 1 封" }).waitFor();
     assert.equal(keys.length, 1); assert.equal(t.opens.length, 1);
@@ -47,7 +48,7 @@ test("Chrome: public normal receive, inert HTML, exact binary downloads, restart
       const target = path.join(t.h.directory, filename); await download.saveAs(target);
       assert.deepEqual(await readFile(target), Buffer.from(expected));
     }
-    await page.reload(); await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await page.reload(); await navigateWorkbench(page, "普通邮箱");
     await region.getByRole("button", { name: "普通邮箱", exact: true }).click(); await region.getByRole("button", { name: "attachments", exact: true }).waitFor();
     assert.equal(t.opens.length, 1, "read and reload do not automatically reconnect");
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -112,7 +113,7 @@ test("Chrome: NormalCachedMessage blocks remote images by default in fidelity mo
     await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     const region = page.getByRole("region", { name: "普通邮箱", exact: true });
     await region.getByRole("button", { name: "普通邮箱", exact: true }).click();
     await region.getByRole("button", { name: "同步普通邮箱", exact: true }).click();

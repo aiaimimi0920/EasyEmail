@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -80,7 +81,7 @@ test("Chrome: cloud draft recovery, two-device conflicts, lost save/send respons
     await row.waitFor({ state: "detached" }); assert.equal(await field(a, "纯文本正文").inputValue(), "");
     assert.equal(await h.db.prepare("SELECT COUNT(*) n FROM outgoing_messages").first("n"), 2);
     assert.equal(sendCalls(f).length, 2);
-    await a.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(a, "API Key");
     await a.getByRole("combobox", { name: "权限", exact: true }).selectOption("drafts");
     await field(a, "名称").fill("cloud-drafts-key"); await button(a, "创建 Key").click();
     const token = await a.getByTestId("new-key").textContent();

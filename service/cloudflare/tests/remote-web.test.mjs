@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -55,7 +56,7 @@ test("Chrome: typed confirmation/cancel, unknown restoration, read-only reconcil
     await page.getByRole("status").filter({ hasText: "源邮件已删除；平台缓存保留" }).waitFor();
     assert.equal(f.calls.filter((call) => call.path === "/cf/api/mail_deletions" && call.method === "POST").length, 1);
     assert.ok(await page.getByText("Your verification code is 485723.", { exact: true }).count());
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("remote-delete");
     await page.getByLabel("名称", { exact: true }).fill("conditional remote cleaner");
     await page.getByRole("button", { name: "创建 Key", exact: true }).click(); await page.getByTestId("new-key").waitFor();

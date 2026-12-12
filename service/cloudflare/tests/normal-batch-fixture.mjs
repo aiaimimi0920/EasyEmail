@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { normalAccessFixture } from "./normal-access-fixture.mjs";
@@ -22,7 +23,7 @@ export async function openNormalBatch(t, prepare = async () => {}) {
     const page = await browser.newPage({ viewport: { width: 1100, height: 1000 } }); page.setDefaultTimeout(10000); await prepare(page);
     await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
-    await page.getByRole("navigation").getByRole("button", { name: "普通邮箱", exact: true }).click();
+    await navigateWorkbench(page, "普通邮箱");
     const normal = page.getByRole("region", { name: "普通邮箱", exact: true }); await button(normal, "普通邮箱").click();
     const inbox = normal.getByRole("region", { name: "普通邮箱收件", exact: true });
     await button(inbox, "收件验收").first().waitFor(); return { browser, page, normal, inbox };

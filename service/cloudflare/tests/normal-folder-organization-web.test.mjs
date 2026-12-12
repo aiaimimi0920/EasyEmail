@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -43,7 +44,7 @@ test("Chrome: aggregate directory batches and detail taxonomy share exact paths 
     await detail.getByText("当前位置：目录位置", { exact: true }).waitFor();
     assert.ok(writes.slice(3).every(row => row.path === `${t.folderPath("Sent")}/messages/organize`));
     await page.screenshot({ path: path.join(t.h.directory, "folder-organization-aggregate-mobile.png"), fullPage: true });
-    await button(page.getByRole("navigation"), "普通邮箱").click(); const account = page.getByRole("region", { name: "普通邮箱", exact: true });
+    await navigateWorkbench(page, "普通邮箱"); const account = page.getByRole("region", { name: "普通邮箱", exact: true });
     await button(account, "普通邮箱").click(); await button(account, "查看 Sent 邮件").click();
     const folder = account.getByRole("region", { name: "服务器文件夹邮件", exact: true }); await button(folder, "Sent projection 1").waitFor();
     await button(folder, "选择当前页邮件").click(); await button(folder, "批量取消星标").click();

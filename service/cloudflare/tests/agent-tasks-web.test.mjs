@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import { confirmAction } from './confirmation-driver.mjs';
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
@@ -11,7 +12,7 @@ const executablePath = process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Go
 async function open(page, t) {
   await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
   await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page.getByRole("navigation").getByRole("button", { name: "Agent 任务", exact: true }).click();
+  await navigateWorkbench(page, "Agent 任务");
   const region = page.getByRole("region", { name: "Agent 任务", exact: true });
   await region.getByRole("combobox", { name: "任务远程服务", exact: true }).selectOption(t.serviceId);
   await region.getByRole("combobox", { name: "任务发件邮箱", exact: true }).selectOption(t.accountId);
@@ -43,7 +44,7 @@ test("Chrome: Agent task real protocol submission, explicit confirmation, cancel
     assert.equal(await detail.getByRole("button", { name: "取消 Agent 任务派发", exact: true }).count(), 0);
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(t.h.directory, "agent-tasks-mobile.png"), fullPage: true });
-    await page.getByRole("navigation", { name: "邮件工作台", exact: true }).getByRole("button", { name: "API Key", exact: true }).click();
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("agent-tasks");
     await page.getByLabel("名称", { exact: true }).fill("Task API"); await page.getByRole("button", { name: "创建 Key", exact: true }).click();
     const token = await page.getByTestId("new-key").textContent(), response = await t.h.request("/api/v1/agent-tasks", { token }); assert.equal(response.status, 200);
@@ -62,8 +63,8 @@ test("Chrome: Agent task unknown and malformed receipts preserve one immutable b
     });
     await page.route("**/api/v1/agent-tasks?requestKey=*", route => { reads++; return valid ? route.continue() : reads === 1 ? route.continue() : route.fulfill({ status: 200, json: {} }); });
     await submit(page, region); const recover = region.getByRole("button", { name: "核对原 Agent 任务", exact: true }); await recover.waitFor();
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 服务", exact: true }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "Agent 任务", exact: true }).click();
+    await navigateWorkbench(page, "Agent 服务");
+    await navigateWorkbench(page, "Agent 任务");
     await recover.click(); await region.getByRole("alert").filter({ hasText: "响应不匹配" }).waitFor();
     await recover.click(); await region.getByRole("alert").filter({ hasText: "响应不匹配" }).waitFor();
     assert.equal(keys.length, 2); assert.equal(new Set(keys).size, 1); assert.equal(new Set(bodies).size, 1);
@@ -72,7 +73,7 @@ test("Chrome: Agent task unknown and malformed receipts preserve one immutable b
     assert.equal(keys.length, 2); assert.equal(await t.h.db.prepare("SELECT COUNT(*) n FROM agent_threads").first("n"), 1);
     const bob = await t.h.register("agent-task-web-bob"); await signOutFromMenu(page);
     await page.getByLabel("用户名", { exact: true }).fill(bob.username); await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
-    await page.getByRole("button", { name: "登录", exact: true }).click(); await page.getByRole("navigation").getByRole("button", { name: "Agent 任务", exact: true }).click();
+    await page.getByRole("button", { name: "登录", exact: true }).click(); await navigateWorkbench(page, "Agent 任务");
     assert.equal(await region.getByRole("article", { name: "Agent 任务详情", exact: true }).count(), 0); assert.equal(await region.getByLabel("任务正文", { exact: true }).inputValue(), "");
   } finally { await browser?.close(); await t.close(); }
 });

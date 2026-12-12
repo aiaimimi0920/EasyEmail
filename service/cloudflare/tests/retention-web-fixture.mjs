@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createHarness, PASSWORD } from "./runtime-harness.mjs";
@@ -24,7 +25,7 @@ export async function retentionWebFixture() {
     }
     const panel = page.getByRole("region", { name: "数据保留", exact: true });
     async function open() {
-      await page.getByRole("button", { name: "平台管理", exact: true }).click();
+      await navigateWorkbench(page, "平台管理");
       await panel.getByLabel("启用自动保留策略", { exact: true }).waitFor();
       await panel.getByRole("button", { name: "刷新保留策略", exact: true }).waitFor({ state: "visible" });
       await page.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent === "刷新保留策略" && !button.disabled));

@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -23,7 +24,7 @@ test("Chrome: account administration confirms/cancels, refreshes conflicts, bloc
     const page = await browser.newPage(); page.setDefaultTimeout(10000);
     const errors = []; page.on("pageerror", (error) => errors.push(error.message));
     await signIn(page, h, admin.username);
-    await page.getByRole("button", { name: "平台管理", exact: true }).click();
+    await navigateWorkbench(page, "平台管理");
     const panel = page.getByRole("region", { name: "用户管理", exact: true });
     const disable = panel.getByRole("button", { name: `停用 ${alice.username}`, exact: true });
     await disable.click();
@@ -67,7 +68,7 @@ test("Chrome: password change validates confirmation, clears account UI and Cook
     browser = await chromium.launch({ executablePath: process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
     const page = await browser.newPage(); page.setDefaultTimeout(10000);
     await signIn(page, h, user.username);
-    await page.getByRole("button", { name: "账号安全", exact: true }).click();
+    await navigateWorkbench(page, "账号安全");
     const panel = page.getByRole("region", { name: "账号安全", exact: true });
     const next = "Browser-new-password-8472625";
     await panel.getByLabel("当前密码", { exact: true }).fill(PASSWORD);
