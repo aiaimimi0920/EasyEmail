@@ -27,6 +27,7 @@ import { NormalRemoteFlagsProvider } from "./NormalRemoteFlags";
 import { NormalRemoteMutationsProvider } from "./NormalRemoteMutations";
 import { WorkbenchShell } from "./WorkbenchShell";
 import { ConfirmationProvider } from "./Confirmation";
+import { DraftExitContext, useDraftExit } from "./draft-exit";
 import { AiSettingsPanel } from "./AiSettingsPanel";
 import { WorkBuddyPanel } from "./WorkBuddyPanel";
 import { InboxRulesPanel } from "./InboxRulesPanel";
@@ -35,6 +36,7 @@ import "./app.css";
 
 function App() {
   const [user, setUser] = useState<User | null>(null);
+  const exit = useDraftExit(user?.id);
   const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -135,9 +137,9 @@ function App() {
 
   async function logout() {
     try {
-      await api("/auth/logout", "POST");
+      await api("/auth/logout", "POST", undefined, undefined, AbortSignal.timeout(15000));
       signedOut();
-    } catch (failure) { setError(errorMessage(failure)); }
+    } catch (failure) { setError(`未确认退出登录：${errorMessage(failure)}。请先保留未保存的内容，再重试退出。`); }
   }
 
   if (loading) return <main><Notice role="status" tone="info">加载中…</Notice></main>;
@@ -153,12 +155,16 @@ function App() {
     {notice && <Notice role="status" tone="info">{notice}</Notice>}
   </>;
   if (!user) return <main className="auth-page">{notices}<Authentication authConfig={authConfig} onAuthenticated={(next) => { setError(""); setNotice(""); setUser(next); }} /></main>;
-  return <WorkbenchShell user={user} naccount={authConfig.mode === "naccount"} view={view} onNavigate={setView} onLogout={logout}>
+  return <>{exit.leaving && <Notice role="status" tone="info">正在退出登录…</Notice>}
+  <WorkbenchShell user={user} naccount={authConfig.mode === "naccount"} view={view} onNavigate={setView}
+    leaving={exit.leaving} onLogout={() => void exit.leave(logout)}>
     {notices}<OrganizationGateProvider key={user.id}>
-      <MixedOrganizationProvider><NormalOrganizationProvider><NormalRemoteFlagsProvider><NormalRemoteMutationsProvider><NormalReplyProvider onOpen={() => setView("outgoing")}>
+      <MixedOrganizationProvider><NormalOrganizationProvider><NormalRemoteFlagsProvider><NormalRemoteMutationsProvider><NormalReplyProvider view={view} onOpen={() => setView("outgoing")}>
+      <DraftExitContext.Provider value={exit.edits}>
       <NormalAccounts key={`normal:${user.id}`} visible={view === "normal"} authorizedId={authorizedId}
         composeVisible={view === "outgoing"} composeRequest={composeRequest}
         homeVisible={view === "mailboxes"} onCompose={compose} navigate={setView} />
+      </DraftExitContext.Provider>
       <div hidden={view !== "inbox"}><AggregateInbox key={user.id} onCompose={compose} visible={view === "inbox"} onMailboxes={() => setView("mailboxes")} /></div>
       <div hidden={view !== "contacts"}><Contacts key={user.id} visible={view === "contacts"} /></div>
       <div hidden={view !== "subscriptions"}><Subscriptions key={user.id} visible={view === "subscriptions"} onCompose={compose} /></div>
@@ -178,7 +184,7 @@ function App() {
       <div hidden={view !== "keys"}>{keys && <ApiKeys initial={keys} />}</div>
       </NormalReplyProvider></NormalRemoteMutationsProvider></NormalRemoteFlagsProvider></NormalOrganizationProvider></MixedOrganizationProvider>
     </OrganizationGateProvider>
-  </WorkbenchShell>;
+  </WorkbenchShell></>;
 }
 
 createRoot(document.getElementById("root")!).render(<StrictMode><NeuroProvider mode="dark" className="ee-ui"><ConfirmationProvider><App /></ConfirmationProvider></NeuroProvider></StrictMode>);

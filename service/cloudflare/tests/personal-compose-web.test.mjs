@@ -9,6 +9,8 @@ import { SMTP_PASSWORD } from "./normal-send-fixture.mjs";
 import { queueFixture } from "./queue-fixture.mjs";
 import { sendCalls } from "./send-fixture.mjs";
 import { PASSWORD } from "./runtime-harness.mjs";
+import { signOutFromMenu } from "./account-menu-driver.mjs";
+import { confirmAction } from "./confirmation-driver.mjs";
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const field = (root, name) => root.getByLabel(name, { exact: true });
@@ -210,7 +212,7 @@ test("directory failure is retryable; multiple identities stay separate and unsa
   assert.equal(t.opens.length, 0);
 });
 
-test("synthetic Gmail: recent-only IMAP sync opens the newest message and submits one threaded SMTP reply before history finishes", async ctx => {
+for (const mobile of [false, true]) test(`synthetic Gmail: recent-only IMAP sync opens the newest message and submits one threaded SMTP reply before history finishes (${mobile ? "mobile" : "desktop"})`, async ctx => {
   const t = await googleFixture(true, true);
   const page = await open(ctx, t);
   await t.authorize();
@@ -221,6 +223,7 @@ test("synthetic Gmail: recent-only IMAP sync opens the newest message and submit
   const messages = new Map([1, 200, 300, 90001].map(uid => [uid, Buffer.from(replyRaw()
     .replace("Reply acceptance", "Arrival " + uid).replace("original@", "original-" + uid + "@"))]));
   t.mailMode("imap", { read: { messages, uidNext: 90002 } });
+  if (mobile) await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await button(page, "邮箱管理").click(); await button(page, EMAIL).click();
   assert.equal(t.opens.length, 0);
@@ -232,12 +235,31 @@ test("synthetic Gmail: recent-only IMAP sync opens the newest message and submit
   assert.equal(await button(inbox, "Arrival 1").count(), 0);
   const detail = region(page, "普通邮件详情");
   await detail.getByTestId("mail-body").filter({ hasText: "Original message" }).waitFor();
+  const gate = Promise.withResolvers(), captured = Promise.withResolvers(), done = Promise.withResolvers();
+  await page.route("**/messages/*/reply", async route => {
+    const response = await route.fetch();
+    captured.resolve(); await gate.promise;
+    try { await route.fulfill({ response }); } finally { done.resolve(); }
+  }, { times: 1 });
+  try {
+    await button(detail, "回复").click(); await captured.promise;
+    if (mobile) await button(inbox, "返回邮件列表").click();
+    await button(inbox, "Arrival 300").click();
+    await detail.getByTestId("mail-body").filter({ hasText: "Original message" }).waitFor();
+    await button(detail, "回复").and(page.locator(":enabled")).waitFor();
+  } finally { gate.resolve(); }
+  await done.promise;
+  assert.equal(await button(page, "聚合收件箱").getAttribute("aria-pressed"), "true");
+  assert.equal(await personal(page).count(), 0);
+  if (mobile) await button(inbox, "返回邮件列表").click();
+  await button(inbox, "Arrival 90001").click();
   await button(detail, "回复").click();
   const editor = personal(page); await editor.waitFor();
   assert.equal(await identity(page).inputValue(), t.id);
   assert.equal(await field(editor, "收件地址").inputValue(), "support@example.test");
   assert.equal(await field(editor, "普通邮件主题").inputValue(), "Re: Arrival 90001");
   await field(editor, "普通邮件正文").fill("synthetic response");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(t.opens.map(s => s.address.port), [993]);
   await button(editor, "发送普通邮件").click();
   await editor.getByRole("status").filter({ hasText: "服务器已接受" }).waitFor();
@@ -248,6 +270,39 @@ test("synthetic Gmail: recent-only IMAP sync opens the newest message and submit
   assert.equal(writes.filter(text => text === "DATA\r\n").length, 1);
   assert.ok(writes.some(text => text.includes("In-Reply-To: <original-90001@example.test>")));
   assert.ok(writes.some(text => text.includes("RCPT TO:<support@example.test>")));
+  assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+});
+
+for (const normal of [true, false]) test(`sign out protects unsaved ${normal ? "personal" : "platform"} mail even outside the editor`, async ctx => {
+  const t = normal ? await normalQueueFixture(true) : await queueFixture({ browser: true });
+  if (normal) await t.configure();
+  const page = await open(ctx, t), editor = normal ? personal(page) : region(page, "写信");
+  const logouts = [];
+  page.on("request", r => { if (r.url().endsWith("/auth/logout")) logouts.push(r.method()); });
+  await compose(page);
+  if (!normal) await field(editor, "发件邮箱").selectOption(t.box.id);
+  await fill(editor, normal);
+  await button(page, "聚合收件箱").click();
+  await confirmAction(page, () => signOutFromMenu(page), d => {
+    assert.match(d.message(), /未保存/); d.dismiss();
+  });
+  assert.deepEqual(logouts, []);
+  await compose(page);
+  assert.equal(await field(editor, normal ? "普通邮件正文" : "纯文本正文").inputValue(), "下午三点，老地方见。");
+  if (normal) {
+    await page.route("**/auth/logout", route => route.abort("failed"), { times: 1 });
+    await confirmAction(page, () => signOutFromMenu(page), d => d.accept());
+    await page.getByRole("alert").filter({ hasText: "未确认退出登录" }).waitFor();
+    assert.deepEqual(logouts, ["POST"]);
+    assert.equal(await field(editor, "普通邮件正文").inputValue(), "下午三点，老地方见。");
+    await confirmAction(page, () => signOutFromMenu(page), d => d.accept());
+  } else {
+    await button(editor, "保存云端草稿").click();
+    await editor.getByRole("status").filter({ hasText: "已保存到云端" }).waitFor();
+    await signOutFromMenu(page);
+  }
+  await button(page, "登录").waitFor();
+  assert.deepEqual(logouts, normal ? ["POST", "POST"] : ["POST"]);
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
 });
 

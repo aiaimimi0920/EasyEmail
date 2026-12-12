@@ -49,7 +49,8 @@ export function Composer({ visible, request }: { visible: boolean; request: Comp
     if (JSON.stringify(outboxRefs(next.attachments)) !== JSON.stringify(outboxRefs(draft.attachments))) setAssetsReady(!next.attachments?.length);
     setDraft(next); setConfirmed(false); setResult(null); setError("");
   }, !!attempt.current || uploadLocked,
-    { replacementIdentity: request?.nonce });
+    { replacementIdentity: request?.nonce,
+      dispatched: !!attempt.current && (result?.state === "accepted" || !!job && job.state !== "cancelled") });
   useMailboxExpiry(boxes);
 
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);

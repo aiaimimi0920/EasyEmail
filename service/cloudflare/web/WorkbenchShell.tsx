@@ -65,7 +65,8 @@ function AccountMenu({ user, naccount, onSecurity, onLogout }: {
   </div>;
 }
 
-export function WorkbenchShell({ user, naccount, view, onNavigate, onLogout, children }: {
+export function WorkbenchShell({ user, naccount, view, onNavigate, onLogout, leaving, children }: {
+  leaving: boolean;
   user: User; naccount: boolean; view: string; onNavigate: (view: string) => void; onLogout: () => void; children: ReactNode;
 }) {
   const [more, setMore] = useState(false);
@@ -73,7 +74,7 @@ export function WorkbenchShell({ user, naccount, view, onNavigate, onLogout, chi
   const current = group?.items.find(item => item.id === view) ?? mailViews.find(item => item.id === view);
   const title = view === 'outgoing' ? '写信与发送记录' : current?.label ?? 'NeuroMail';
   function navigate(id: string) { setMore(false); onNavigate(id); }
-  return <main className="ee-workbench" data-view={view}>
+  return <main className="ee-workbench" data-view={view} inert={leaving} aria-busy={leaving}>
     <ButtonLink className="skip-link" href="#workspace-content" variant="primary">跳到工作区</ButtonLink>
     <aside className="workbench-rail">
       <div className="workbench-brand" title="NeuroMail"><BrandIcon /><strong className="n-sr-only">NeuroMail</strong></div>

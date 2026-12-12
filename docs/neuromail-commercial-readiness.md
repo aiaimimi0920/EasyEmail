@@ -18,6 +18,8 @@
 
 1.0.36 写信预检：正文最多 6000 个字符，整份 JSON 最多 8192 个 UTF-8 字节，收件地址、主题、换行转义、附件引用、草稿版本及发送安排也占用额度。保存成功不一定代表附加这些字段后仍能直接发送。用 `tests/compose-preflight.test.mjs` 与 `tests/personal-compose-web.test.mjs` 验证临界值、地址、超限后可继续修改且无写请求。网络中断等结果未知的情况仍需核对原请求，不能另起操作自动重发。
 
+1.0.37 切换阅读项、返回列表或切换工作区会取消旧回复预览。用 `tests/personal-compose-web.test.mjs` 在桌面和 390 × 844 的 Chrome 视口模拟 Gmail 同步、切信、按原身份回复一次，检查收件人与线程头。账号菜单退出会提示未保存内容；`tests/normal-attachments-web.test.mjs` 验证上传待核对时取消刷新保留正文。浏览器未必在强制关闭、系统回收进程时提示，这些保护不能替代保存草稿或手机实测。
+
 ## 按需使用 AI
 
 - 1.0.34：`tests/privacy-controls.test.mjs` 和 `tests/omnimail-workbench-web.test.mjs` 验证切换服务不复用原密钥，测试只发送固定文本、模型名和认证密钥，取消不请求，跳转不跟随。模拟已审核接收端验证不外发验证码、不包含关闭的主题、正文中的邮箱地址经脱敏。未在生产增配接收端。
