@@ -16,7 +16,8 @@ export interface NormalMailPage extends Page<NormalMailSummary> { epochId: strin
 export interface NormalSyncRequest {
   id: string; accountId: string; requestKey: string; serverFolderId?: string; accountRevision: number; state: "pending" | "committed" | "failed";
   createdAt: number; finishedAt: number | null; errorCode: string | null;
-  result: { stored: number; skipped: { uid: number; reason: string }[]; complete: boolean; reset: boolean;
+  result: { batchId: string; epochId: string; accountRevision: number;
+    stored: number; skipped: { uid: number; reason: string }[]; complete: boolean; reset: boolean;
     cursor: { uidValidity: string; afterUid: number } } | null;
 }
 export const normalInboxPath = (id: string, serverFolderId = "") => `/normal-accounts/${id}${serverFolderId ? `/server-folders/${serverFolderId}` : ""}`;

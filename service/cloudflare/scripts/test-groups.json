@@ -394,6 +394,7 @@
     "tests/queue-web.test.mjs",
     "tests/normal-accounts-web.test.mjs",
     "tests/normal-access-web.test.mjs",
+    "tests/normal-sync-series-web.test.mjs",
     "tests/normal-unified-web.test.mjs",
     "tests/unified-reading-web.test.mjs",
     "tests/aggregate-refresh-web.test.mjs",
