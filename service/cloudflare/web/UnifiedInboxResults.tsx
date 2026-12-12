@@ -16,28 +16,69 @@ import { useMixedOrganization } from "./MixedOrganization";
 import { canOrganizeMessage, messageSelectionKey } from "./mixed-organization-plan";
 import { MessageWorkspace } from './MessageWorkspace';
 
+type InboxPage = Page<UnifiedMessageSummary>;
+const pageSize = 25;
+
+// Only the server can decide whether an item still belongs to the active filter.
+// Rebuild the previous window with fresh cursors, up to 100 items per cache GET.
+async function refreshWindow(path: string, depth: number, reading: string | null, signal: AbortSignal): Promise<InboxPage> {
+  const items: UnifiedMessageSummary[] = [];
+  let nextCursor: string | null = null;
+  for (let remaining = depth; remaining > 0; remaining -= 100) {
+    const limit = Math.min(remaining, 100);
+    const cursor: string = nextCursor ? `&cursor=${encodeURIComponent(nextCursor)}` : "";
+    const batch: InboxPage = await api(`${path}&limit=${limit}${cursor}`, "GET", undefined, undefined, signal);
+    items.push(...batch.items);
+    nextCursor = batch.nextCursor;
+    if (!nextCursor) break;
+  }
+  // A new arrival may have pushed the open letter just over the last page boundary.
+  // Check at most one more page, and don't expand the list for an archived letter.
+  if (reading && nextCursor && !items.some(item => messageSelectionKey(item) === reading)) {
+    const extra = await api<InboxPage>(`${path}&cursor=${encodeURIComponent(nextCursor)}`, "GET", undefined, undefined, signal);
+    if (extra.items.some(item => messageSelectionKey(item) === reading)) {
+      items.push(...extra.items);
+      nextCursor = extra.nextCursor;
+    }
+  }
+  return { items, nextCursor };
+}
+
 export function UnifiedInboxResults({ query, onCompose, labels, folders, action, revision, refresh, onEmpty }: {
   onEmpty?: () => void;
   query: string; onCompose: Compose; labels: Label[]; folders: Folder[]; action: OrganizationController; revision: number; refresh: () => void;
 }) {
-  const [page, setPage] = useState<Page<UnifiedMessageSummary> | null>(null), [selected, setSelected] = useState<UnifiedMessageSummary | null>(null);
+  const [page, setPage] = useState<InboxPage | null>(null), [selected, setSelected] = useState<UnifiedMessageSummary | null>(null);
   const [error, setError] = useState(""), [pending, setPending] = useState(true), [selection, setSelection] = useState<string[]>([]);
-  const [pageIds, setPageIds] = useState<string[]>([]), generation = useRef(0), path = `/messages?${query}`;
+  const depth = useRef(pageSize), generation = useRef(0), path = `/messages?${query}`;
   const [filingKey, setFilingKey] = useState<string | null>(null);
   const activeRequest = useRef<AbortController | null>(null), busy = useRef(false);
   const normal = useNormalOrganization(), mixed = useMixedOrganization(), locked = action.locked || normal.locked || mixed.locked;
+  function display(value: InboxPage) {
+    depth.current = Math.max(1, Math.ceil(value.items.length / pageSize)) * pageSize;
+    setPage(value);
+  }
+  function selectPage() {
+    if (!page || busy.current || locked) return;
+    const lastPage = page.items.slice(depth.current - pageSize);
+    setSelection(lastPage.filter(canOrganizeMessage).map(messageSelectionKey));
+  }
   useEffect(() => {
-    const current = ++generation.current; setPending(true); setError(""); setSelection([]); setPage(null);
+    const current = ++generation.current; setPending(true); setError(""); setSelection([]);
     const controller = new AbortController(); activeRequest.current = controller; busy.current = true;
-    api<Page<UnifiedMessageSummary>>(path, "GET", undefined, undefined, controller.signal).then(value => {
+    const reading = selected && messageSelectionKey(selected);
+    refreshWindow(path, depth.current, reading, controller.signal).then(value => {
       if (current !== generation.current) return;
-      setPage(value); setPageIds(value.items.filter(canOrganizeMessage).map(messageSelectionKey));
+      display(value);
       setSelected(previous => {
         if (!previous) return null;
         const key = messageSelectionKey(previous);
         return value.items.find(item => messageSelectionKey(item) === key) ?? null;
       });
-    }).catch(failure => { if (current === generation.current) setError(errorMessage(failure)); })
+    }).catch(failure => {
+      if (current !== generation.current) return;
+      setPage(null); setSelected(null); setError(errorMessage(failure));
+    })
       .finally(() => { if (current === generation.current) { busy.current = false; setPending(false); } });
     return () => { generation.current++; controller.abort(); activeRequest.current?.abort(); activeRequest.current = null; };
   }, [path, revision]);
@@ -45,9 +86,8 @@ export function UnifiedInboxResults({ query, onCompose, labels, folders, action,
     if (busy.current || !page?.nextCursor) return; const current = ++generation.current; busy.current = true; setPending(true); setError("");
     const controller = new AbortController(); activeRequest.current = controller;
     try {
-      const next = await api<Page<UnifiedMessageSummary>>(`${path}&cursor=${encodeURIComponent(page.nextCursor)}`, "GET", undefined, undefined, controller.signal);
-      if (current === generation.current) { setPage(old => ({ ...next, items: [...(old?.items ?? []), ...next.items] }));
-        setPageIds(next.items.filter(canOrganizeMessage).map(messageSelectionKey)); }
+      const next = await api<InboxPage>(`${path}&cursor=${encodeURIComponent(page.nextCursor)}`, "GET", undefined, undefined, controller.signal);
+      if (current === generation.current) display({ ...next, items: [...page.items, ...next.items] });
     } catch (failure) { if (current === generation.current) setError(errorMessage(failure)); }
     finally { if (current === generation.current) { busy.current = false; setPending(false); } }
   }
@@ -71,8 +111,8 @@ export function UnifiedInboxResults({ query, onCompose, labels, folders, action,
       <Button aria-label="刷新缓存列表" title="刷新已同步的邮件列表" disabled={pending || locked} onClick={refresh} variant="quiet">刷新</Button>
     </div>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
-    <BatchOrganization compact source={singleSource} ids={selection} labels={labels} folders={folders} action={batchAction} disabled={pending || locked}
-      selectPage={() => setSelection(pageIds.slice(0, 50))} clear={() => setSelection([])} />
+    <BatchOrganization compact source={singleSource} ids={selection} labels={labels} folders={folders} action={batchAction} disabled={pending || locked || !page?.items.length}
+      selectPage={selectPage} clear={() => setSelection([])} />
     {page && !page.items.length && onEmpty ? <div className="inbox-empty">
       <MailArtwork /><h2>还没有已同步的来信</h2>
       <Button onClick={onEmpty} variant="quiet">添加或同步邮箱</Button>
