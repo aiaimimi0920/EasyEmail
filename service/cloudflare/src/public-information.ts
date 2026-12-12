@@ -30,7 +30,8 @@ const privacy = `
   <p>为持续提供邮箱功能，已同步副本会保留到按站点保留策略清理或完成删除处理。未设置期限时不会仅因时间经过而自动删除。退出登录、移除邮箱、撤销授权都不等于清除全部数据。</p>
   <ol><li>在「普通邮箱」或「Agent 邮箱」打开对应账号的 Google 授权，选择本地断开。本站会停用该连接并清除本地授权凭据，已缓存的邮件仍可能可读。</li>
   <li>到${connections}，选择对应应用并移除授权。这可能影响同一 Google 账号在本应用中的其他连接。若使用应用专用密码，请移除本站的邮箱连接，并到 <a href="https://myaccount.google.com/apppasswords" rel="noreferrer">Google 应用专用密码</a>撤销收件及发信所用的密码。</li>
-  <li>进入「账号安全 → 邮件数据与隐私」提交 Google 邮件数据清理申请，查看受理进度。申请覆盖当前本站账号下所有 Google 邮箱，提交并不立即删除。我们需核对范围、缓存和附件，以及相关草稿、发送及任务记录。不会因此删除 Google 服务器上的原件。</li></ol>
+  <li>进入「账号安全 → 邮件数据与隐私」提交 Google 邮件数据清理申请，查看进度和结案记录。申请覆盖当前本站账号下所有 Google 邮箱，提交并不立即删除。我们需核对范围、缓存和附件，以及相关草稿、发送及任务记录。不会因此删除 Google 服务器上的原件。</li></ol>
+  <p>受理前可撤回；受理后如需变更，请联系隐私团队。我们记录申请编号、相关账号标识、处理时间和结果，以便核查。受理或登记不代表完成清理。清理结果需由另一位管理员人工复核，仅反映核查时的在线数据。结案后可再次申请；24 小时内已结案 5 次时请稍后再试或直接联系隐私团队。</p>
   <p>因安全、审计或法律义务需要而保留的必要记录，以及尚未完成轮替的受限备份，可能晚于在线数据清除。已送达收件人的邮件和你自行下载的副本不在本站控制之内。</p>
   <h2>联系与权利</h2>
   <p>如需访问、更正或申请删除数据及账号，请联系 ${privacyContact}。登录或使用问题请联系 ${support}。只提供辨识请求所必需的信息，不要发送密码、密钥或邮件正文。政策变更将更新本页，新增用途需要时将另行征得同意。</p>`;
@@ -55,7 +56,7 @@ export function publicInformation(path: string, method: string): Response | null
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} · NeuroMail</title>
     <link rel="stylesheet" href="/assets/app.css"></head>
     <body class="nm-document"><header><a href="/about">NeuroMail</a><a href="/app">进入邮箱 →</a></header>
-    <main><h1>${title}</h1>${path === "/about" ? "" : "<small>更新日期 · 2026 年 12 月 12 日</small>"}${content}</main>
+    <main><h1>${title}</h1>${path === "/about" ? "" : `<small>更新日期 · 2026 年 12 月 ${path === "/privacy" ? 13 : 12} 日</small>`}${content}</main>
     <footer><a href="/about">产品介绍</a><a href="/privacy">隐私政策</a><a href="/terms">服务条款</a>${support}${privacyContact}</footer></body></html>`;
   return new Response(method === "HEAD" ? null : html, { headers: { "content-type": "text/html; charset=utf-8" } });
 }

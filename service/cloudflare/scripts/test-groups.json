@@ -332,11 +332,13 @@
     "tests/agent-google-oauth-terminal.test.mjs",
     "tests/agent-google-oauth-domain.test.mjs",
     "tests/privacy-controls.test.mjs",
+    "tests/mail-data-requests.test.mjs",
     "tests/omnimail-workbench-runtime.test.mjs"
   ],
   "web": [
     "tests/confirmation-web.test.mjs",
     "tests/confirmation-lifecycle-web.test.mjs",
+    "tests/mail-data-requests-web.test.mjs",
     "tests/neuro-ui-integration.test.mjs",
     "tests/workbench-web.test.mjs",
     "tests/workbench-layout-web.test.mjs",
