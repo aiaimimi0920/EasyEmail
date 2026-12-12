@@ -168,6 +168,7 @@
     "tests/draft-runtime.test.mjs",
     "tests/draft-send.test.mjs",
     "tests/draft-boundaries.test.mjs",
+    "tests/compose-preflight.test.mjs",
     "tests/draft-races.test.mjs",
     "tests/labels-runtime.test.mjs",
     "tests/labels-boundaries.test.mjs",

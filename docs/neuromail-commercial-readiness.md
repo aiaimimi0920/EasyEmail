@@ -16,6 +16,8 @@
 
 1.0.33 个人 INBOX 首批最多读最近 3 封，继续手动同步时优先处理新来信，再补历史。用 `tests/normal-recent-window.test.mjs`、`tests/normal-recent.test.mjs` 和 `tests/personal-compose-web.test.mjs` 核对稀疏 UID、重启恢复、旧游标、合成 Gmail 回复及原身份投递。完整取回历史仍受每个账号 1000 封、128 MiB 缓存等上限约束；单批成功不代表已备份整箱。
 
+1.0.36 写信预检：正文最多 6000 个字符，整份 JSON 最多 8192 个 UTF-8 字节，收件地址、主题、换行转义、附件引用、草稿版本及发送安排也占用额度。保存成功不一定代表附加这些字段后仍能直接发送。用 `tests/compose-preflight.test.mjs` 与 `tests/personal-compose-web.test.mjs` 验证临界值、地址、超限后可继续修改且无写请求。网络中断等结果未知的情况仍需核对原请求，不能另起操作自动重发。
+
 ## 按需使用 AI
 
 - 1.0.34：`tests/privacy-controls.test.mjs` 和 `tests/omnimail-workbench-web.test.mjs` 验证切换服务不复用原密钥，测试只发送固定文本、模型名和认证密钥，取消不请求，跳转不跟随。模拟已审核接收端验证不外发验证码、不包含关闭的主题、正文中的邮箱地址经脱敏。未在生产增配接收端。

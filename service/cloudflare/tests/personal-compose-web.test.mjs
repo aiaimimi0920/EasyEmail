@@ -67,6 +67,50 @@ test("main compose uses the only personal identity, keeps text across views and 
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
 });
 
+for (const normal of [true, false]) test(`oversized UTF-8 mail stays editable before saving, sending or queueing (${normal ? "personal" : "platform"})`, async ctx => {
+  const t = normal ? await normalQueueFixture(true) : await queueFixture({ browser: true });
+  if (normal) await t.configure();
+  const page = await open(ctx, t), writes = [];
+  await compose(page);
+  const editor = normal ? personal(page) : region(page, "写信");
+  if (!normal) await field(editor, "发件邮箱").selectOption(t.box.id);
+  await fill(editor, normal);
+  const body = field(editor, normal ? "普通邮件正文" : "纯文本正文");
+  const save = button(editor, normal ? "保存普通邮箱云端草稿" : "保存云端草稿");
+  const large = "长邮件".repeat(930);
+  await body.fill(large);
+  page.on("request", r => {
+    if (["PUT", "POST"].includes(r.method()) && /\/(drafts\/[^/]+|send|outgoing|send-jobs)$/.test(r.url())) writes.push(r.method());
+  });
+  async function submit(queue) {
+    if (!normal) await editor.getByRole("checkbox", { name: /我已核对收件地址/ }).check();
+    await button(editor, normal ? (queue ? "普通邮件加入队列" : "发送普通邮件") : (queue ? "确认加入队列" : "确认发送")).click();
+  }
+  await submit(false);
+  await editor.getByRole("alert").waitFor();
+  assert.equal(await body.isEditable(), true);
+  assert.deepEqual(writes, []);
+  await editor.getByText(/超过 8 KiB 上限 \d+ 字节/).waitFor();
+  await field(editor, "发送方式").selectOption("queued");
+  await submit(true);
+  assert.equal(await body.inputValue(), large);
+  await save.click();
+  await editor.getByText(/草稿超过 8 KiB 上限/).waitFor();
+  assert.deepEqual(writes, []);
+  assert.equal(await body.isEditable(), true);
+  await body.fill("修改后保留的正文");
+  await field(editor, "收件地址").fill("receiver@invalid");
+  await submit(true);
+  await editor.getByText(/请检查收件、抄送和密送地址/).waitFor();
+  assert.deepEqual(writes, []);
+  await field(editor, "收件地址").fill("receiver@example.test");
+  await save.click();
+  await editor.getByRole("status").filter({ hasText: "已保存到云端" }).waitFor();
+  assert.deepEqual(writes, ["PUT"]);
+  assert.equal(await body.inputValue(), "修改后保留的正文");
+  assert.equal(await editor.getByRole("alert").count(), 0);
+});
+
 test("polish is bound to the exact personal draft and never overwrites later edits or sends mail", async ctx => {
   const t = await normalQueueFixture(true); await t.configure();
   const page = await open(ctx, t), editor = personal(page);
