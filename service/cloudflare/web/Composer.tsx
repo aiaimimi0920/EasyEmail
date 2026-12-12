@@ -111,20 +111,22 @@ export function Composer({ visible, request }: { visible: boolean; request: Comp
       try { scheduledAt = scheduledValue(mode, scheduleTime); }
       catch (failure) { setError(failure instanceof Error ? failure.message : "计划时间无效"); return; }
     }
-    busy.current = true; setPending(true); setError("");
-    attempt.current ??= { key: crypto.randomUUID(), draft: { ...draft }, uncertain: false, scheduledAt,
+    const current: Attempt = attempt.current ?? { key: crypto.randomUUID(), draft: { ...draft }, uncertain: false, scheduledAt,
       ...(cloud.saved ? { cloud: { draftId: cloud.saved.id, draftRevision: cloud.saved.revision } } : {}) };
-    const current = attempt.current;
     const { mailboxId, ...body } = draftFields(current.draft);
+    const payload = { ...body, ...current.cloud, scheduledAt: current.scheduledAt };
+    if (!attempt.current && !cloud.preflight(payload)) return;
+    attempt.current = current;
+    busy.current = true; setPending(true); setError("");
     try {
       if (current.scheduledAt !== undefined) {
-        const value = await api<{ job: SendJob }>(`/mailboxes/${mailboxId}/send-jobs`, "POST", { ...body, ...current.cloud, scheduledAt: current.scheduledAt }, { "idempotency-key": current.key });
+        const value = await api<{ job: SendJob }>(`/mailboxes/${mailboxId}/send-jobs`, "POST", payload, { "idempotency-key": current.key });
         if (active.current) {
           current.uncertain = false; setJob(value.job); setUncertain(false); setRevision(old => old + 1);
           if (current.cloud) cloud.submitted(null);
         }
       } else {
-        const value = await api<{ outgoing: Outgoing }>(`/mailboxes/${mailboxId}/outgoing`, "POST", { ...body, ...current.cloud }, { "idempotency-key": current.key });
+        const value = await api<{ outgoing: Outgoing }>(`/mailboxes/${mailboxId}/outgoing`, "POST", payload, { "idempotency-key": current.key });
         if (active.current) {
           current.uncertain = value.outgoing.state === "pending" || value.outgoing.state === "unknown";
           setResult(value.outgoing); setUncertain(current.uncertain); setRevision((value) => value + 1);
@@ -180,6 +182,7 @@ export function Composer({ visible, request }: { visible: boolean; request: Comp
       {!cloud.saved && cloud.dirty && !locked && <small>尚未保存到云端</small>}
       {cloud.saved && <Notice role="status" tone="info">{cloud.saved.state === "submitted" ? "此草稿已提交发送，请查看发送记录" : cloud.dirty ? "有未保存的修改" : `已保存到云端 · 版本 ${cloud.saved.revision}`}</Notice>}
       {cloud.error && <Notice role="alert" tone="danger">{cloud.error}</Notice>}
+      {cloud.issue && <Notice role="alert" tone="danger">{cloud.issue}</Notice>}
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       {result && <Notice role="status" tone="info">{sendState(result.state)}</Notice>}
       {job && <Notice role="status" tone="info">{job.state === "cancelled" ? "已撤回，内容保留在编辑器中，请另存草稿。" : jobState(job.state)}</Notice>}

@@ -84,7 +84,6 @@ export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, 
     if (!attempt && cloud.saved && cloud.dirty) { setError("请先保存草稿更改后再发送。"); return; }
     let scheduledAt: number | null | undefined;
     if (!attempt) { try { scheduledAt = scheduledValue(mode, time); } catch (failure) { setError((failure as Error).message); return; } }
-    busy.current = true;
     const current = attempt ?? { accountId: account.id, from: account.emailAddress, key: crypto.randomUUID(), maySubmit: true,
       kind: mode === "direct" ? "direct" as const : "job" as const,
       body: { expectedRevision: account.revision, smtpRevision: smtp.revision, ...recipientFields(draft), subject: draft.subject, text: draft.text,
@@ -92,6 +91,8 @@ export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, 
         ...(draft.replyToMessageId ? { replyToMessageId: draft.replyToMessageId } : {}),
         ...(draft.attachments?.length ? { attachments: outboxRefs(draft.attachments) } : {}),
         ...(cloud.saved ? { draftId: cloud.saved.id, draftRevision: cloud.saved.revision } : {}) } };
+    if (!attempt && !cloud.preflight(current.body)) return;
+    busy.current = true;
     setAttempt({ ...current, maySubmit: false }); setPending(true); setError(""); setNotice("");
     try {
       const result = await api<{ outgoing: Outgoing; job: SendJob }>(`/normal-accounts/${current.accountId}/${current.kind === "direct" ? "send" : "send-jobs"}`, "POST", current.body, { "idempotency-key": current.key });
@@ -155,6 +156,7 @@ export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, 
     {cloud.saved && <Notice role="status" tone="info">{cloud.saved.state === "submitted" ? "此普通草稿已提交发送，请查看发送记录" : cloud.dirty ? "有未保存的修改" : `已保存到云端 · 版本 ${cloud.saved.revision}`}</Notice>}
     {!cloud.saved && cloud.dirty && !locked && <small>尚未保存到云端</small>}
     {cloud.error && <Notice role="alert" tone="danger">{cloud.error}</Notice>}
+    {cloud.issue && <Notice role="alert" tone="danger">{cloud.issue}</Notice>}
     {attempt && <div className="row"><code>{attempt.key}</code>
       <Button disabled={pending || queueLocked} onClick={() => void check()} wrap>{attempt.kind === "job" ? "核对原普通邮件入队" : "核对原普通邮件发送"}</Button>
       {attempt.maySubmit && <Button disabled={disabled || pending || queueLocked} onClick={() => void submit()} wrap>{attempt.kind === "job" ? "提交原普通邮件入队" : "提交原普通邮件发送"}</Button>}
