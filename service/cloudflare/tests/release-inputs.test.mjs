@@ -5,6 +5,15 @@ import { neuroUiInputs } from '../scripts/neuro-ui-inputs.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
+test('address authentication fixtures use the same patched Hono as the email Worker', () => {
+  const installed = relative => JSON.parse(fs.readFileSync(new URL(relative, import.meta.url), 'utf8')).version;
+  const worker = installed('../../../upstreams/cloudflare_temp_email/worker/node_modules/hono/package.json');
+  assert.equal(installed('../node_modules/hono/package.json'), worker);
+  assert.match(worker, /^4\.\d+\.\d+$/);
+  const [, minor, patch] = worker.split('.').map(Number);
+  assert.ok(minor > 13 || (minor === 13 && patch >= 16), 'Hono 4 requires the 4.13.16 middleware fixes or later');
+});
+
 test('release source receipts cover actual build entrypoints, implicit compiler configuration and dependency installation patches', () => {
   const inputs = releaseInputs();
   for (const file of ['service/cloudflare/scripts/build.mjs', 'service/cloudflare/tsconfig.json', 'service/cloudflare/web/tsconfig.json',

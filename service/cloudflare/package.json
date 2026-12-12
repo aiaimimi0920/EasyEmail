@@ -26,7 +26,7 @@
     "@types/react": "19.1.0",
     "@types/react-dom": "19.1.0",
     "esbuild": "0.28.2",
-    "hono": "4.13.14",
+    "hono": "4.13.26",
     "miniflare": "5.20261023.1-beta",
     "playwright-core": "1.62.1",
     "react": "19.1.0",
@@ -36,8 +36,13 @@
   },
   "dependencies": {
     "@neuro/ui": "file:../../../NeuroDesign/packages/react/neuro-ui",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.1",
     "entities": "9.0.0",
     "postal-mime": "4.1.4"
+  },
+  "overrides": {
+    "miniflare": {
+      "ws@8.21.0": "8.23.2"
+    }
   }
 }

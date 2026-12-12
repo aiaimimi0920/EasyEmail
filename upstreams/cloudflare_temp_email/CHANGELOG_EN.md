@@ -22,6 +22,7 @@
 
 ### Bug Fixes
 
+- fix: |Dependencies| Align the email Worker and address authentication tests on Hono 4.13.26, including the 4.13.16 middleware security fixes; scope ws, cross-spawn and minimatch updates to test and lint tooling
 - fix: |Sending| Decode base64 HTTP attachments into binary content before the native binding and reject invalid encodings before dispatch; prevent literal base64 delivery without weakening download digest checks
 - fix: |Receive| Reject database storage failures and stop forwarding/auto-reply instead of reporting success; use EmailMessage consistently in test and production auto-reply
 - fix: |Cleanup| Delete all related D1 rows before administrator mailbox removal in one transaction; roll back scheduled mailbox cleanup on failure and bind one cutoff across all four address-cleanup modes to prevent cross-second selection drift and orphaned mail, without changing user-delete permission switches
