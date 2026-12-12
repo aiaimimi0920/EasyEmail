@@ -1,7 +1,7 @@
 import { useConfirmation } from "./Confirmation";
 import { Button, Field, Input, Notice, Textarea } from '@neuro/ui';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { api, dateText, errorMessage, type Page } from "./api";
+import { api, ApiError, dateText, errorMessage, type Page } from "./api";
 import type { NormalAccount } from "./normal-accounts";
 import { ComposeRecipients } from "./ComposeRecipients";
 import { recipientFields } from "./compose-recipients";
@@ -17,11 +17,8 @@ import { jobState, type SendJob } from "./send-jobs";
 import { UndoSendBanner } from "./UndoSendBanner";
 import { RichComposeToolbar } from "./RichComposeToolbar";
 import { ComposeInlineAiHelper } from "./ComposeInlineAiHelper";
+import { canRestore, matchesAttempt, receiptMismatch, rejectedCopy, rejectionReason, type Attempt, type PersonalOutgoing as Outgoing } from "./normal-send-receipt";
 
-interface Outgoing {
-  id: string; accountId: string; requestKey: string; from: string; subject: string; state: string; error: string | null; createdAt: number;
-}
-interface Attempt { accountId: string; from: string; key: string; body: Record<string, unknown>; maySubmit: boolean; kind: "direct" | "job" }
 export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, reply, replyGuard, onReplyConsumed }: {
   focused: boolean; onDirty(dirty: boolean): void;
   account: NormalAccount; smtp: { revision: number; enabled: boolean; current: boolean; credentialConfigured: boolean };
@@ -32,6 +29,7 @@ export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, 
   const [draft, setDraft] = useState<ComposeDraft>(createEmpty);
   const [attempt, setAttempt] = useState<Attempt | null>(null), [receipt, setReceipt] = useState<Outgoing | null>(null);
   const [pending, setPending] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [unverifiedKey, setUnverifiedKey] = useState("");
   const [history, setHistory] = useState<Page<Outgoing> | null>(null);
   const [mode, setMode] = useState<SendMode>("direct"), [time, setTime] = useState("");
   const [job, setJob] = useState<SendJob | null>(null), [queueRevision, setQueueRevision] = useState(0), [queueLocked, setQueueLocked] = useState(false);
@@ -43,6 +41,12 @@ export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, 
   const busy = useRef(false);
   const active = useRef(false), latestAttempt = useRef(attempt);
   latestAttempt.current = attempt;
+  const editor = useRef<HTMLFormElement>(null), focusCopy = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusCopy.current || pending) return;
+    focusCopy.current = false;
+    editor.current?.querySelector("textarea")?.focus();
+  }, [draft, pending, attempt]);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const basePath = `/normal-accounts/${account.id}/drafts`;
   const cloud = useCloudDraft(draft, (next, reason) => {
@@ -50,7 +54,7 @@ export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, 
     if (reason !== "save") { resetSchedule(); setJob(null); setNotice(""); setError(""); }
     setDraft(next);
   }, pending || !!attempt || uploadLocked || queueLocked, { basePath, createEmpty, replacementIdentity: `${account.id}:${account.revision}`,
-    dispatched: !!attempt && (receipt?.state === "accepted" || !!job && job.state !== "cancelled") });
+    dispatched: !!attempt && attempt.key !== unverifiedKey && (receipt?.state === "accepted" || !!job && !["cancelled", "rejected"].includes(job.state)) });
   const baseLocked = pending || !!attempt || cloud.pending || cloud.saved?.state === "submitted" || queueLocked;
   const locked = baseLocked || uploadLocked;
   const staleSource = draft.accountRevision !== account.revision;
@@ -71,11 +75,52 @@ export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, 
   }, [reply]);
   useLayoutEffect(() => { onBusy(navigationLocked); onDirty(cloud.dirty); }, [navigationLocked, cloud.dirty, onBusy, onDirty]);
   const update = (fields: Partial<ComposeDraft>) => setDraft(old => ({ ...old, ...fields }));
+  const outcome = attempt?.kind === "job" ? job : receipt;
+  const rejected = attempt && unverifiedKey !== attempt.key && outcome?.state === "rejected" && matchesAttempt(attempt, outcome);
+  const emptyEditor = !attempt && !cloud.saved && !cloud.dirty && !draft.to && !draft.cc && !draft.bcc && mode === "direct";
+  function editCopy(next: ComposeDraft) {
+    latestAttempt.current = null;
+    cloud.reset(); resetSchedule(); setAttempt(null); setReceipt(null); setJob(null);
+    if (next !== draft) setAssetsReady(!next.attachments?.length);
+    setDraft(next); setError(""); setNotice("已恢复副本，原发送记录保持不变。");
+    focusCopy.current = true;
+  }
+  function continueEditing() {
+    if (!rejected || disabled || latestAttempt.current !== attempt || busy.current || cloud.busy.current || uploadBusy.current || queueBusy.current) return;
+    editCopy(draft);
+  }
+  async function restoreHistory(row: Outgoing) {
+    if (!emptyEditor || disabled || locked || busy.current || cloud.busy.current || uploadBusy.current || queueBusy.current || !canRestore(row, account)) return;
+    busy.current = true; setPending(true); setError(""); setNotice("");
+    try {
+      const result = await api<{ outgoing: Outgoing }>(`/normal-accounts/${account.id}/outgoing?requestKey=${encodeURIComponent(row.requestKey)}`);
+      if (!active.current || latestAttempt.current || cloud.busy.current || uploadBusy.current || queueBusy.current) return;
+      const copy = rejectedCopy(row, result.outgoing, account);
+      if (copy) editCopy(copy);
+      else setError("原发送记录已变化或内容不可用，请刷新发送记录。");
+    } catch (failure) { setError(errorMessage(failure)); }
+    finally { busy.current = false; setPending(false); }
+  }
+  function acceptResult(current: Attempt, result: { outgoing: Outgoing; job: SendJob }) {
+    if (!matchesAttempt(current, current.kind === "job" ? result?.job : result?.outgoing, outcome)) {
+      setUnverifiedKey(current.key); setError(receiptMismatch); return;
+    }
+    setUnverifiedKey("");
+    if (current.kind === "job") {
+      setJob(result.job); setQueueRevision(old => old + 1);
+      if (current.body.draftId) cloud.submitted(null);
+    } else {
+      setReceipt(result.outgoing);
+      if (current.body.draftId) cloud.submitted(result.outgoing.id);
+    }
+  }
   async function startNew() {
     const held = latestAttempt.current;
     if (busy.current || cloud.busy.current || uploadBusy.current || queueBusy.current) return;
-    const accepted = held && receipt?.state === "accepted" && receipt.requestKey === held.key && receipt.accountId === held.accountId;
-    if (held ? !accepted && !(await confirm("原邮件可能已发送或排队。另起邮件不会撤销原操作，重复提交可能产生重复邮件。确认另起？")) : !await cloud.canReplace()) return;
+    const accepted = held && unverifiedKey !== held.key && receipt?.state === "accepted" && receipt.requestKey === held.key && receipt.accountId === held.accountId;
+    const warning = rejected ? "将清空编辑器，原拒收记录会保留。确认另起邮件？"
+      : "原邮件可能已发送或排队。另起邮件不会撤销原操作，重复提交可能产生重复邮件。确认另起？";
+    if (held ? !accepted && !(await confirm(warning)) : !await cloud.canReplace()) return;
     if (!active.current || busy.current || cloud.busy.current || uploadBusy.current || queueBusy.current || latestAttempt.current !== held) return;
     cloud.reset(); resetSchedule(); setJob(null); setAssetsReady(true); setDraft(createEmpty()); setAttempt(null); setReceipt(null); setNotice(""); setError("");
   }
@@ -97,23 +142,22 @@ export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, 
     setAttempt({ ...current, maySubmit: false }); setPending(true); setError(""); setNotice("");
     try {
       const result = await api<{ outgoing: Outgoing; job: SendJob }>(`/normal-accounts/${current.accountId}/${current.kind === "direct" ? "send" : "send-jobs"}`, "POST", current.body, { "idempotency-key": current.key });
-      if (current.kind === "job") { setJob(result.job); setQueueRevision(old => old + 1); if (current.body.draftId) cloud.submitted(null); }
-      else { setReceipt(result.outgoing); if (current.body.draftId) cloud.submitted(result.outgoing.id); }
+      acceptResult(current, result);
     }
     catch (failure) { setError(errorMessage(failure)); }
     finally { busy.current = false; setPending(false); }
   }
   async function check() {
     if (!attempt || busy.current) return; busy.current = true; setPending(true); setError(""); setNotice("");
+    if (attempt.maySubmit) setAttempt({ ...attempt, maySubmit: false });
     try {
       const result = await api<{ outgoing: Outgoing; job: SendJob }>(`/normal-accounts/${attempt.accountId}/${attempt.kind === "direct" ? "outgoing" : "send-jobs"}?requestKey=${encodeURIComponent(attempt.key)}`);
       if (latestAttempt.current?.key !== attempt.key) return;
-      if (attempt.kind === "job") { setJob(result.job); setQueueRevision(old => old + 1); if (attempt.body.draftId) cloud.submitted(null); }
-      else { setReceipt(result.outgoing); if (attempt.body.draftId) cloud.submitted(result.outgoing.id); }
+      acceptResult(attempt, result);
     }
     catch (failure) {
       if (latestAttempt.current?.key !== attempt.key) return;
-      if (failure instanceof Error && failure.message === "not_found") {
+      if (!outcome && unverifiedKey !== attempt.key && failure instanceof ApiError && failure.status === 404 && failure.message === "not_found") {
         setAttempt({ ...attempt, maySubmit: true }); setNotice(attempt.kind === "job" ? "暂未找到入队记录，可显式提交原入队；原安排和操作键保持不变" : "暂未找到发送预约，可显式提交原发送；原操作键保持不变");
       } else setError(errorMessage(failure));
     } finally { busy.current = false; setPending(false); }
@@ -141,7 +185,7 @@ export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, 
         if ((await confirm(`账号身份或配置可能已变化。确认以当前发件地址 ${account.emailAddress} 继续编辑并重新保存此草稿？`))) update({ accountRevision: account.revision });
       }} wrap>关联到当前账号版本</Button>
     </div>}
-    <form onSubmit={event => void submit(event)} onKeyDown={preventImplicitSend}>
+    <form ref={editor} onSubmit={event => void submit(event)} onKeyDown={preventImplicitSend}>
       <ComposeRecipients ids="normal-send" value={draft} disabled={disabled || locked} onChange={update} />
       <Field label="主题"><Input id="normal-send-subject" aria-label="普通邮件主题" value={draft.subject} maxLength={200} required disabled={disabled || locked} onChange={event => update({ subject: event.target.value })} /></Field>
       <Field label="正文"><Textarea id="normal-send-text" aria-label="普通邮件正文" value={draft.text} maxLength={6000} required disabled={disabled || locked} onChange={event => update({ text: event.target.value })} /></Field>
@@ -158,13 +202,17 @@ export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, 
     {!cloud.saved && cloud.dirty && !locked && <small>尚未保存到云端</small>}
     {cloud.error && <Notice role="alert" tone="danger">{cloud.error}</Notice>}
     {cloud.issue && <Notice role="alert" tone="danger">{cloud.issue}</Notice>}
+    {rejected && <div className="row">
+      <Notice role="status" tone="danger">服务器未接受这封邮件。{rejectionReason(outcome.error)}</Notice>
+      <Button disabled={disabled || pending || queueLocked} onClick={continueEditing} wrap>继续编辑</Button>
+    </div>}
     {attempt && <div className="row"><code>{attempt.key}</code>
       <Button disabled={pending || queueLocked} onClick={() => void check()} wrap>{attempt.kind === "job" ? "核对原普通邮件入队" : "核对原普通邮件发送"}</Button>
       {attempt.maySubmit && <Button disabled={disabled || pending || queueLocked} onClick={() => void submit()} wrap>{attempt.kind === "job" ? "提交原普通邮件入队" : "提交原普通邮件发送"}</Button>}
       <Button disabled={pending || queueLocked} onClick={startNew} aria-label="另起普通邮件" variant="quiet" wrap>写下一封</Button>
     </div>}
-    {receipt && <Notice role="status" tone="info">{stateText(receipt.state)}{receipt.error ? ` · ${receipt.error}` : ""}</Notice>}
-    {job && <Notice role="status" tone="info">{jobState(job.state)} · {dateText(job.dueAt)}</Notice>}
+    {receipt && !rejected && unverifiedKey !== attempt?.key && <Notice role="status" tone="info">{stateText(receipt.state)}{receipt.error ? ` · ${receipt.error}` : ""}</Notice>}
+    {job && !rejected && unverifiedKey !== attempt?.key && <Notice role="status" tone="info">{jobState(job.state)} · {dateText(job.dueAt)}</Notice>}
     <UndoSendBanner key={job?.id} job={job} basePath={`/normal-accounts/${account.id}/send-jobs`} onUndone={cancelled => {
       if (latestAttempt.current?.key !== cancelled.requestKey || account.id !== cancelled.accountId) return;
       latestAttempt.current = null;
@@ -184,8 +232,11 @@ export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, 
     <CloudDrafts visible revision={cloud.revision} disabled={disabled || pending || cloud.pending || !!attempt || uploadLocked || queueLocked}
       basePath={basePath} title="普通邮箱云端草稿" heading="云端草稿" onOpen={id => void cloud.open(id)} onDelete={(id, revision) => void cloud.remove(id, revision)} />
     <Button disabled={pending || queueLocked} onClick={() => void loadHistory()} variant="quiet" aria-label="刷新普通发送记录" wrap>{history ? "刷新发送记录" : "查看发送记录"}</Button>
+    {!emptyEditor && history?.items.some(row => canRestore(row, account)) && <small>请先保存当前内容并新建空白邮件，再恢复拒收记录。</small>}
     <ul>{history?.items.map(row => <li key={row.id}><div><strong>{row.subject || "内容已清理"}</strong>
-      <small>{stateText(row.state)} · {dateText(row.createdAt)}</small><code>{row.requestKey}</code></div></li>)}</ul>
+      <small>{stateText(row.state)} · {dateText(row.createdAt)}</small><code>{row.requestKey}</code>
+      {canRestore(row, account) && <Button disabled={disabled || locked || !emptyEditor} onClick={() => void restoreHistory(row)} wrap>恢复到编辑器</Button>}
+    </div></li>)}</ul>
     {history?.nextCursor && <Button disabled={pending || queueLocked} onClick={() => void loadHistory(true)} wrap>更多普通发送记录</Button>}
     <SendJobs visible revision={queueRevision} basePath={`/normal-accounts/${account.id}/send-jobs`} title="普通邮箱发送队列" heading="发送队列"
       disabled={disabled || pending || cloud.pending || uploadLocked || !!attempt} onLock={reportQueue} />

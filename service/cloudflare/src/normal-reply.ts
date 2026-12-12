@@ -7,7 +7,7 @@ import { assertNormalReplySource, normalReplySource, normalReplySourceFence, typ
 import type { JobClaim } from "./send-job-reservation";
 import { normalObject } from "./normal-inbox-objects";
 import { parseNormalMimeParts } from "./normal-mime-content";
-import { normalMimeHeaders } from "./normal-mime-headers";
+import { normalReplyThread } from "./normal-reply-thread";
 import { addressParser } from "postal-mime";
 
 export interface NormalReply extends NormalReplySource {
@@ -23,13 +23,11 @@ export async function resolveNormalReply(env: Env, identity: Identity, accountId
   const target = targets.length === 1 ? targets[0] : null;
   const to = target && !target.group ? mailAddress(target.address) : null;
   if (!to) throw new HttpError(400, "invalid_reply_source");
-  const headers = normalMimeHeaders(parsed.headers), own = headers.rfcMessageId;
-  const chain = headers.threadHeaders?.references ?? [], parents = headers.threadHeaders?.inReplyTo ?? [];
-  const references = own ? [...new Set([...(chain.length ? chain : parents.length === 1 ? parents : []), own])] : [];
+  const threading = normalReplyThread(parsed.headers);
   const title = (parsed.subject ?? "").replace(/[\x00-\x1f\x7f]/g, " ").trim();
   const subject = (/^re\s*:/i.test(title) ? title : `Re: ${title}`).slice(0, 200).replace(/[\uD800-\uDBFF]$/, "");
   await assertNormalReplySource(env, identity, source, options.claim);
-  return { ...source, to, subject, inReplyTo: own, references };
+  return { ...source, to, subject, ...threading };
 }
 export function normalReplyFence(identity: Identity, reply: NormalReply | null, claim?: JobClaim) {
   return reply ? normalReplySourceFence(identity, reply, claim) : { sql: "1", values: [] };

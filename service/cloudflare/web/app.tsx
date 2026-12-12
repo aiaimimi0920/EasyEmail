@@ -179,8 +179,8 @@ function App() {
       {view === "admin" && user.isAdmin && <AccountAdministration key={`accounts:${user.id}`} userId={user.id} onSignedOut={signedOut} />}
       {user.isAdmin && <div hidden={view !== "admin"}><RetentionPanel key={user.id} visible={view === "admin"} /></div>}
       {view === "security" && <PasswordChange key={`security:${user.id}`} userId={user.id} authConfig={authConfig} onSignedOut={signedOut} />}
-      {view === "security" && <MailDataControls key={`privacy:${user.id}`} userId={user.id} />}
-      {view === "admin" && user.isAdmin && <MailDataControls key={`requests:${user.id}`} userId={user.id} admin />}
+      {view === "security" && <MailDataControls key={`privacy:${user.id}`} userId={user.id} leaving={exit.leaving} />}
+      {view === "admin" && user.isAdmin && <MailDataControls key={`requests:${user.id}`} userId={user.id} leaving={exit.leaving} admin />}
       <div hidden={view !== "keys"}>{keys && <ApiKeys initial={keys} />}</div>
       </NormalReplyProvider></NormalRemoteMutationsProvider></NormalRemoteFlagsProvider></NormalOrganizationProvider></MixedOrganizationProvider>
     </OrganizationGateProvider>

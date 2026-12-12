@@ -212,6 +212,64 @@ test("directory failure is retryable; multiple identities stay separate and unsa
   assert.equal(t.opens.length, 0);
 });
 
+for (const endpoint of ["smtp-endpoints", "smtp"]) test(`synthetic Gmail: a failed ${endpoint} read does not block drafting a reply before explicit setup`, async ctx => {
+  const t = await googleFixture(true, true), page = await open(ctx, t);
+  await t.authorize();
+  const firstSetup = endpoint === "smtp-endpoints";
+  if (firstSetup) await page.setViewportSize({ width: 390, height: 844 });
+  else {
+    const saved = await t.h.request(t.path + "/smtp", { method: "PUT", cookie: t.alice.cookie,
+      headers: { "idempotency-key": crypto.randomUUID() },
+      body: { expectedRevision: 2, smtpRevision: 0, endpointId: "google", username: EMAIL, enabled: true } });
+    assert.equal(saved.status, 200);
+  }
+  t.mailMode("imap", { read: { messages: new Map([[1, Buffer.from(replyRaw())]]), uidNext: 2 } });
+  const writes = [], sends = [], failing = firstSetup ? "**/normal-accounts/smtp-endpoints" : "**" + t.path + "/smtp";
+  await page.route(failing, route => route.fulfill({ status: 503, json: { error: { code: "temporarily_unavailable" } } }));
+  page.on("request", r => {
+    if (r.method() === "PUT" && r.url().endsWith(t.path + "/smtp")) writes.push(r.postDataJSON());
+    if (r.method() === "POST" && /\/(send|send-jobs)$/.test(r.url())) sends.push(r.postDataJSON());
+  });
+  await page.reload(); await button(page, "邮箱管理").click(); await button(page, EMAIL).click();
+  await button(page, "同步普通邮箱").click(); await button(page, "Reply acceptance").waitFor();
+  await button(page, "打开聚合收件箱").click();
+  await button(region(page, "聚合邮件"), "Reply acceptance").click();
+  await button(region(page, "普通邮件详情"), "回复").click();
+  const editor = personal(page), text = field(editor, "普通邮件正文");
+  await editor.waitFor(); await button(page, "刷新 SMTP 配置").waitFor();
+  await page.getByRole("alert").filter({ hasText: "仍可编辑和保存草稿" }).waitFor();
+  assert.equal(await text.isEnabled(), true);
+  assert.equal(await button(editor, "发送普通邮件").isDisabled(), true);
+  await text.fill("Reply held for setup");
+  await button(editor, "保存普通邮箱云端草稿").click();
+  await editor.getByText(/已保存到云端 · 版本 1/).waitFor();
+  assert.deepEqual(writes, []); assert.deepEqual(sends, []); assert.deepEqual(t.opens.map(s => s.address.port), [993]);
+  await page.unroute(failing); await button(page, "刷新 SMTP 配置").click();
+  if (firstSetup) {
+    await button(page, "设置发信").click();
+    assert.equal(await field(page, "允许 SMTP 发信").isChecked(), false);
+    await field(page, "允许 SMTP 发信").check(); await button(page, "保存 SMTP 配置").click();
+    await page.getByText("SMTP 配置已保存").waitFor();
+    assert.equal(writes[0].enabled, true);
+  }
+  await button(editor, "发送普通邮件").and(page.locator(":enabled")).waitFor();
+  assert.equal(writes.length, firstSetup ? 1 : 0); assert.deepEqual(sends, []);
+  assert.equal(await identity(page).inputValue(), t.id);
+  assert.equal(await field(editor, "收件地址").inputValue(), "support@example.test");
+  assert.equal(await field(editor, "普通邮件主题").inputValue(), "Re: Reply acceptance");
+  assert.equal(await text.inputValue(), "Reply held for setup");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await button(editor, "发送普通邮件").click();
+  await editor.getByRole("status").filter({ hasText: "服务器已接受" }).waitFor();
+  assert.equal(sends.length, 1); assert.ok(sends[0].draftId && sends[0].replyToMessageId);
+  assert.deepEqual(t.opens.map(s => s.address.port), [993, 465]);
+  const smtp = [...t.sessions.values()].at(-1).peer.calls.map(c => c.text);
+  assert.equal(smtp.filter(line => line === "DATA\r\n").length, 1);
+  assert.ok(smtp.some(line => line.includes("In-Reply-To: <original@example.test>")));
+  assert.ok(smtp.some(line => line.includes("RCPT TO:<support@example.test>")));
+  assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+});
+
 for (const mobile of [false, true]) test(`synthetic Gmail: recent-only IMAP sync opens the newest message and submits one threaded SMTP reply before history finishes (${mobile ? "mobile" : "desktop"})`, async ctx => {
   const t = await googleFixture(true, true);
   const page = await open(ctx, t);

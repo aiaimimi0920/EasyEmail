@@ -49,7 +49,9 @@ export function NormalSmtp({ account, disabled, onBusy, onReady, focused, manage
       const saved = compatible.find(row => row.id === response.smtp.endpointId);
       setConfig(response.smtp); onReady(true); setEndpoints(compatible); setEndpointId(saved?.id ?? compatible[0]?.id ?? "");
       setUsername(saved && response.smtp.username || account.username); setEnabled(!!saved && response.smtp.enabled);
-    }).catch(failure => { if (!controller.signal.aborted) setError(errorMessage(failure)); });
+    }).catch(failure => {
+      if (!controller.signal.aborted) setError("发信设置暂不可用：" + errorMessage(failure) + "。仍可编辑和保存草稿，请刷新设置后再发送。");
+    });
     return () => controller.abort();
   }, [account.id, account.revision, refreshRevision, onReady]);
   async function save(event?: FormEvent) {
@@ -99,9 +101,10 @@ export function NormalSmtp({ account, disabled, onBusy, onReady, focused, manage
     </div>
     {endpoints.length === 0 && config && <Notice role="status" tone="info">尚未配置 SMTP 服务器</Notice>}
     {error && <Notice role="alert" tone="danger">{error}</Notice>}{notice && <Notice role="status" tone="info">{notice}</Notice>}
+    {/* Drafts belong to the mailbox, not the SMTP endpoint. Unknown settings never grant permission to send. */}
     <NormalSend key={`${account.id}:${account.revision}`} account={account} focused={focused} onDirty={setSendDirty}
       smtp={config ?? { revision: 0, enabled: false, current: false, credentialConfigured: false }}
-      disabled={disabled || !config || pending || !!attempt || dirty} onBusy={reportSend}
+      disabled={disabled || pending || !!attempt || dirty} onBusy={reportSend}
       reply={reply} replyGuard={sendGuard} onReplyConsumed={onReplyConsumed} />
   </section>;
 }
