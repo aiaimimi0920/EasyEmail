@@ -22,6 +22,7 @@ export async function retentionWebFixture() {
       await target.getByLabel("密码", { exact: true }).fill(PASSWORD);
       await target.getByRole("button", { name: "登录", exact: true }).click();
       await target.getByRole("button", { name: "账号菜单", exact: true }).waitFor();
+      await target.getByRole("button", { name: "邮箱管理", exact: true }).click();
     }
     const panel = page.getByRole("region", { name: "数据保留", exact: true });
     async function open() {

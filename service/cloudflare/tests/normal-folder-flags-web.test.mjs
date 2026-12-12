@@ -38,15 +38,16 @@ test("Chrome: held folder flag request keeps its path across navigation and all 
     await page.route("**/remote-flag-operations/*", route => { reads.push(route.request().url()); return route.continue(); });
     await button(detail, "服务器加星标").click(); await button(page, "只读核对原远端操作").waitFor();
     const key = await page.getByTestId("remote-flags-request-key").textContent(); assert.equal(key, posts[0].key);
-    await button(page.getByRole("navigation"), "联系人").click(); await button(page.getByRole("navigation"), "聚合收件箱").click();
+    await navigateWorkbench(page, "联系人"); await button(page.getByRole("navigation"), "聚合收件箱").click();
     assert.equal(await page.getByTestId("remote-flags-request-key").textContent(), key);
     await button(page, "只读核对原远端操作").click(); await page.getByRole("status").filter({ hasText: "服务器标记已确认" }).waitFor();
     assert.equal(reads.length, 1); assert.ok(reads[0].endsWith(`${t.folderPath("Sent")}/remote-flag-operations/${key}`));
     const aggregate = page.getByRole("region", { name: "聚合邮件", exact: true }); await button(aggregate, "Sent mail").click();
     await button(aggregate, "服务器取消星标").waitFor();
+    await button(aggregate, "返回邮件列表").click();
     await button(aggregate, "会话视图").click(); await aggregate.getByRole("button", { name: /^打开会话 Sent mail/ }).click();
     const members = aggregate.getByRole("region", { name: "会话邮件", exact: true }); await button(members, "Sent mail").click(); await button(members, "服务器取消星标").waitFor();
-    await button(page.getByRole("navigation"), "订阅邮件").click(); await button(page, "查看订阅 Updates").click();
+    await navigateWorkbench(page, "订阅邮件"); await button(page, "查看订阅 Updates").click();
     const subscription = page.getByRole("region", { name: "订阅成员", exact: true }); await button(subscription, "Sent mail").click(); await button(subscription, "服务器取消星标").waitFor();
     assert.equal(posts.length, 1); assert.equal(t.calls.filter(line => / STORE /.test(line)).length, 1); assert.equal(t.opens.length, opens + 1);
     assert.deepEqual((await t.messages("INBOX")).body.items[0].remoteFlags, ["\\Seen"]);

@@ -18,6 +18,7 @@ test("Chrome: mailbox confirmation/cancel, persistent unknown, read-only check a
     await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click();
+    await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
     await page.getByRole("combobox", { name: "域名", exact: true }).selectOption("cf.example.test");
     await page.getByRole("button", { name: "分配随机邮箱", exact: true }).click();
     await page.getByRole("heading", { name: "收件箱", exact: true }).waitFor();
@@ -35,7 +36,8 @@ test("Chrome: mailbox confirmation/cancel, persistent unknown, read-only check a
     await page.getByRole("status").filter({ hasText: "远端邮箱删除结果未知" }).waitFor();
     assert.equal(await page.getByRole("button", { name: "删除上游邮箱", exact: true }).count(), 0);
     assert.equal(await t.f.db.prepare("SELECT id FROM address WHERE name=?").bind(box.address).first(), null);
-    await page.reload(); await page.getByRole("button", { name: box.address, exact: true }).click();
+    await page.reload(); await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
+    await page.getByRole("button", { name: box.address, exact: true }).click();
     await page.getByRole("status").filter({ hasText: "远端邮箱删除结果未知" }).waitFor();
     assert.equal(await page.getByRole("button", { name: "删除上游邮箱", exact: true }).count(), 0);
     await page.getByRole("button", { name: "核对远端邮箱结果", exact: true }).click();
@@ -44,7 +46,8 @@ test("Chrome: mailbox confirmation/cancel, persistent unknown, read-only check a
     assert.equal(await page.getByRole("button", { name: "刷新收信", exact: true }).isDisabled(), true);
     assert.equal(t.writes().length, 1);
     t.f.modes.clear(); const second = await t.sample();
-    await page.reload(); await page.getByRole("button", { name: second.box.address, exact: true }).click();
+    await page.reload(); await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
+    await page.getByRole("button", { name: second.box.address, exact: true }).click();
     await page.getByRole("button", { name: "邮箱设置", exact: true }).click();
     await page.route(`**/api/v1/mailboxes/${second.box.id}/remote-delete`, async (route) => {
       if (route.request().method() !== "POST") return route.continue();

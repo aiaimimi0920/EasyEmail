@@ -114,7 +114,7 @@ test("Chrome: disabled OAuth account, exact Google cross-site return, Strict ses
     const originalKey = await region.getByRole("region", { name: "普通邮箱发信", exact: true }).locator("code").first().textContent();
     await expectDisabled(page, region.getByRole("button", { name: "重新授权 Google", exact: true }));
     await expectDisabled(page, region.getByRole("button", { name: "断开 Google 授权（仅本地）", exact: true }));
-    await page.getByRole("navigation").getByRole("button", { name: "联系人", exact: true }).click();
+    await navigateWorkbench(page, "联系人");
     await navigateWorkbench(page, "普通邮箱");
     assert.equal(await region.getByRole("region", { name: "普通邮箱发信", exact: true }).locator("code").first().textContent(), originalKey);
     await region.getByRole("button", { name: "另起普通邮件", exact: true }).click();

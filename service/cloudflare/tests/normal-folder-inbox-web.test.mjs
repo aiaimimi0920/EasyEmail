@@ -31,7 +31,7 @@ test("Chrome: explicit folder sync, unknown POST reconciliation, navigation and 
     await page.route(`**${t.folderPath("Sent")}/sync`, async route => { syncs++; await route.fetch(); await route.abort("connectionfailed"); });
     await button(inbox, "同步此文件夹").click(); await button(inbox, "核对文件夹同步").waitFor();
     assert.equal(t.opens.length, opens + 1); assert.equal(await button(catalog, "查看 中文 邮件").isDisabled(), true);
-    await button(page.getByRole("navigation"), "联系人").click(); await navigateWorkbench(page, "普通邮箱");
+    await navigateWorkbench(page, "联系人"); await navigateWorkbench(page, "普通邮箱");
     await button(inbox, "核对文件夹同步").click(); await button(inbox, "Sent mail").waitFor();
     assert.equal(syncs, 1); assert.equal(t.opens.length, opens + 1);
     await button(inbox, "Sent mail").click();

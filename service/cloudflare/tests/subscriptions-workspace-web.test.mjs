@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { writeFile } from "node:fs/promises";
@@ -43,7 +44,7 @@ test("Chrome: subscription members use the shared bounded reader and keyboard re
   const f = await subscriptionsFixture(true); let session;
   try {
     await populate(f); session = await open(f); const { page } = session;
-    await button(page, "订阅邮件").click(); await button(page, "查看订阅 Updates").click();
+    await navigateWorkbench(page, "订阅邮件"); await button(page, "查看订阅 Updates").click();
     const members = region(page, "订阅成员");
     await members.getByText("已加载 25 封订阅邮件", { exact: true }).waitFor();
     await button(members, "Newsletter 1").click();
@@ -74,7 +75,7 @@ test("Chrome: refreshing a later subscription page preserves the exact open grou
   const f = await subscriptionsFixture(true); let session;
   try {
     await populate(f, true); session = await open(f); const { page } = session;
-    await button(page, "订阅邮件").click(); const list = region(page, "订阅管理"), members = region(page, "订阅成员");
+    await navigateWorkbench(page, "订阅邮件"); const list = region(page, "订阅管理"), members = region(page, "订阅成员");
     await list.getByText("已加载 25 个订阅", { exact: true }).waitFor();
     assert.equal(await button(list, "查看订阅 Updates").count(), 0);
     await button(list, "加载更多订阅").click(); await button(list, "查看订阅 Updates").click();
@@ -100,7 +101,7 @@ test("Chrome: subscription member selection survives partial refresh but closes 
   const f = await subscriptionsFixture(true); let session;
   try {
     await populate(f); session = await open(f); const { page } = session;
-    await button(page, "订阅邮件").click(); await button(page, "查看订阅 Updates").click();
+    await navigateWorkbench(page, "订阅邮件"); await button(page, "查看订阅 Updates").click();
     const list = region(page, "订阅管理"), members = region(page, "订阅成员");
     await button(members, "加载更多订阅邮件").click(); await button(members, "Newsletter 28").click();
     const detail = members.getByRole("article", { name: "邮件详情", exact: true });
@@ -153,15 +154,15 @@ test("Chrome: leaving subscriptions cancels group/member first pages and paginat
       await route.fulfill({ json: { items: [], nextCursor: null } });
     }
     let received = delay("groups-first");
-    await button(page, "订阅邮件").click(); await received;
+    await navigateWorkbench(page, "订阅邮件"); await received;
     await button(page, "邮箱管理").click(); await record("groups-first");
-    await button(page, "订阅邮件").click(); const list = region(page, "订阅管理"), members = region(page, "订阅成员");
+    await navigateWorkbench(page, "订阅邮件"); const list = region(page, "订阅管理"), members = region(page, "订阅成员");
     await list.getByText("已加载 25 个订阅", { exact: true }).waitFor();
     received = delay("groups-more");
     await button(list, "加载更多订阅").evaluate(el => { el.click(); el.click(); }); await received;
     await button(page, "邮箱管理").click(); await record("groups-more");
     assert.equal(await page.evaluate(() => window.subscriptionReads.filter(r => /\/subscriptions\?/.test(r.url) && r.url.includes("cursor=")).length), 1);
-    await button(page, "订阅邮件").click(); await button(list, "加载更多订阅").click();
+    await navigateWorkbench(page, "订阅邮件"); await button(list, "加载更多订阅").click();
     received = delay("members-first"); await button(list, "查看订阅 Updates").click(); await received;
     await button(members, "关闭订阅").click(); await record("members-first");
     await button(list, "查看订阅 Updates").click(); await button(members, "加载更多订阅邮件").waitFor();
@@ -170,7 +171,7 @@ test("Chrome: leaving subscriptions cancels group/member first pages and paginat
     await writeFile(path.join(f.h.directory, "subscription-cancellation.json"), JSON.stringify(observed, null, 2));
     console.log(`Subscription cancellation evidence: ${f.h.directory}; ${JSON.stringify(observed)}`);
     assert.deepEqual(observed, { "groups-first": true, "groups-more": true, "members-first": true, "members-more": true });
-    await button(page, "订阅邮件").click(); await list.getByText("已加载 25 个订阅", { exact: true }).waitFor();
+    await navigateWorkbench(page, "订阅邮件"); await list.getByText("已加载 25 个订阅", { exact: true }).waitFor();
     await members.getByText("已加载 25 封订阅邮件", { exact: true }).waitFor();
     assert.equal(await members.getByRole("alert").count(), 0);
     assertReadOnly(session);

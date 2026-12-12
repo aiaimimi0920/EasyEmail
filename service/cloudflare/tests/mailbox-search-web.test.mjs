@@ -38,6 +38,7 @@ async function fixture() {
     await page.getByLabel("用户名", { exact: true }).fill(user.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click();
+    await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
     await page.getByRole("button", { name: box.address, exact: true }).click();
     await page.getByRole("button", { name: /^Memo / }).first().waitFor();
     return { f, h, page, box, other, user, errors, external, close: async () => { await browser.close(); await h.close(); await f.close(); } };

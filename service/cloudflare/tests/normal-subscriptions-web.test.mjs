@@ -11,7 +11,7 @@ async function open(t) {
   const browser = await chromium.launch({ executablePath: process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
   const page = await browser.newPage({ viewport: { width: 1100, height: 1000 } }); page.setDefaultTimeout(10000);
   await page.goto(t.h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
-  await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click(); await button(page, "订阅邮件").click();
+  await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click(); await navigateWorkbench(page, "订阅邮件");
   return { browser, page, list: page.getByRole("region", { name: "订阅管理", exact: true }) };
 }
 test("Chrome: mixed subscription sources dispatch protected readers, paginate whole ordinary groups and refresh local flags without IMAP/unsubscribe", { timeout: 180000 }, async () => {
@@ -45,7 +45,7 @@ test("Chrome: mixed subscription sources dispatch protected readers, paginate wh
     await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("unified-subscriptions"); await page.getByLabel("名称", { exact: true }).fill("ordinary subscriptions"); await button(page, "创建 Key").click();
     const token = await page.getByTestId("new-key").textContent(); expect(await t.list(undefined, { cookie: undefined, token, origin: null }));
     expect(await t.h.request(`${t.base}/sync`, { method: "POST", token, origin: null, body: { expectedRevision: 1 }, headers: { "idempotency-key": crypto.randomUUID() } }), 403);
-    await button(page.getByRole("navigation"), "订阅邮件").click();
+    await navigateWorkbench(page, "订阅邮件");
     await button(list, "查看订阅 Updates").waitFor();
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(t.h.directory, "normal-subscriptions-mobile.png"), fullPage: true });
@@ -71,7 +71,7 @@ test("Chrome: uncertain ordinary subscription writes retain exact key/body acros
     fail = "denied"; await button(list, "核对原订阅操作").click(); await list.getByRole("alert").filter({ hasText: "forbidden" }).waitFor();
     assert.equal(await list.getByTestId("subscription-operation-key").textContent(), key); assert.equal(await list.getByLabel("订阅来源", { exact: true }).isDisabled(), true);
     const saved = expect(await t.list("sources=normal&visibility=hidden")).items[0]; expect(await t.hide(saved, false));
-    await button(page, "邮箱管理").click(); await button(page, "订阅邮件").click(); assert.equal(await list.getByTestId("subscription-operation-key").textContent(), key);
+    await button(page, "邮箱管理").click(); await navigateWorkbench(page, "订阅邮件"); assert.equal(await list.getByTestId("subscription-operation-key").textContent(), key);
     await button(list, "只读核对原订阅操作").click(); await list.getByText("2 封 · 2 封未读 · 版本 2", { exact: true }).waitFor();
     assert.deepEqual(writes[0], writes[1]); assert.equal(writes.length, 2); assert.equal(reads, 1); assert.equal(expect(await t.list()).items[0].hidden, false); assert.equal(t.opens.length, 1);
   } finally { await browser?.close(); await t.close(); }

@@ -1,31 +1,33 @@
-import { Button, ButtonLink, DropdownMenu, Icon, IconButton, NavigationItem } from '@neuro/ui';
+import { Button, ButtonLink, Dialog, DropdownMenu, Icon, NavigationItem } from '@neuro/ui';
 import { useState, type ReactNode } from 'react';
 import { RailIcon } from '../../../apps/desktop/src/components/AppIcons';
 import { BrandIcon } from './BrandIcon';
 import type { User } from './api';
 
 const mailViews = [
-  { id: 'mailboxes', label: '邮箱管理', short: '邮箱', icon: 'mail' },
   { id: 'inbox', label: '聚合收件箱', short: '收件箱', icon: 'inbox' },
-  { id: 'subscriptions', label: '订阅邮件', short: '订阅', icon: 'newsletters' },
-  { id: 'contacts', label: '联系人', short: '联系人', icon: 'grid' },
+  { id: 'mailboxes', label: '邮箱管理', short: '邮箱', icon: 'mail' },
 ] as const;
 
 const menus = [
-  { title: 'Agent', icon: 'agent', items: [
+  { title: '邮件', items: [
+    { id: 'contacts', label: '联系人', icon: 'grid' },
+    { id: 'subscriptions', label: '订阅邮件', icon: 'newsletters' },
+    { id: 'rules', label: '收件规则', icon: 'queue' },
+  ] },
+  { title: '设置', items: [
+    { id: 'normal', label: '普通邮箱', icon: 'all-mail' },
+    { id: 'ai-settings', label: 'AI 与翻译设置', icon: 'setup' },
+    { id: 'keys', label: 'API Key', icon: 'setup' },
+    { id: 'security', label: '账号安全', icon: 'setup' },
+    { id: 'admin', label: '平台管理', icon: 'grid' },
+  ] },
+  { title: '自动化', items: [
     { id: 'agent-tasks', label: 'Agent 任务', icon: 'queue' },
     { id: 'agent-threads', label: 'Agent 线程', icon: 'drafts' },
     { id: 'agents', label: 'Agent 服务', icon: 'agent' },
     { id: 'agent-accounts', label: 'Agent 邮箱', icon: 'mail' },
     { id: 'workbuddy', label: 'WorkBuddy 邮箱', icon: 'agent' },
-  ] },
-  { title: '设置', icon: 'setup', items: [
-    { id: 'normal', label: '普通邮箱', icon: 'all-mail' },
-    { id: 'rules', label: '收件规则', icon: 'queue' },
-    { id: 'ai-settings', label: 'AI 与翻译设置', icon: 'setup' },
-    { id: 'keys', label: 'API Key', icon: 'setup' },
-    { id: 'security', label: '账号安全', icon: 'setup' },
-    { id: 'admin', label: '平台管理', icon: 'grid' },
   ] },
 ] as const;
 
@@ -55,7 +57,6 @@ function AccountMenu({ user, naccount, onSecurity, onLogout }: {
     <DropdownMenu label="账号菜单" trigger={
       <Button type="button" className="account-trigger" variant="quiet" aria-label="账号菜单" title={user.username}>
         <span className="account-avatar" aria-hidden="true">{name[0].toUpperCase()}</span>
-        <span className="account-name">{name}</span><Icon name="more" />
       </Button>
     } items={[
       { id: 'security', label: <span className="account-profile">账号安全<small>{user.username}</small></span>, onSelect: onSecurity },
@@ -67,50 +68,45 @@ function AccountMenu({ user, naccount, onSecurity, onLogout }: {
 export function WorkbenchShell({ user, naccount, view, onNavigate, onLogout, children }: {
   user: User; naccount: boolean; view: string; onNavigate: (view: string) => void; onLogout: () => void; children: ReactNode;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [more, setMore] = useState(false);
   const group = menus.find(menu => menu.items.some(item => item.id === view));
   const current = group?.items.find(item => item.id === view) ?? mailViews.find(item => item.id === view);
   const title = view === 'outgoing' ? '写信与发送记录' : current?.label ?? 'NeuroMail';
-  function navigate(id: string) { setMobileOpen(false); onNavigate(id); }
-  return <main className="ee-workbench" data-collapsed={collapsed} data-view={view}>
+  function navigate(id: string) { setMore(false); onNavigate(id); }
+  return <main className="ee-workbench" data-view={view}>
     <ButtonLink className="skip-link" href="#workspace-content" variant="primary">跳到工作区</ButtonLink>
-    <aside className="workbench-rail" data-mobile-open={mobileOpen}>
-      <div className="workbench-brand"><BrandIcon /><strong>NeuroMail</strong>
-        <IconButton className="rail-toggle" label={collapsed ? '展开导航' : '收起导航'} aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)} variant="quiet" compact><Icon name="chevron" /></IconButton>
-        <IconButton className="mobile-toggle" label="全部导航" aria-controls="mail-navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(value => !value)} variant="quiet"><Icon name={mobileOpen ? 'close' : 'menu'} /></IconButton>
-      </div>
+    <aside className="workbench-rail">
+      <div className="workbench-brand" title="NeuroMail"><BrandIcon /><strong className="n-sr-only">NeuroMail</strong></div>
       <nav id="mail-navigation" aria-label="邮件工作台">
         <Button className="compose-entry" variant={view === 'outgoing' ? 'quiet' : 'primary'} aria-label="写信与发送记录" title="写信与发送记录"
           aria-current={view === 'outgoing' ? 'page' : undefined} onClick={() => navigate('outgoing')}>
           <RailIcon kind="compose" /><span>写信</span>
         </Button>
-        <div className="navigation-group">
-          {mailViews.map(item => <NavigationItem key={item.id} className="navigation-item" aria-label={item.label}
-            title={item.label} active={view === item.id} aria-pressed={view === item.id} onClick={() => navigate(item.id)}>
-            <EntryIcon item={item} />
-            <span className="rail-full">{item.id === 'mailboxes' ? '我的邮箱' : item.label}</span>
-            <span className="rail-short">{item.short}</span>
-          </NavigationItem>)}
-        </div>
-        <div className="navigation-group rail-tools">
-          {menus.map(menu => <DropdownMenu key={menu.title} label={menu.title} trigger={
-            <NavigationItem className="navigation-item" active={menu === group} aria-label={menu.title}
-              title={menu === group ? title : menu.title}>
-              <RailIcon kind={menu.icon} /><span>{menu.title}</span><Icon name="chevron" className="rail-chevron" />
-            </NavigationItem>
-          } items={menu.items.filter(item => item.id !== 'admin' || user.isAdmin).map(item => ({
-            id: item.id, onSelect: () => navigate(item.id),
-            label: <span className="rail-option" aria-current={item.id === view ? 'page' : undefined}>
-              <EntryIcon item={item} />{item.label}{item.id === view && <Icon name="check" />}
-            </span>,
-          }))} />)}
-        </div>
+        {mailViews.map(item => <NavigationItem key={item.id} className="navigation-item" aria-label={item.label}
+          title={item.id === 'mailboxes' ? '切换、同步或添加邮箱' : '所有邮箱已同步的来信'}
+          active={view === item.id} aria-pressed={view === item.id} onClick={() => navigate(item.id)}>
+          <EntryIcon item={item} /><span>{item.short}</span>
+        </NavigationItem>)}
+        <Dialog title="更多功能" open={more} onOpenChange={setMore} className="mail-tools-dialog" trigger={
+          <NavigationItem className="navigation-item rail-more" active={!!group} aria-label="更多" title={group ? title : '更多功能'}>
+            <Icon name="more" /><span>更多</span>
+          </NavigationItem>
+        }>
+          <div className="mail-tools">
+            {menus.map(menu => <section key={menu.title}>
+              <h3>{menu.title}</h3>
+              {menu.items.filter(item => item.id !== 'admin' || user.isAdmin).map(item =>
+                <NavigationItem key={item.id} className="rail-option" active={item.id === view} onClick={() => navigate(item.id)}>
+                  <EntryIcon item={item} />{item.label}
+                </NavigationItem>)}
+            </section>)}
+          </div>
+        </Dialog>
       </nav>
       <AccountMenu key={user.id} user={user} naccount={naccount} onSecurity={() => navigate('security')} onLogout={onLogout} />
     </aside>
     <section className="workbench-board">
-      {view !== 'mailboxes' && <header className="workbench-heading">
+      {view !== 'mailboxes' && view !== 'inbox' && <header className="workbench-heading">
         <h1 aria-label={`${title}工作区`}>{title}</h1>
       </header>}
       <div id="workspace-content" className="workbench-content" tabIndex={-1}>{children}</div>

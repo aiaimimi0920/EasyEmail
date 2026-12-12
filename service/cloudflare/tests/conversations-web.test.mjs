@@ -20,6 +20,7 @@ test("Chrome: conversation search expands complete cached groups, paginates memb
     page.on("pageerror", error => errors.push(error.message));
     page.on("request", request => { if (!request.url().startsWith(h.baseUrl.origin)) external.push(request.url()); if (request.method() !== "GET") writes.push(request.url()); });
     await page.goto(h.baseUrl.href); await field(page, "用户名").fill(alice.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
+    await button(page, "更多筛选").click();
     await button(page, "聚合收件箱").click(); await page.getByRole("combobox", { name: "邮件来源", exact: true }).selectOption("temporary"); await button(page, "搜索邮件").click(); assert.equal(await button(page, "逐封视图").getAttribute("aria-pressed"), "true");
     await button(page, "会话视图").click(); const list = page.getByRole("region", { name: "会话列表", exact: true });
     await list.getByText("28 封 · 28 封未读 · 邮件头关联", { exact: true }).waitFor();
@@ -43,6 +44,7 @@ test("Chrome: conversation search expands complete cached groups, paginates memb
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(h.directory, "conversations-mobile.png"), fullPage: true });
     await signOutFromMenu(page); await field(page, "用户名").fill(bob.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
+    await button(page, "更多筛选").click();
     await button(page, "聚合收件箱").click(); await page.getByRole("combobox", { name: "邮件来源", exact: true }).selectOption("temporary"); await button(page, "搜索邮件").click(); await button(page, "会话视图").click(); await list.getByText("暂无匹配的会话", { exact: true }).waitFor();
     assert.equal(await button(list, "打开会话 Member 27").count(), 0);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0); assert.deepEqual(errors, []); assert.deepEqual(external, []);
@@ -70,6 +72,7 @@ test("Chrome: index-pending and failed refresh never display stale conversation 
       if (mode === "empty" || mode === "partial") return route.fulfill({ json: { items: [], nextCursor: mode === "partial" ? "synthetic-next-page" : null } });
       return mode ? route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: mode } }) }) : route.continue();
     });
+    await button(page, "更多筛选").click();
     await button(page, "聚合收件箱").click(); await page.getByRole("combobox", { name: "邮件来源", exact: true }).selectOption("temporary"); await button(page, "搜索邮件").click(); await button(page, "会话视图").click();
     const list = page.getByRole("region", { name: "会话列表", exact: true }); await list.getByRole("alert").waitFor(); assert.equal(reads, 1);
     mode = ""; await button(list, "刷新会话列表").click(); await button(list, "打开会话 Thread").waitFor();

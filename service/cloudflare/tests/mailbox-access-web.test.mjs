@@ -20,6 +20,7 @@ async function web(t) {
     const login = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/auth/login');
     await page.getByRole('button', { name: '登录', exact: true }).click();
     const authenticated = await login; assert.equal(authenticated.status(), 200, await authenticated.text());
+    await page.getByRole('button', { name: '邮箱管理', exact: true }).click();
     await page.getByText('恢复已有邮箱', { exact: true }).click();
     const region = page.getByRole('region', { name: '恢复已有临时邮箱', exact: true });
     await region.getByLabel('恢复供应商', { exact: true }).selectOption('self');
@@ -59,6 +60,7 @@ test('Chrome: import, release, proof recovery and key-only reload reconciliation
       body: { action: 'release', confirmAddress: remote.address } });
     const released = await t.h.db.prepare('SELECT * FROM mailboxes WHERE id=?').bind(id).first();
     await w.page.reload();
+    await w.page.getByRole('button', { name: '邮箱管理', exact: true }).click();
     await w.page.getByRole('button', { name: '添加邮箱', exact: true }).click();
     await w.page.getByText('恢复已有邮箱', { exact: true }).click();
     await w.region.getByLabel('已有恢复请求键', { exact: true }).fill(key);

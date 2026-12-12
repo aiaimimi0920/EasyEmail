@@ -1,3 +1,4 @@
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
@@ -57,7 +58,7 @@ test("Chrome: contact selection preserves reply/draft content, clears consent an
     await confirmed(page).check(); await button(page, "确认发送").click(); await button(page, "检查本次发送结果").waitFor();
     const key = await page.getByTestId("send-attempt-key").textContent(); assert.equal(sendCalls(f).length, 1);
     for (const control of [button(page, "从联系人选择"), button(page, "使用此收件地址"), recipientPicker(page), field(page, "收件地址")]) assert.equal(await control.isDisabled(), true);
-    await button(page, "联系人").click(); await button(page, "写信与发送记录").click(); assert.equal(await page.getByTestId("send-attempt-key").textContent(), key);
+    await navigateWorkbench(page, "联系人"); await button(page, "写信与发送记录").click(); assert.equal(await page.getByTestId("send-attempt-key").textContent(), key);
     await button(page, "检查本次发送结果").click(); await page.getByRole("region", { name: "写信", exact: true }).getByRole("status").filter({ hasText: "渠道已接受" }).waitFor();
     assert.deepEqual(requests[0], requests[1]); assert.equal(sendCalls(f).length, 1); assert.deepEqual(sendCalls(f)[0].body.to, ["allowed@example.test"]);
     assert.deepEqual(sendCalls(f)[0].body.headers, { "In-Reply-To": "<contact-reply@example.test>", References: "<contact-reply@example.test>" });

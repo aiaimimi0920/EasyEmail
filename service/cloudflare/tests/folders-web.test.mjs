@@ -21,6 +21,7 @@ test("Chrome: folder hierarchy, placement, filtering, archive compatibility, los
     page.on("request", request => { if (!request.url().startsWith(h.baseUrl.origin)) external.push(request.url()); });
     await page.goto(h.baseUrl.href); await field(page, "用户名").fill(alice.username); await field(page, "密码").fill(PASSWORD); await button(page, "登录").click();
     await button(page, "聚合收件箱").click(); await page.getByRole("status").filter({ hasText: "已加载 2 封" }).waitFor();
+    await button(page, "更多筛选").click();
     await combo(page, "邮件来源").selectOption("temporary");
     await page.getByText("管理文件夹", { exact: true }).click(); await field(page, "文件夹名称").fill("项目根"); await button(page, "创建文件夹").click();
     await button(page, "编辑文件夹 项目根").waitFor(); const parent = await h.db.prepare("SELECT id FROM folders WHERE name='项目根'").first("id");
@@ -35,7 +36,6 @@ test("Chrome: folder hierarchy, placement, filtering, archive compatibility, los
     assert.equal(await field(page, "文件夹名称").isDisabled(), true); await button(page, "核对原文件夹操作").click();
     await button(page, "编辑文件夹 子目录").waitFor(); assert.deepEqual(saved[0], saved[1]); await page.unroute("**/api/v1/folders/*");
     const child = await h.db.prepare("SELECT id FROM folders WHERE name='子目录'").first("id");
-    await button(page, "更多筛选").click();
     assert.equal(await combo(page, "自定义文件夹筛选").locator(`option[value="${child}"]`).textContent(), "项目根 / 子目录");
     await button(page, "选择当前页邮件").click(); await combo(page, "批量目标文件夹").selectOption(child); await button(page, "批量移动位置").click();
     await page.getByRole("status").filter({ hasText: "已加载 0 封" }).waitFor();

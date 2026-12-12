@@ -67,6 +67,8 @@ test('Chrome: actual standard theme, native form submission, field associations 
     await page.getByLabel('密码', { exact: true }).press('Enter');
     const navigation = page.getByRole('navigation', { name: '邮件工作台', exact: true });
     await navigation.waitFor();
+    assert.equal(await navigation.getByRole('button', { name: '聚合收件箱', exact: true }).getAttribute('aria-current'), 'page');
+    await navigation.getByRole('button', { name: '邮箱管理', exact: true }).click();
     assert.equal(await navigation.getByRole('button', { name: '邮箱管理', exact: true }).getAttribute('aria-current'), 'page');
     assert.match(await navigation.getByRole('button', { name: '邮箱管理', exact: true }).getAttribute('class'), /n-navigation-item/);
     const skip = page.getByRole('link', { name: '跳到工作区', exact: true });

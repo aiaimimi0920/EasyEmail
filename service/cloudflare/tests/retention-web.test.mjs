@@ -113,6 +113,7 @@ test("Chrome: open mailbox actions expire with time and stale retention edits ca
     await a.login(page, admin.username);
     await h.db.prepare("UPDATE mailboxes SET expires_at=unixepoch()+5 WHERE id=?").bind(box.id).run();
     await page.reload();
+    await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
     await page.getByRole("button", { name: box.address, exact: true }).click();
     await page.getByRole("button", { name: box.address, exact: true, disabled: false }).waitFor();
     assert.equal(await page.getByRole("button", { name: "用此邮箱写信", exact: true }).isDisabled(), false);

@@ -26,6 +26,7 @@ test("Chrome: fresh OTP/link waiting, fixed filters, explicit stop, navigation c
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByLabel("邀请口令", { exact: true }).fill(INVITE);
     await page.getByRole("button", { name: "注册", exact: true }).click();
+    await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
     await page.getByRole("combobox", { name: "域名", exact: true }).selectOption("cf.example.test");
     await page.getByRole("button", { name: "分配随机邮箱", exact: true }).click();
     await page.getByRole("heading", { name: "收件箱", exact: true }).waitFor();

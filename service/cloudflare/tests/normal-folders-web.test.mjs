@@ -25,7 +25,7 @@ test("Chrome: directory discovery is explicit, cached reads do not connect, and 
     assert.equal(t.opens.length, 1); await button(catalog, "刷新缓存目录").click();
     await catalog.getByText("中文", { exact: true }).waitFor(); assert.equal(t.opens.length, 1);
     assert.equal(await catalog.getByRole("listitem").count(), 5);
-    await button(page.getByRole("navigation"), "联系人").click(); await navigateWorkbench(page, "普通邮箱");
+    await navigateWorkbench(page, "联系人"); await navigateWorkbench(page, "普通邮箱");
     await catalog.getByText("中文", { exact: true }).waitFor(); assert.equal(t.opens.length, 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);

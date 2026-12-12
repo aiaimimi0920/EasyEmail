@@ -21,6 +21,7 @@ test("Chrome: typed confirmation/cancel, unknown restoration, read-only reconcil
     await page.getByLabel("用户名", { exact: true }).fill("remote-web-alice");
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByLabel("邀请口令", { exact: true }).fill(INVITE);
     await page.getByRole("button", { name: "注册", exact: true }).click();
+    await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
     await page.getByRole("combobox", { name: "域名", exact: true }).selectOption("cf.example.test");
     await page.getByRole("button", { name: "分配随机邮箱", exact: true }).click();
     await page.getByRole("heading", { name: "收件箱", exact: true }).waitFor();
@@ -33,6 +34,7 @@ test("Chrome: typed confirmation/cancel, unknown restoration, read-only reconcil
     await page.getByRole("article", { name: "邮件详情" }).waitFor({ state: "detached" });
     async function openTrash() {
       await page.getByRole("button", { name: "聚合收件箱", exact: true }).click();
+      await page.getByRole("button", { name: "更多筛选", exact: true }).click();
       await page.getByRole("combobox", { name: "邮件来源", exact: true }).selectOption("temporary");
       await page.getByRole("combobox", { name: "文件夹", exact: true }).selectOption("trash");
       await page.getByRole("button", { name: "搜索邮件", exact: true }).click();

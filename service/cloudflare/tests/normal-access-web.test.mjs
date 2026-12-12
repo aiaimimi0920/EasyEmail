@@ -28,7 +28,7 @@ test("Chrome: public normal receive, inert HTML, exact binary downloads, restart
     await region.getByRole("button", { name: "同步普通邮箱", exact: true }).click();
     await region.getByRole("button", { name: "核对本次同步", exact: true }).waitFor();
     assert.equal(await region.getByRole("button", { name: "移除普通邮箱", exact: true }).isDisabled(), true);
-    await page.getByRole("navigation").getByRole("button", { name: "联系人", exact: true }).click();
+    await navigateWorkbench(page, "联系人");
     await navigateWorkbench(page, "普通邮箱");
     await region.getByRole("button", { name: "核对本次同步", exact: true }).click();
     await region.getByRole("status").filter({ hasText: "本批保存 1 封" }).waitFor();

@@ -61,6 +61,8 @@ export function SafeMailBody({
 
   return <section aria-label="邮件正文">
     <MailSecurityBanner verdict={securityAssessment} />
+    <div className="letter-tools">
+    <MailAiAssistantPanel subject={subject} text={text} html={html} securityLevel={securityAssessment.level} />
     {html && <div className="row">
       <Button type="button" aria-pressed={viewMode === "text"} onClick={() => setViewMode("text")} variant="quiet" wrap>纯文本</Button>
       <Button type="button" aria-pressed={viewMode === "inert"} onClick={() => setViewMode("inert")} variant="quiet" wrap>安全 HTML</Button>
@@ -70,6 +72,7 @@ export function SafeMailBody({
         <Button type="button" aria-pressed={schemeMode === "paper-light"} onClick={() => setSchemeMode("paper-light")} variant="quiet" wrap>柔和纸张浅底</Button>
       </>}
     </div>}
+    </div>
     {viewMode === "fidelity" && sanitized && (sanitized.hasRemoteImages || sanitized.trackingPixelCount > 0) && (
       <div className="row" role="region" aria-label="远程图片与追踪防护">
         <Notice role="status" tone="info">
@@ -91,11 +94,5 @@ export function SafeMailBody({
       <MailTranslationBar text={text} getPurifiedHtml={source.forTranslation} securityLevel={securityAssessment.level} onTranslatedChange={setTranslation} />
     </Disclosure>
     <ExternalLinkGuard text={text} html={html} />
-    <MailAiAssistantPanel
-      subject={subject}
-      text={text}
-      html={html}
-      securityLevel={securityAssessment.level}
-    />
   </section>;
 }

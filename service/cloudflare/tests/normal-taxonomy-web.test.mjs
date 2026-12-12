@@ -23,7 +23,9 @@ async function open(t) {
   await page.getByRole("navigation").getByRole("button", { name: "聚合收件箱", exact: true }).click();
   const inbox = page.getByRole("region", { name: "聚合邮件", exact: true });
   await inbox.getByRole("status").filter({ hasText: "已加载 2 封" }).waitFor();
-  await button(inbox, "收件验收").first().click(); return { browser, page, inbox };
+  await button(inbox, "收件验收").first().click();
+  await inbox.getByText("标签与文件夹", { exact: true }).click();
+  return { browser, page, inbox };
 }
 
 test("Chrome: ordinary labels, shared filters and custom folder navigation use the same private workspace", { timeout: 120000 }, async () => {
@@ -37,10 +39,11 @@ test("Chrome: ordinary labels, shared filters and custom folder navigation use t
     const placement = inbox.getByRole("region", { name: "邮件文件夹", exact: true });
     await combo(placement, "移动到文件夹").selectOption(t.folder); await button(placement, "移动此邮件").click();
     await inbox.getByRole("status").filter({ hasText: "已加载 1 封" }).waitFor();
-    await inbox.getByRole("heading", { name: "选择一封邮件" }).waitFor();
+    await inbox.getByTestId("message-reading-pane").waitFor({ state: "hidden" });
     await button(inbox, "更多筛选").click();
     await combo(inbox, "标签筛选").selectOption(t.label); await combo(inbox, "自定义文件夹筛选").selectOption(t.folder);
     await button(inbox, "搜索邮件").click(); await button(inbox, "收件验收").click();
+    await inbox.getByText("标签与文件夹", { exact: true }).click();
     await placement.getByText("当前位置：工作", { exact: true }).waitFor();
     await button(labels, "移除标签 待处理").waitFor();
     await navigateWorkbench(page, "普通邮箱");

@@ -17,6 +17,7 @@ test("Chrome: unknown creation survives reload, requires explicit risk confirmat
     const original = (await h.db.prepare("SELECT * FROM mailbox_creations").all()).results[0];
     const calls = creationCalls(f).length;
     await page.reload();
+    await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "创建结果待确认：unknown" }).waitFor();
     assert.equal(await page.getByRole("combobox", { name: "分配方式", exact: true }).isDisabled(), true);
     const check = page.waitForResponse((res) => res.url().endsWith(`/mailbox-creations/${original.mailbox_id}`) && res.request().method() === "GET");
@@ -38,6 +39,7 @@ test("Chrome: unknown creation survives reload, requires explicit risk confirmat
     assert.equal(newBox.providerId, "temporam"); assert.notEqual(newBox.id, original.mailbox_id);
     await page.getByRole("button", { name: newBox.address, exact: true }).waitFor();
     await page.reload();
+    await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
     await page.getByRole("button", { name: "添加邮箱", exact: true }).click();
     await page.getByRole("region", { name: "创建历史", exact: true }).getByText("已知悉不确定性：", { exact: false }).waitFor();
     const rows = (await h.db.prepare("SELECT * FROM mailbox_creations").all()).results;

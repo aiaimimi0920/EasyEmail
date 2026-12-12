@@ -39,7 +39,8 @@ test("Chrome: Agent Google consent returns to Agent, keeps SMTP/automation opt-i
     await page.getByText("Google 邮箱授权已保存；SMTP 发信仍须单独启用", { exact: true }).waitFor();
     await region.getByRole("button", { name: "重新授权 Google", exact: true }).waitFor();
     assert.equal(page.url(), f.h.appOrigin + "/"); assert.equal(completes.length, 1); assert.deepEqual(callbackCookies, [""]);
-    assert.equal(await nav.getByRole("button", { name: "Agent", exact: true }).getAttribute("aria-current"), "page");
+    assert.equal(await nav.getByRole("button", { name: "更多", exact: true }).getAttribute("aria-current"), "page");
+    await page.getByRole("heading", { name: "Agent 邮箱工作区", exact: true }).waitFor();
     await page.getByRole("heading", { name: "Agent 邮箱工作区", exact: true }).waitFor();
     assert.equal(await region.getByLabel("Agent SMTP 应用密码", { exact: true }).count(), 0);
     const smtp = region.getByLabel("启用 Agent SMTP 配置", { exact: true }); assert.equal(await smtp.isChecked(), false);
@@ -54,7 +55,7 @@ test("Chrome: Agent Google consent returns to Agent, keeps SMTP/automation opt-i
     });
     await oauth.click(); const recover = region.getByRole("button", { name: "核对原授权操作", exact: true }); await recover.waitFor();
     assert.equal(await region.getByRole("button", { name: "保存 Agent SMTP 配置", exact: true }).isDisabled(), true);
-    await nav.getByRole("button", { name: "联系人", exact: true }).click(); await navigateWorkbench(page, "Agent 邮箱");
+    await navigateWorkbench(page, "联系人"); await navigateWorkbench(page, "Agent 邮箱");
     await recover.click(); await region.getByText("已在 NeuroMail 断开；尚未撤销 Google 端权限", { exact: true }).waitFor();
     assert.equal(disconnects.length, 2); assert.deepEqual(disconnects[0], disconnects[1]);
     assert.equal(await f.h.db.prepare("SELECT COUNT(*) n FROM agent_google_oauth_disconnects").first("n"), 1);
@@ -113,7 +114,7 @@ test("Chrome: Agent list, reload, pagination and authorization detail reject nor
     await page.goto(f.h.appOrigin + `/#ee-google-state=${state}&ee-google-code=synthetic-agent-dto-code`);
     await invalid.waitFor(); assert.equal(await region.getByRole("button", { name: "重新授权 Google", exact: true }).count(), 0);
     assert.equal(await region.getByRole("region", { name: "Agent 邮箱连接状态", exact: true }).count(), 0);
-    mode = "valid"; await nav.getByRole("button", { name: "联系人", exact: true }).click();
+    mode = "valid"; await navigateWorkbench(page, "联系人");
     await navigateWorkbench(page, "Agent 邮箱");
     await region.getByRole("button", { name: "重新授权 Google", exact: true }).waitFor();
     assert.deepEqual(errors, []); assert.equal(f.calls.filter(call => call.url.endsWith("/token")).length, 1);
