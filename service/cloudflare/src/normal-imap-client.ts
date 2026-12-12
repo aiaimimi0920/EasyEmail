@@ -7,6 +7,7 @@ import { assertMailAuthentication, type MailAuthentication } from "./mail-authen
 import { assertImapFlagCommand, changeImapFlags, type ImapFlagCommand } from "./normal-imap-flags";
 import { discoverImapFolders } from "./normal-imap-folders";
 import { imapFolderName } from "./normal-imap-folder-names";
+import type { HistoryRange } from "./normal-imap-recent";
 import { assertImapMutationCommand, mutateImapMessage, type ImapMutationCommand, type ImapMutationDispatch, type ImapMutationObserve } from "./normal-imap-mutations";
 function imapError(error: unknown): never {
   if (error instanceof HttpError) throw error;
@@ -20,9 +21,9 @@ export async function testImapConnection(endpoint: ImapEndpoint, username: strin
   assertMailAuthentication(username, authentication);
   return withMailSocket(endpoint, "imap", (socket, control) => inspectImapInbox(socket, username, authentication, control)).catch(imapError);
 }
-export async function readImapMessages(endpoint: ImapEndpoint, username: string, authentication: MailAuthentication, cursor: ImapCursor | null = null) {
+export async function readImapMessages(endpoint: ImapEndpoint, username: string, authentication: MailAuthentication, cursor: ImapCursor | null = null, recent?: HistoryRange[]) {
   assertImapCursor(cursor); assertMailAuthentication(username, authentication);
-  return withMailSocket(endpoint, "imap", (socket, control) => readImapBatch(socket, username, authentication, cursor, control)).catch(imapError);
+  return withMailSocket(endpoint, "imap", (socket, control) => readImapBatch(socket, username, authentication, cursor, control, "INBOX", recent)).catch(imapError);
 }
 export async function readImapFolderMessages(endpoint: ImapEndpoint, username: string, authentication: MailAuthentication, wireName: string, cursor: ImapCursor | null) {
   assertImapCursor(cursor); assertMailAuthentication(username, authentication); imapFolderName(wireName);

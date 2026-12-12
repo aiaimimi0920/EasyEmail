@@ -23,13 +23,15 @@ W10a 的账号页面和 `/normal-accounts/{id}/test` 仍只检查连接，不执
 认证后使用 EXAMINE，tagged OK 必须明确 `[READ-ONLY]`；拒绝重复/无效的 UIDVALIDITY、EXISTS、UIDNEXT 和 UIDNOTSTICKY。
 UIDVALIDITY 与 UID 共同定义远端代际身份；sequence number 仅作为协议语法读取，不作为持久身份。
 
-`readImapMessages(endpoint, username, password, cursor)` 接受 `null` 或 `{uidValidity, afterUid}`。
-非法 cursor 在创建 socket 之前拒绝。相同 epoch 只向后扫描；epoch 改变返回 `reset: true` 并重新扫描，不能覆盖旧 epoch 的历史。
+`readImapMessages(endpoint, username, authentication, cursor, recent?)` 接受 `null` 或 `{uidValidity, afterUid}`。
+非法 cursor 在创建 socket 之前拒绝。epoch 改变返回 `reset: true` 并重新扫描，不能覆盖旧 epoch 的历史。
 UIDNEXT 是本次扫描上界的快照；`complete` 仅指当前上界，不代表服务器以后不会收到新信。
 
-每次扫描最多 100 个 UID 数值构成的窗口，并只尝试其中至多 3 个存在 UID。
-空窗口推进到窗口末端，但不谎称全邮箱完成；有更多存在 UID 时只推进到已尝试的第三个 UID。
-这保证响应和工作量有界，但历史 UID 极度稀疏时仍需很多调用，不能视为已完成生产成本优化。
+不传 recent 时维持原有正向读取（Agent、独立服务器文件夹）：一次扫描最多 100 个 UID 数值，尝试至多 3 封；空窗口推进到窗口末端，有更多存在 UID 时只推进到已尝试的第三个 UID。
+
+1.0.33 起个人 INBOX 单独传入服务器保存的 recent。按 EXAMINE 的 EXISTS 用 `UID SEARCH first:last` 检查最多 100 个**消息序号**，要求返回完整、无重复、在本次快照内的 UID 页。只对目标范围内最高的 3 个 UID 执行 UID FETCH，不按邮件 Date 头选取，也不从客户端接收补取范围。空邮箱无需遍历 UID 空洞。
+
+afterUid 表示已发布的上界，不证明此前全部入库。未检查的区间另记为 (after, through] 和序号上界。新信优先；有余量的历史区间从后向前补取。旧消息的序号只可能因删除而减小，不能用序号当作身份；若删除导致一页全部高于目标区间，仅下移序号上界。最多积压 64 段，满时先完成最近的未完区间。只有当前上界已检查且未完区间为空，complete 才为真。
 
 每封先取 UID、RFC822.SIZE、INTERNALDATE、FLAGS，再用 `BODY.PEEK[]` 取原始字节并复核身份。
 FETCH 属性顺序可变，UID 等字段可以在 literal 后；允许有界 FLAGS-only 通知，但不会用通知代替完整目标响应。

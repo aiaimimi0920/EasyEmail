@@ -14,6 +14,11 @@ export function readScenario(options = {}) {
     if (command === "EXAMINE") return [`* ${messages.size} EXISTS\r\n* OK [UIDVALIDITY ${validity}] stable\r\n` +
       `${options.noUidNext ? "" : `* OK [UIDNEXT ${uidNext}] next\r\n`}${options.notSticky ? "* NO [UIDNOTSTICKY] unstable\r\n" : ""}${tag} OK [READ-ONLY] done\r\n`];
     if (command === "LOGOUT") return [`* BYE done\r\n${tag} OK logout\r\n`];
+    const sequence = /^\S+ UID SEARCH (\d+):(\d+)$/.exec(line);
+    if (sequence) {
+      const uids = options.search ?? [...messages.keys()].sort((a, b) => a - b).slice(Number(sequence[1]) - 1, Number(sequence[2]));
+      return ["* SEARCH" + (uids.length ? " " + uids.join(" ") : "") + "\r\n" + tag + " OK search\r\n"];
+    }
     const search = /^\S+ UID SEARCH UID (\d+):(\d+)$/.exec(line);
     if (search) {
       const uids = options.search ?? [...messages.keys()].filter(uid => uid >= Number(search[1]) && uid <= Number(search[2]));

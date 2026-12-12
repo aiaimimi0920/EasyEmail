@@ -209,6 +209,7 @@ const ERRORS: Record<string, string> = {
   normal_mime_parse_failed: "邮件 MIME 无法安全解析，本批未推进检查点",
   imap_uid_next_missing: "服务器未提供有效的 UIDNEXT，无法安全同步",
   imap_uid_checkpoint_invalid: "服务器 UID 检查点发生异常，已停止同步",
+  imap_snapshot_changed: "同步时收件箱发生变化，本批未保存。请重新同步。",
   imap_uids_not_sticky: "服务器不提供稳定 UID，暂不支持安全同步",
   imap_message_changed: "读取时邮件身份或大小变化，本批未提交",
   invalid_normal_account_request: "普通邮箱账号参数、凭据或版本无效",

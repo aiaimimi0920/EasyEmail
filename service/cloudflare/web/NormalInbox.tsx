@@ -35,7 +35,7 @@ export function NormalInbox({ account, visible, disabled, onBusy, onAggregate, o
     {first && <div className="connect-start">
       <ConnectProgress step={account.credentialConfigured ? 2 : 1} />
       <h3>{!account.credentialConfigured ? "请先完成邮箱授权" : !account.enabled ? "请先在管理邮箱中允许连接" : "同步第一批邮件"}</h3>
-      <p>点击同步后，NeuroMail 会连接邮箱并分批保存来信。已同步的邮件会出现在首页收件箱。</p>
+      <p>优先同步最近的 3 封来信。已同步的邮件会出现在首页收件箱，想看更早的邮件可继续同步。</p>
     </div>}
     {!first && <h3>收件</h3>}
     {folderError && <Notice role="alert" tone="danger">{folderError}</Notice>}
@@ -55,7 +55,7 @@ export function NormalInbox({ account, visible, disabled, onBusy, onAggregate, o
     {onAggregate && state.result?.errorCode === "imap_auth_failed" &&
       <p>请在「管理邮箱」中检查连接或重新授权后再同步。</p>}
     {state.result?.state === "pending" && <Notice role="status" tone="info">同步处理中，请核对原请求</Notice>}
-    {result && <Notice role="status" tone="info">本批保存 {result.stored} 封 · 跳过 {result.skipped.length} 封 · {result.complete ? "已检查到本次快照末尾" : "仍有未检查邮件"}</Notice>}
+    {result && <Notice role="status" tone="info">本批保存 {result.stored} 封 · 跳过 {result.skipped.length} 封 · {result.complete ? "已检查完本次收件箱" : "继续同步可加载更早的邮件，新来信优先"}</Notice>}
     {result?.skipped.length ? <ul>{result.skipped.map(row => <li key={row.uid}>UID {row.uid}：{row.reason === "message_too_large" ? "超过单封大小限制" : "读取时邮件已不存在"}</li>)}</ul> : null}
     {!first && (state.reading || state.page) && <Notice role="status" tone="info">{state.reading ? "读取缓存…" : `已加载 ${state.page?.items.length} 封`}</Notice>}
     <div hidden={!!first}>

@@ -146,6 +146,8 @@
     "tests/normal-account-boundaries.test.mjs",
     "tests/normal-read.test.mjs",
     "tests/normal-read-runtime.test.mjs",
+    "tests/normal-recent-window.test.mjs",
+    "tests/normal-recent.test.mjs",
     "tests/normal-mime.test.mjs",
     "tests/normal-sync.test.mjs",
     "tests/normal-sync-races.test.mjs",
