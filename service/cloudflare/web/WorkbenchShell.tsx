@@ -68,7 +68,7 @@ export function WorkbenchShell({ user, naccount, view, onNavigate, onLogout, chi
   return <main className="ee-workbench" data-collapsed={collapsed} data-view={view}>
     <ButtonLink className="skip-link" href="#workspace-content" variant="primary">跳到工作区</ButtonLink>
     <aside className="workbench-rail" data-mobile-open={mobileOpen}>
-      <div className="workbench-brand"><BrandIcon /><strong>EasyEmail</strong>
+      <div className="workbench-brand"><BrandIcon /><strong>NeuroMail</strong>
         <IconButton className="rail-toggle" label={collapsed ? '展开导航' : '收起导航'} aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)} variant="quiet" compact><Icon name="chevron" /></IconButton>
         <IconButton className="mobile-toggle" label="全部导航" aria-controls="mail-navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(value => !value)} variant="quiet"><Icon name={mobileOpen ? 'close' : 'menu'} /></IconButton>
       </div>
@@ -88,7 +88,7 @@ export function WorkbenchShell({ user, naccount, view, onNavigate, onLogout, chi
     </aside>
     <section className="workbench-board">
       {view !== 'mailboxes' && <header className="workbench-heading">
-        <h1 aria-label={`${current?.label ?? 'EasyEmail'}工作区`}>{current?.label ?? 'EasyEmail'}</h1>
+        <h1 aria-label={`${current?.label ?? 'NeuroMail'}工作区`}>{current?.label ?? 'NeuroMail'}</h1>
       </header>}
       <div id="workspace-content" className="workbench-content" tabIndex={-1}>{children}</div>
     </section>

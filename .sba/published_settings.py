@@ -2,7 +2,7 @@
 import json
 
 from boundary import digest, require
-from configuration import GMAIL_IMAP, GMAIL_OAUTH, GMAIL_SMTP, gmail_receive_policy, isolated
+from configuration import GMAIL_APP_SMTP, GMAIL_IMAP, GMAIL_OAUTH, GMAIL_SMTP, gmail_receive_policy, isolated
 from production_domains import listed_domains
 
 
@@ -50,7 +50,10 @@ def verify_settings(config, api, release, workers, domains=None, *, previous=Non
             target = expected['vars'].get('IMAP_ENDPOINTS')
             sending = expected['vars'].get('SMTP_ENDPOINTS')
             require(isinstance(target, str) and json.loads(target) == [GMAIL_OAUTH, GMAIL_IMAP]
-                    and isinstance(sending, str) and json.loads(sending) == [GMAIL_SMTP], 'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
+                    and isinstance(sending, str) and json.loads(sending) == [GMAIL_SMTP, GMAIL_APP_SMTP],
+                    'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
+            if previous == {'applicationVersion': '1.0.26', 'sourceSha': '6c37d4d34be1a442970768bdb323dc9c57bac946'}:
+                expected['vars']['SMTP_ENDPOINTS'] = json.dumps([GMAIL_SMTP], separators=(',', ':'))
             if previous == {'applicationVersion': '1.0.25', 'sourceSha': '1ac706437434e9b298a6de1a07b8737e473877dd'}:
                 expected['vars']['IMAP_ENDPOINTS'] = json.dumps([GMAIL_IMAP], separators=(',', ':'))
                 expected['vars']['SMTP_ENDPOINTS'] = '[]'

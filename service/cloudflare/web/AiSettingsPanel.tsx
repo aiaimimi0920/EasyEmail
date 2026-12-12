@@ -103,7 +103,7 @@ export function AiSettingsPanel() {
     <Panel className="card ai-settings" aria-label="AI 与翻译设置">
       <h2>AI 与翻译设置（BYOK 加密保险箱 + PrivacyGuard）</h2>
       <p>
-        所有外部 AI 调用均受五步 PrivacyGuard 保护：验证码、密码重置、私钥凭据与高危钓鱼邮件会被强制本地拦截；普通邮件在发往外部模型前自动脱敏个人敏感信息。
+        保存配置不代表允许外发。本站默认禁止邮件内容外发，仅在接收端经审核且你逐次确认后才可使用。连接测试只发送固定测试文本，自动脱敏不能排除所有风险。
       </p>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       {notice && <Notice role="status" tone="info">{notice}</Notice>}
@@ -170,12 +170,7 @@ export function AiSettingsPanel() {
           onChange={(e) => setConfig({ ...config, includeSubject: e.target.checked })}
           label="允许将脱敏后的邮件主题包含在 AI 摘要上下文中"
         />
-        <Checkbox
-          checked={config.requireConsent}
-          disabled={pending}
-          onChange={(e) => setConfig({ ...config, requireConsent: e.target.checked })}
-          label="每次向外部模型发送正文前要求显式勾选外发知情同意"
-        />
+        <p>每次外发前都需要确认接收服务和内容范围，此保护不可关闭。</p>
         </section>
         <section><h3>阅读翻译</h3>
         <Checkbox

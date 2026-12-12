@@ -15,6 +15,7 @@ export interface Env {
   GOOGLE_OAUTH_CLIENT_SECRET?: string;
   NACCOUNT_CONFIG?: string;
   FREE_TRANSLATE_ENDPOINT?: string;
+  MAIL_AI_REVIEWED_ENDPOINT?: string;
   WORKBUDDY_ALLOW_LOOPBACK?: string;
 }
 

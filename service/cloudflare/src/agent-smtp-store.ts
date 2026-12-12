@@ -31,6 +31,7 @@ export async function saveAgentSmtp(env: Env, identity: Identity, id: string, ke
   }
   const endpoint = await smtpEndpoint(env, input.endpointId);
   const oauth = account.authentication === "google-oauth2";
+  if (!oauth && endpoint.hostname === "smtp.gmail.com") throw new HttpError(400, "invalid_agent_smtp_request");
   if (oauth !== (endpoint.authentication === "google-oauth2") || oauth && (input.password !== undefined || input.username !== account.email_address))
     throw new HttpError(400, "invalid_agent_smtp_request");
   await rateLimit(env, "agent-smtp-write", identity.userId, 10);

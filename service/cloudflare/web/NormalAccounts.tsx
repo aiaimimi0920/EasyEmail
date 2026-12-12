@@ -11,6 +11,7 @@ import { useNormalOrganization } from "./NormalOrganization";
 import { NormalSmtp } from "./NormalSmtp";
 import { useNormalReply, type NormalReplyIntent } from "./NormalReply";
 import { GoogleAuthorization } from "./GoogleAuthorization";
+import { GmailPasswordChange } from "./GmailPassword";
 import { NormalServerFolders } from "./NormalServerFolders";
 import { NormalConnectionDiagnostics } from "./NormalConnectionDiagnostics";
 
@@ -29,6 +30,8 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, 
   const legacy = state.endpoints?.some(row => row.hostname === "imap.gmail.com" && row.authentication !== "google-oauth2" && row.id === account?.endpointId);
   const editable = state.endpoints?.filter(row => row.hostname !== "imap.gmail.com" || row.authentication === "google-oauth2");
   const canUpgrade = legacy && state.endpoints?.some(row => row.authentication === "google-oauth2");
+  const fallback = state.endpoints?.find(row => row.hostname === "imap.gmail.com" && row.port === 993 && row.authentication !== "google-oauth2");
+  const placeholder = account?.authentication === "google-oauth2" && !account.credentialConfigured && !account.enabled && account.revision === 1;
   const [dirtyForm, setDirtyForm] = useState("");
   const formKey = `${account?.id ?? state.newId}:${account?.revision ?? 0}:${state.newId}`, dirty = dirtyForm === formKey;
   const reply = useNormalReply(), smtpGuard = useRef<(() => boolean) | null>(null), consumed = useRef("");
@@ -94,7 +97,7 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, 
     <div className="account-editor">
     {dirty && <Notice role="status" tone="info">配置有未保存修改</Notice>}
     {guided ? visible && <ConnectMailbox key={formKey} connection={connection} /> : legacy
-      ? <p><bdi>{account?.emailAddress}</bdi> · {canUpgrade ? "正在使用旧版 Gmail 连接" : "等待管理员配置 Google 授权，原连接保持不变"}</p>
+      ? <p><bdi>{account?.emailAddress}</bdi> · 使用 Google 应用专用密码收件</p>
       : !!editable?.length && <NormalAccountForm key={formKey} account={account}
       endpoints={editable} disabled={locked} onDirty={() => setDirtyForm(formKey)} onSave={body => void state.write({ path: `/normal-accounts/${account?.id ?? state.newId}`,
         method: "PUT", key: crypto.randomUUID(), body })} />}
@@ -103,6 +106,12 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, 
     </div></div></div>
     {account && (account.authentication === "google-oauth2" || canUpgrade) && <GoogleAuthorization account={account} disabled={baseLocked || dirty}
       canAct={() => state.canChoose() && !baseLocked && !dirty && smtpGuard.current?.() === true} onBusy={setOauthLocked} onAccount={state.replaceAccount} />}
+    {account && fallback && (placeholder || legacy && !reading) &&
+      <GmailPasswordChange key={formKey} account={account} endpointId={fallback.id} disabled={locked || dirty}
+        save={body => {
+          if (!locked && !dirty && state.canChoose() && smtpGuard.current?.() === true) void state.write({
+            path: `/normal-accounts/${account.id}`, method: "PUT", key: crypto.randomUUID(), body });
+        }} />}
     {account && <NormalInbox key={`${account.id}:${account.revision}`} account={account} visible={visible}
       onAggregate={reading ? () => navigate("inbox") : undefined}
       disabled={state.pending || state.unconfirmed || dirty || smtpLocked || oauthLocked || folderLocked} onBusy={setMailLocked} />}
@@ -115,7 +124,7 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, 
       <Button disabled={locked || dirty || !account.enabled || !account.credentialConfigured} onClick={() => void state.testConnection()} wrap>测试 IMAP 连接</Button>
       <NormalConnectionDiagnostics account={account} disabled={locked || dirty || !account.enabled || !account.credentialConfigured} onAccount={state.replaceAccount} />
       <Button variant="danger" disabled={locked || dirty} onClick={async () => {
-        if ((await confirm("移除平台普通邮箱账号和凭据？不会删除服务器上的邮件。"))) void state.write({ path: `/normal-accounts/${account.id}`,
+        if ((await confirm("移除本站的邮箱连接和凭据？不会删除远端邮件，也不是清除全部缓存。请另在服务商撤销授权或应用密码；需要清理副本可在「账号安全」提交申请。")) && state.canChoose() && !locked && !dirty) void state.write({ path: `/normal-accounts/${account.id}`,
           method: "DELETE", key: crypto.randomUUID(), body: { expectedRevision: account.revision } });
       }} wrap>移除普通邮箱</Button>
     </section>}

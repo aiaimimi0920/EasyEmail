@@ -10,7 +10,7 @@ export async function googleFixture(browser = false, mail = false, options = {})
   const calls = [], unexpected = [], opens = [], sessions = new Map(), mailModes = { imap: {}, smtp: {} }; let mode = "normal", gate = null;
   const h = await createHarness({ ...(!options.adminClient && { GOOGLE_OAUTH_CLIENT_ID: "synthetic.apps.googleusercontent.com", GOOGLE_OAUTH_CLIENT_SECRET: "synthetic-client-secret" }),
     MAILBOX_KEYRING: JSON.stringify({ active: "k1", keys: { k1: "c5".repeat(32) } }),
-    IMAP_ENDPOINTS: JSON.stringify(options.imap ?? [googleImap]), SMTP_ENDPOINTS: JSON.stringify([googleSmtp]) }, browser, null,
+    IMAP_ENDPOINTS: JSON.stringify(options.imap ?? [googleImap]), SMTP_ENDPOINTS: JSON.stringify(options.smtp ?? [googleSmtp]) }, browser, null,
     options.worker ?? (mail ? new URL("./google-oauth-test-worker.ts", import.meta.url) : null), {
     outboundService: async request => {
       const url = new URL(request.url);

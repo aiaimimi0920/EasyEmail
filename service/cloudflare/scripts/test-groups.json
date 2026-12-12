@@ -328,6 +328,7 @@
     "tests/agent-google-oauth-migration.test.mjs",
     "tests/agent-google-oauth-terminal.test.mjs",
     "tests/agent-google-oauth-domain.test.mjs",
+    "tests/privacy-controls.test.mjs",
     "tests/omnimail-workbench-runtime.test.mjs"
   ],
   "web": [

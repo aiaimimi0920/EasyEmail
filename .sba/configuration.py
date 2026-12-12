@@ -18,6 +18,8 @@ GMAIL_IMAP = dict(id='gmail', label='Gmail', hostname='imap.gmail.com', port=993
 GMAIL_OAUTH = dict(id='gmail-oauth', label='Gmail OAuth', hostname='imap.gmail.com', port=993, security='tls', authentication='google-oauth2')
 GMAIL_SMTP = dict(id='gmail-oauth', label='Gmail OAuth', hostname='smtp.gmail.com', port=465, security='tls',
                   authentication='google-oauth2', recipients=['*'])
+GMAIL_APP_SMTP = dict(id='gmail', label='Gmail', hostname='smtp.gmail.com', port=465, security='tls',
+                      authentication='password', recipients=['*'])
 
 
 def gmail_receive_policy(value):
@@ -101,9 +103,9 @@ def descriptor(value):
     if isolated(value):
         result['acceptance'] = {'workersDev': True}
     elif gmail_receive_policy(value):
-        # The old endpoint is for existing encrypted credentials only. OAuth is configured in the admin vault.
+        # OAuth remains first; ordinary users can explicitly opt into app passwords for each protocol.
         result['platform']['imapEndpoints'] = [GMAIL_OAUTH.copy(), GMAIL_IMAP.copy()]
-        result['platform']['smtpEndpoints'] = [copy.deepcopy(GMAIL_SMTP)]
+        result['platform']['smtpEndpoints'] = copy.deepcopy([GMAIL_SMTP, GMAIL_APP_SMTP])
     return result
 
 

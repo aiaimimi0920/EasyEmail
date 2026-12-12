@@ -56,6 +56,21 @@ test("Google client is admin/session-only, encrypted, revision guarded, origin b
   } finally { await f.close(); }
 });
 
+test("Gmail password only for explicit same-address setup or abandoned first consent, never a downgrade", async () => {
+  const f = await googleFixture(false, false, { imap: [legacy, googleImap] });
+  try {
+    const password = { ...f.input, endpointId: legacy.id, password: "abcdefghijklmnop", enabled: true, gmailAppPassword: true };
+    assert.equal((await f.put({ ...password, username: "other@example.test" })).status, 409);
+    assert.equal((await f.put({ ...password, gmailAppPassword: undefined })).status, 409);
+    assert.equal((await f.put({ ...password, password: "not-an-app-password" })).status, 400);
+    assert.equal((await f.put()).status, 201);
+    const state = await getState(f);
+    assert.equal((await f.put({ ...password, expectedRevision: 1 })).status, 200);
+    assert.ok((await f.complete(state)).status >= 400);
+    assert.equal(await f.h.db.prepare("SELECT authentication FROM normal_accounts").first("authentication"), "password");
+  } finally { await f.close(); }
+});
+
 test("only verified Gmail authorization replaces a live password, preserving account, cache and UID progress", async () => {
   const f = await googleFixture(false, true, { imap: [legacy, googleImap] });
   try {
@@ -81,6 +96,7 @@ test("only verified Gmail authorization replaces a live password, preserving acc
     const row = await current(); assert.equal(row.endpoint_id, googleImap.id); assert.equal(row.authentication, "google-oauth2");
     assert.notEqual(row.credential_cipher, cipher); assert.equal(row.revision, 2); assert.equal(row.enabled, 1);
     assert.equal((await f.complete(state)).body.replayed, true);
+    assert.equal((await f.put({ ...password, expectedRevision: 2, password: "abcdefghijklmnop", gmailAppPassword: true })).status, 409);
     const cache = await f.h.request(f.path + "/messages", { cookie: f.alice.cookie });
     assert.equal(cache.body.epochId, epoch, cache.text);
     assert.equal(await db.prepare("SELECT after_uid FROM normal_inbox_state").first("after_uid"), 19);

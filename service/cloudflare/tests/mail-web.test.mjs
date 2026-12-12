@@ -61,15 +61,25 @@ test("Chrome: allocate, sync, text-only mail, fresh extraction, scoped key and r
     const original = "取件码：724681\nA & B\n请在前台领取\nFirst paragraph\nSecond paragraph";
     assert.equal(await body.textContent(), original);
     let translations = 0;
+    await page.route("**/api/v1/ai/config", route => route.fulfill({ json: {
+      config: { revision: 3, translationDestination: "https://test.example/v1" },
+    } }));
     await page.route("**/api/v1/ai/translate", route => {
       translations++;
-      const { segments } = route.request().postDataJSON();
+      const { segments, destination, consentConfirmed, expectedRevision } = route.request().postDataJSON();
+      assert.equal(destination, "https://test.example/v1");
+      assert.equal(consentConfirmed, true);
+      assert.equal(expectedRevision, 3);
       return route.fulfill({ json: { sourceLanguage: "en", translations: segments.map(
         line => line === "First paragraph" ? "第一段" : line === "Second paragraph" ? "第二段 <em>注</em>" : line,
       ) } });
     });
     await page.getByText("翻译邮件", { exact: true }).click();
     await page.getByRole("button", { name: "译文", exact: true }).click();
+    await page.getByRole("alertdialog").filter({ hasText: "test.example" }).getByRole("button", { name: "取消" }).click();
+    assert.equal(translations, 0);
+    await page.getByRole("button", { name: "译文", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "确认", exact: true }).click();
     await page.getByRole("button", { name: "译文", exact: true, pressed: true }).waitFor();
     assert.equal(await body.textContent(), original.replace("First paragraph\nSecond paragraph", "第一段\n第二段 <em>注</em>"));
     for (const view of ["安全 HTML", "保真排版"]) {
@@ -102,6 +112,7 @@ test("Chrome: allocate, sync, text-only mail, fresh extraction, scoped key and r
       };
     });
     await page.getByRole("button", { name: "译文", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "确认", exact: true }).click();
     await page.getByRole("button", { name: "翻译中…", exact: true }).waitFor();
     await page.getByRole("button", { name: "Verify your account", exact: true }).click();
     await page.locator("article").getByRole("heading", { name: "Verify your account", exact: true }).waitFor();

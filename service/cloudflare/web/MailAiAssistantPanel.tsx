@@ -2,6 +2,7 @@ import { Button, Checkbox, Disclosure, Notice, Select } from '@neuro/ui';
 import { useEffect, useMemo, useState } from "react";
 import { evaluateMailPrivacyGuard } from "../../base/src/domain/mail-ai-privacy-guard";
 import { api, errorMessage } from "./api";
+import { useMailTransfer } from "./useMailTransfer";
 
 interface SummaryData {
   summaryTitle: string;
@@ -32,6 +33,7 @@ export function MailAiAssistantPanel({
   const [copiedNotice, setCopiedNotice] = useState("");
   const [summary, setSummary] = useState<SummaryData | null>(null);
   const [draft, setDraft] = useState<DraftData | null>(null);
+  const authorize = useMailTransfer([subject, text, html, tone, securityLevel, consentChecked]);
 
   useEffect(() => {
     setSummary(null);
@@ -63,10 +65,13 @@ export function MailAiAssistantPanel({
   );
 
   async function executeTask(task: "summary" | "draft") {
+    if (pending || !consentChecked || !localGuard.allowed) return;
     setPending(true);
     setError("");
     setCopiedNotice("");
     try {
+      const decision = await authorize("analysis", "邮件正文和按设置包含的主题");
+      if (!decision) return;
       const resp = await api<{
         result:
           | ({ kind: "summary" } & SummaryData)
@@ -78,7 +83,7 @@ export function MailAiAssistantPanel({
         html,
         securityLevel,
         tone,
-        consentConfirmed: consentChecked,
+        ...decision,
       });
       if (resp.result.kind === "summary") {
         setSummary(resp.result);
@@ -111,7 +116,7 @@ export function MailAiAssistantPanel({
       ) : (
         <div>
           <p>
-            仅发送清洗后的可见正文（约 {localGuard.preview.charCount} 字符，已自动脱敏邮箱／手机号／卡号，绝不附带原始邮件头或附件）。
+            可见正文约 {localGuard.preview.charCount} 字符，可按设置包含主题。自动脱敏不能识别所有敏感信息。
           </p>
           <Checkbox
             checked={consentChecked}

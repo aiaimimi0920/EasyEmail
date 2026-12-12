@@ -30,7 +30,8 @@ test('actual packaged preview retains local Web/login/mailbox APIs but rejects l
   });
   try {
     assert.deepEqual(proof.previewPolicy,previewPolicy(target.email.origin));
-    const home=await fixture.dispatch('/'); assert.equal(home.status,200); assert.match(await home.text(),/EasyEmail/);
+    const home=await fixture.dispatch('/'); assert.equal(home.status,200); assert.match(await home.text(),/<title>NeuroMail · 聚合收件箱<\/title>/);
+    const privacy=await fixture.dispatch('/privacy'); assert.equal(privacy.status,200); assert.match(await privacy.text(),/Limited Use/);
     const user=await fixture.register('preview-local-user');
     const box=await fixture.allocate(user.cookie,'previewcheck'); assert.equal(box.status,201,box.text);
     const sync=await fixture.request(`/api/v1/mailboxes/${box.body.mailbox.id}/sync`,{method:'POST',cookie:user.cookie,body:{}});

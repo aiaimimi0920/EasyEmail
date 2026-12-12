@@ -24,7 +24,7 @@ export function SubscriptionMethods({ methods }: { methods: string[] }) {
       <Button type="button" onClick={copy} variant="quiet" wrap>复制退订地址</Button></div></> : <p>没有可安全打开的退订地址</p>}
     {notice && <Notice role="status" tone="info">{notice}</Notice>}
     <ConfirmDialog title="打开退订地址" open={!!opening && opening === url}
-      description={`将离开 EasyEmail，打开邮件提供的退订地址：\n${opening ?? ''}\n可能向对方暴露访问信息；EasyEmail 不验证退订结果。是否继续？`}
+      description={`将离开 NeuroMail，打开邮件提供的退订地址：\n${opening ?? ''}\n可能向对方暴露访问信息；NeuroMail 不验证退订结果。是否继续？`}
       onOpenChange={open => { if (!open) setOpening(null); }} onConfirm={() => {
         const checked = opening && opening === url && safeUnsubscribeUrl(opening);
         if (checked) {

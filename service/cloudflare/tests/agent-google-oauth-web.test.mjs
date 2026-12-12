@@ -53,7 +53,7 @@ test("Chrome: Agent Google consent returns to Agent, keeps SMTP/automation opt-i
     await oauth.click(); const recover = region.getByRole("button", { name: "核对原授权操作", exact: true }); await recover.waitFor();
     assert.equal(await region.getByRole("button", { name: "保存 Agent SMTP 配置", exact: true }).isDisabled(), true);
     await nav.getByRole("button", { name: "联系人", exact: true }).click(); await nav.getByRole("button", { name: "Agent 邮箱", exact: true }).click();
-    await recover.click(); await region.getByText("已在 EasyEmail 断开；尚未撤销 Google 端权限", { exact: true }).waitFor();
+    await recover.click(); await region.getByText("已在 NeuroMail 断开；尚未撤销 Google 端权限", { exact: true }).waitFor();
     assert.equal(disconnects.length, 2); assert.deepEqual(disconnects[0], disconnects[1]);
     assert.equal(await f.h.db.prepare("SELECT COUNT(*) n FROM agent_google_oauth_disconnects").first("n"), 1);
     assert.equal(await f.h.db.prepare("SELECT COUNT(*) n FROM normal_accounts").first("n"), 0);

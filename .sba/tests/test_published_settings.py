@@ -104,7 +104,9 @@ class PublishedSettingsTests(unittest.TestCase):
                 dict(id='gmail', label='Gmail', hostname='imap.gmail.com', port=993, security='tls', authentication='password')])
             self.assertEqual(platform['smtpEndpoints'], [
                 dict(id='gmail-oauth', label='Gmail OAuth', hostname='smtp.gmail.com', port=465, security='tls',
-                     authentication='google-oauth2', recipients=['*'])])
+                     authentication='google-oauth2', recipients=['*']),
+                dict(id='gmail', label='Gmail', hostname='smtp.gmail.com', port=465, security='tls',
+                     authentication='password', recipients=['*'])])
             self.assertEqual(config['settings']['smtpEndpoints'], [])
             self.assertEqual(config['settings']['imapEndpoints'], [])
             config['platform']['name'] = 'another-platform'
@@ -137,10 +139,17 @@ class PublishedSettingsTests(unittest.TestCase):
                 with self.assertRaises(DeploymentError):
                     verify_settings(*args, previous=other)
             binding['text'] = target
+            oauth_release = {'applicationVersion': '1.0.26', 'sourceSha': '6c37d4d34be1a442970768bdb323dc9c57bac946'}
+            smtp['text'] = json.dumps(json.loads(sending)[:1], separators=(',', ':'))
+            verify_settings(*args, previous=oauth_release)
+            with self.assertRaises(DeploymentError):
+                verify_settings(*args, previous={**oauth_release, 'sourceSha': '0' * 40})
             with self.assertRaises(DeploymentError):
                 verify_settings(*args)
             smtp['text'] = sending
             verify_settings(*args)
+            with self.assertRaises(DeploymentError):
+                verify_settings(*args, previous=oauth_release)
             with self.assertRaises(DeploymentError):
                 verify_settings(*args, previous=previous)
             binding['text'] = '[{"id":"unexpected"}]'

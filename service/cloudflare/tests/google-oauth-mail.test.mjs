@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { googleFixture, EMAIL, ACCESS, REFRESH } from "./google-oauth-fixture.mjs";
+import { googleFixture, googleImap, googleSmtp, EMAIL, ACCESS, REFRESH } from "./google-oauth-fixture.mjs";
 
 const configure = f => f.h.request(`${f.path}/smtp`, { method: "PUT", cookie: f.alice.cookie, headers: { "idempotency-key": crypto.randomUUID() },
   body: { expectedRevision: 2, smtpRevision: 0, endpointId: "google", username: EMAIL, enabled: true } });
@@ -8,6 +8,38 @@ const check = f => f.h.request(`${f.path}/test`, { method: "POST", cookie: f.ali
 const send = (f, key = crypto.randomUUID()) => f.h.request(`${f.path}/send`, { method: "POST", cookie: f.alice.cookie,
   headers: { "idempotency-key": key }, body: { expectedRevision: 2, smtpRevision: 1, to: "receiver@example.test", subject: "OAuth test", text: "Synthetic mail" } });
 const entered = gate => Promise.race([gate.entered, new Promise((_, reject) => { const timer = setTimeout(() => reject(Error("Refresh gate not entered")), 10000); timer.unref(); })]);
+
+test("Gmail password IMAP and SMTP use separate vault entries, opt in and never contact Google OAuth", async () => {
+  const passwordMode = row => ({ ...row, authentication: "password", id: "gmail" });
+  const f = await googleFixture(false, true, { adminClient: true, imap: [googleImap, passwordMode(googleImap)],
+    smtp: [googleSmtp, passwordMode(googleSmtp)] });
+  try {
+    const cookie = f.alice.cookie, imapSecret = "abcdefghijklmnop", smtpSecret = "qrstuvwxyzabcdef";
+    const created = await f.put({ ...f.input, endpointId: "gmail", enabled: true, password: imapSecret, gmailAppPassword: true });
+    assert.equal(created.status, 201, created.text);
+    const post = (suffix, body, method = "POST") => f.h.request(f.path + suffix, {
+      method, cookie, body: { expectedRevision: 1, ...body }, headers: { "idempotency-key": crypto.randomUUID() },
+    });
+    assert.equal((await post("/test", {})).status, 200);
+    assert.equal((await post("/sync", {})).body.request.state, "committed");
+    const email = { to: "receiver@example.test", subject: "Fallback", text: "Synthetic only" };
+    assert.ok((await post("/send", { ...email, smtpRevision: 0 })).status >= 400);
+    assert.equal(f.opens.length, 2);
+    const settings = { endpointId: "gmail", username: EMAIL, smtpRevision: 0, enabled: true, password: smtpSecret };
+    assert.equal((await post("/smtp", { ...settings, username: "other@example.test" }, "PUT")).status, 400);
+    assert.equal((await post("/smtp", { ...settings, password: "invalid" }, "PUT")).status, 400);
+    const configured = await post("/smtp", settings, "PUT");
+    assert.equal(configured.status, 200, configured.text);
+    const sent = await post("/send", { ...email, smtpRevision: 1 });
+    assert.equal(sent.status, 201, sent.text);
+    assert.equal(sent.body.outgoing.state, "accepted");
+    assert.equal(f.calls.length, 0);
+    assert.deepEqual(f.opens.map(s => s.address.port), [993, 993, 465]);
+    assert.deepEqual([...f.sessions.values()].map(s => s.peer.credentials[0]),
+      [imapSecret, imapSecret, smtpSecret].map(secret => ({ method: "PLAIN", value: "\0" + EMAIL + "\0" + secret })));
+    for (const secret of [imapSecret, smtpSecret]) assert.ok(!(created.text + configured.text + sent.text).includes(secret));
+  } finally { await f.close(); }
+});
 
 test("Google grant drives real IMAP test, inbox sync and SMTP API without exposing or importing tokens", async () => {
   const f = await googleFixture(false, true);

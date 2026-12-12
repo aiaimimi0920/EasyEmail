@@ -33,7 +33,7 @@ export function NormalInbox({ account, visible, disabled, onBusy, onAggregate }:
     {first && <div className="connect-start">
       <ConnectProgress step={account.credentialConfigured ? 2 : 1} />
       <h3>{!account.credentialConfigured ? "请先完成邮箱授权" : !account.enabled ? "请先在管理邮箱中允许连接" : "同步第一批邮件"}</h3>
-      <p>点击同步后，EasyEmail 会连接邮箱并分批保存收件箱邮件。已同步的邮件也能在聚合收件箱阅读。</p>
+      <p>点击同步后，NeuroMail 会连接邮箱并分批保存收件箱邮件。已同步的邮件也能在聚合收件箱阅读。</p>
     </div>}
     {!first && <h3>收件</h3>}
     {folderError && <Notice role="alert" tone="danger">{folderError}</Notice>}

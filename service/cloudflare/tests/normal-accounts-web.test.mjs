@@ -7,7 +7,7 @@ import { normalAccessFixture } from "./normal-access-fixture.mjs";
 import { RAW_MESSAGE } from "./normal-read-fixture.mjs";
 import { normalFixture, IMAP_PASSWORD } from "./normal-imap-fixture.mjs";
 
-test("Chrome: Gmail never falls back to a password; QQ still supports original save recovery and inbox access", { timeout: 90000 }, async () => {
+test("Chrome: Gmail requires explicit fallback without OAuth; QQ supports original save recovery and inbox access", { timeout: 90000 }, async () => {
   const t = await normalAccessFixture({ browser: true, messages: new Map([[1, RAW_MESSAGE]]), uidNext: 2,
     bindings: { IMAP_ENDPOINTS: JSON.stringify([
       { id: "example", label: "测试", hostname: "imap.example.test", port: 993 },
@@ -53,6 +53,9 @@ test("Chrome: Gmail never falls back to a password; QQ still supports original s
     await email.fill("Sam@GMAIL.com"); await button("下一步").click();
     await wizard.getByRole("alert").filter({ hasText: "Google 授权" }).waitFor();
     assert.equal(await wizard.locator('input[type="password"]').count(), 0);
+    await button("改用应用专用密码").click();
+    await wizard.getByLabel("Google 应用专用密码").waitFor();
+    await button("修改地址").click();
     await email.fill("Sam@QQ.com"); await button("下一步").click();
     await button("修改地址").click(); assert.equal(await email.inputValue(), "sam@qq.com");
     await page.setViewportSize({ width: 390, height: 844 });
