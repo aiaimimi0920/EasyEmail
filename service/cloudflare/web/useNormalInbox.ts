@@ -1,32 +1,36 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, errorMessage } from "./api";
+import { api, errorMessage } from "./api";
 import type { NormalAccount } from "./normal-accounts";
 import { normalInboxPath, normalMessages, type NormalMail, type NormalMailPage, type NormalSyncRequest } from "./normal-inbox";
-import { checkedNormalSync, normalSyncRejectedBeforeReservation } from "./normal-sync-receipt";
+import { useNormalSync } from "./useNormalSync";
+import { checkedSyncHistory } from "./normal-sync-receipt";
 
-export function useNormalInbox(account: NormalAccount, visible: boolean, folder = "inbox", revision = 0, folderId = "", remoteRevision = 0, serverFolderId = "") {
+export function useNormalInbox(account: NormalAccount, visible: boolean, folder = "inbox", revision = 0, folderId = "", remoteRevision = 0, serverFolderId = "", allowSeries = false) {
   const [page, setPage] = useState<NormalMailPage | null>(null), [message, setMessage] = useState<NormalMail | null>(null);
-  const [history, setHistory] = useState<NormalSyncRequest[]>([]), [result, setResult] = useState<NormalSyncRequest | null>(null);
-  const [pending, setPending] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState("");
+  const [history, setHistory] = useState<NormalSyncRequest[]>([]), [error, setError] = useState("");
+  const [syncError, setSyncError] = useState("");
   const [readError, setReadError] = useState("");
   const [reading, setReading] = useState(false), [pageIds, setPageIds] = useState<string[]>([]), [listRevision, setListRevision] = useState(0);
-  const operation = useRef<{ key: string; revision: number } | null>(null), busy = useRef(false), generation = useRef(0);
+  const generation = useRef(0);
   const reader = useRef<AbortController | null>(null), detail = useRef<AbortController | null>(null), mounted = useRef(true);
   const selected = useRef<string | null>(null);
-  const path = `${normalInboxPath(account.id)}${serverFolderId ? `/server-folders/${serverFolderId}` : ""}`;
+  const path = normalInboxPath(account.id, serverFolderId);
+  const sync = useNormalSync(account, serverFolderId, visible, allowSeries, refresh, setSyncError);
   async function refresh() {
     const current = ++generation.current, controller = new AbortController(); reader.current?.abort(); reader.current = controller;
     detail.current?.abort(); selected.current = null; setMessage(null); setReading(true); setPageIds([]); setListRevision(value => value + 1);
     try {
       const [next, requests] = await Promise.allSettled([normalMessages(account.id, "", controller.signal, folder, folderId, serverFolderId),
-        api<{ items: NormalSyncRequest[] }>(`${path}/sync-requests`, "GET", undefined, undefined, controller.signal)]);
+        api<unknown>(`${path}/sync-requests`, "GET", undefined, undefined, controller.signal)]);
       if (controller.signal.aborted || current !== generation.current || !mounted.current) return;
       if (next.status === "fulfilled") {
         setPage(next.value); setPageIds(next.value.items.map(item => item.id));
       }
-      if (requests.status === "fulfilled") setHistory(requests.value.items);
+      const rows = requests.status === "fulfilled" ? checkedSyncHistory(requests.value, account.id, serverFolderId) : null;
+      if (rows) setHistory(rows);
       setReadError(next.status === "rejected" ? "读取缓存邮件失败：" + errorMessage(next.reason)
-        : requests.status === "rejected" ? "同步记录暂不可用：" + errorMessage(requests.reason) : "");
+        : requests.status === "rejected" ? "同步记录暂不可用：" + errorMessage(requests.reason)
+        : !rows ? "同步记录暂不可用，请刷新缓存邮件核对" : "");
     }
     finally { if (reader.current === controller) { reader.current = null; if (mounted.current) setReading(false); } }
   }
@@ -42,7 +46,7 @@ export function useNormalInbox(account: NormalAccount, visible: boolean, folder 
   }, [visible, account.id, account.revision, folder, revision, folderId, serverFolderId]);
   useEffect(() => { if (visible && selected.current) void open(selected.current); }, [remoteRevision]);
   async function more() {
-    if (!page?.nextCursor || busy.current || reader.current) return;
+    if (!page?.nextCursor || sync.busy.current || reader.current) return;
     const current = ++generation.current, controller = new AbortController(); reader.current = controller; setReading(true); setError("");
     try { const next = await normalMessages(account.id, page.nextCursor, controller.signal, folder, folderId, serverFolderId);
       if (!controller.signal.aborted && current === generation.current && mounted.current) {
@@ -59,28 +63,5 @@ export function useNormalInbox(account: NormalAccount, visible: boolean, folder 
       if (!controller.signal.aborted && mounted.current) setMessage(next.message); }
     catch (failure) { if (!controller.signal.aborted && mounted.current) setError(errorMessage(failure)); }
   }
-  async function synchronize(reconcile = false) {
-    if (busy.current) return;
-    operation.current ??= { key: crypto.randomUUID(), revision: account.revision };
-    const current = operation.current; busy.current = true; setPending(true); setError("");
-    try {
-      const response = reconcile ? await api<{ request: unknown }>(`${path}/sync-requests/${current.key}`)
-        : await api<{ request: unknown }>(`${path}/sync`, "POST", { expectedRevision: current.revision }, { "idempotency-key": current.key });
-      if (!mounted.current) return;
-      const receipt = checkedNormalSync(response.request, account.id, current.revision, current.key, serverFolderId);
-      setResult(receipt);
-      if (receipt.state === "pending") setUncertain(true);
-      else {
-        operation.current = null; setUncertain(false);
-        if (receipt.state === "failed") setError(errorMessage(new ApiError(503, receipt.errorCode ?? "normal_sync_interrupted")));
-        await refresh();
-      }
-    } catch (failure) {
-      if (!mounted.current) return;
-      setError(errorMessage(failure));
-      if (!reconcile && !uncertain && normalSyncRejectedBeforeReservation(failure)) { operation.current = null; setUncertain(false); }
-      else setUncertain(true);
-    } finally { busy.current = false; if (mounted.current) setPending(false); }
-  }
-  return { page, pageIds, listRevision, reading, message, history, result, pending, uncertain, error, readError, refresh, more, open, synchronize };
+  return { page, pageIds, listRevision, reading, message, history, error: [syncError, error].filter(Boolean).join("；"), readError, refresh, more, open, ...sync };
 }

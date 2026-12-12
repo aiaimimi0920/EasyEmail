@@ -18,6 +18,15 @@ test("sync receipt requires exact account, folder, revision, key and state invar
   const row = { id: crypto.randomUUID(), accountId: account, serverFolderId: folder, requestKey: key, accountRevision: 2,
     state: "pending", createdAt: 1793419200, finishedAt: null, errorCode: null, result: null };
   assert.deepEqual(checked(row, account, 2, key, folder), row);
+  const result = { batchId: crypto.randomUUID(), accountRevision: 2, epochId: crypto.randomUUID(), stored: 3,
+    cursor: { uidValidity: "42", afterUid: 5 }, skipped: [], reset: false, complete: false };
+  const committed = { ...row, state: "committed", finishedAt: row.createdAt, result };
+  assert.deepEqual(checked(committed, account, 2, key, folder), committed);
+  const missing = { uid: 4, reason: "message_missing" };
+  for (const patch of [{ epochId: null }, { batchId: [] }, { accountRevision: 1 }, { skipped: [missing] },
+    { stored: 1, skipped: [missing, missing] }]) {
+    assert.throws(() => checked({ ...committed, result: { ...result, ...patch } }, account, 2, key, folder), /normal_sync_response_invalid/);
+  }
   for (const patch of [{ state: undefined }, { state: "unknown" }, { accountId: crypto.randomUUID() }, { serverFolderId: "b".repeat(64) },
     { requestKey: crypto.randomUUID() }, { accountRevision: 3 }, { result: {} }, { finishedAt: 1 }]) {
     assert.throws(() => checked({ ...row, ...patch }, account, 2, key, folder), error => error.message === "normal_sync_response_invalid");
