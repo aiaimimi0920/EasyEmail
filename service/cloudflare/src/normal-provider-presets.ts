@@ -1,6 +1,7 @@
 import type { Env } from "./contracts";
 import { HttpError, json } from "./http";
-import { imapEndpoints, type ImapEndpoint } from "./normal-account-input";
+import { legacyGmail, type ImapEndpoint } from "./normal-account-input";
+import { connectableEndpoints } from "./google-oauth-config";
 import {
   detectMailProviderPreset,
   listMailProviderPresets,
@@ -11,9 +12,9 @@ import {
 const PUBLIC_DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const PRIVATE_DOMAIN_RE = /(?:\.home\.arpa$|(?:^|\.)(?:localhost|local|localdomain|internal|lan|home|onion|invalid|test|example)$)/;
 
-function safeImapEndpoints(env: Env): ImapEndpoint[] {
+async function safeImapEndpoints(env: Env): Promise<ImapEndpoint[]> {
   try {
-    return imapEndpoints(env);
+    return (await connectableEndpoints(env)).filter(endpoint => !legacyGmail(endpoint));
   } catch {
     return [];
   }
@@ -63,10 +64,15 @@ async function resolvePublicMxRecordsOverDoh(domain: string): Promise<MailMxReco
   }
 }
 
-export function getCloudflareProviderPresetsResponse(env: Env): Response {
-  const endpoints = safeImapEndpoints(env);
+function mailGuide(preset: MailProviderPreset) {
+  return preset.id !== "gmail" ? preset : { ...preset, supportsAppPassword: false, badgeText: "Google OAuth 2.0",
+    subtitle: "仅授权 Gmail", guideSummary: "在 Google 确认 Gmail 权限，无需应用专用密码。",
+    steps: ["使用邮箱主地址添加账号", "前往 Google 确认授权", "返回后同步收件，按需启用 SMTP 发信"] };
+}
+export async function getCloudflareProviderPresetsResponse(env: Env): Promise<Response> {
+  const endpoints = await safeImapEndpoints(env);
   const items = listMailProviderPresets(false).map((preset) => ({
-    ...preset,
+    ...mailGuide(preset),
     matchedEndpointId: matchConfiguredEndpointId(preset, endpoints),
   }));
   return json({ items });
@@ -87,7 +93,7 @@ export async function detectCloudflareProviderPresetResponse(request: Request, e
     throw new HttpError(400, "invalid_filter");
   }
 
-  const endpoints = safeImapEndpoints(env);
+  const endpoints = await safeImapEndpoints(env);
   let preset = detectMailProviderPreset(rawEmail);
   let mxRecords: MailMxRecordInput[] = [];
   if (!preset) {
@@ -96,7 +102,7 @@ export async function detectCloudflareProviderPresetResponse(request: Request, e
   }
   const matchedEndpointId = matchConfiguredEndpointId(preset, endpoints);
   return json({
-    preset: preset ?? null,
+    preset: preset ? mailGuide(preset) : null,
     matchedEndpointId,
     mxExchanges: mxRecords.slice(0, 5).map((r) => r.exchange),
   });

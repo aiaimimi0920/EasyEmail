@@ -1,7 +1,8 @@
 import type { Env, Identity } from "./contracts";
 import { HttpError, json, pageOptions, readJson } from "./http";
 import { requireOrigin, requireScope } from "./identity";
-import { normalAccountInput, imapEndpoints } from "./normal-account-input";
+import { normalAccountInput } from "./normal-account-input";
+import { connectableEndpoints } from "./google-oauth-config";
 import { normalAccountView, type NormalAccount } from "./normal-account-model";
 import { mutateNormalAccount, normalAccount } from "./normal-account-store";
 import { testNormalAccount } from "./normal-account-test";
@@ -18,7 +19,7 @@ export async function normalAccountRoute(request: Request, env: Env, identity: I
   if (isNormalInboxPath(path)) return normalInboxRoute(request, env, identity);
   if (request.method === "GET") {
     requireScope(identity, "mail-accounts:read");
-    if (path.endsWith("/endpoints")) return json({ items: imapEndpoints(env) });
+    if (path.endsWith("/endpoints")) return json({ items: await connectableEndpoints(env) });
     if (path.endsWith("/presets")) return getCloudflareProviderPresetsResponse(env);
     if (path.endsWith("/detect-preset")) return detectCloudflareProviderPresetResponse(request, env);
     const id = /^\/api\/v1\/normal-accounts\/([0-9a-f-]{36})$/.exec(path)?.[1];

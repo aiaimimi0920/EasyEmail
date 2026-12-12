@@ -10,7 +10,7 @@ await build({ stdin: { contents: "export * from './google-oauth-http'; export * 
   resolveDir: fileURLToPath(new URL("../src/", import.meta.url)), sourcefile: "google-module.ts" }, bundle: true, outfile, format: "esm", platform: "node" });
 export const module = await import(pathToFileURL(outfile));
 export const config = { clientId: "synthetic.apps.googleusercontent.com", clientSecret: "synthetic-client-secret", redirectUri: "https://app.example.test/oauth/google/callback", hash: "synthetic" };
-export const tokenBody = () => ({ access_token: "ya29.synthetic-access", refresh_token: "1//synthetic-refresh", token_type: "Bearer", expires_in: 3600, scope: "openid email https://mail.google.com/" });
+export const tokenBody = () => ({ access_token: "ya29.synthetic-access", refresh_token: "1//synthetic-refresh", token_type: "Bearer", expires_in: 3600, scope: "https://mail.google.com/" });
 export async function mockedFetch(work, stub) {
   const original = globalThis.fetch; globalThis.fetch = stub;
   try { return await work(); } finally { globalThis.fetch = original; }

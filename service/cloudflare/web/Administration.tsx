@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, dateText, errorMessage, type Page } from "./api";
 import { type Audit, type Overview, type ProviderState } from "./admin-api";
 import { ProviderEditor } from "./ProviderEditor";
+import { GoogleMailSettings } from "./GoogleMailSettings";
 
 const labels: Record<string, string> = {
   users: "用户", mailboxes: "邮箱", messages: "保留邮件", outgoing: "发送请求", providers: "供应商实例",
@@ -37,6 +38,7 @@ export function Administration() {
   }
 
   return <section aria-label="平台管理">
+    <GoogleMailSettings />
     <h2>供应商管理</h2>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}{status && <Notice role="status" tone="info">{status}</Notice>}
     <div className="row"><Button variant="primary" disabled={pending || editing !== undefined} onClick={() => setEditing(null)} wrap>新增供应商</Button>

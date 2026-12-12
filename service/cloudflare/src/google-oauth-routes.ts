@@ -37,9 +37,10 @@ export async function googleOAuthRoute(request: Request, env: Env, identity: Ide
     requireScope(identity, target.scope === "agent" ? "agent-accounts:read" : "mail-accounts:read");
     const accountId = path.split("/")[4], account = await target.account(env, identity.userId, accountId);
     if (!account || account.deleted_at !== null || account.authentication !== "google-oauth2") throw new HttpError(404, "not_found");
-    const grant = account.oauth_grant_id ? await env.DB.prepare(`SELECT state FROM ${target.grants} WHERE id=? AND user_id=? AND account_id=?`)
-      .bind(account.oauth_grant_id, identity.userId, accountId).first<{ state: string }>() : null;
-    return json({ state: grant?.state ?? "not_authorized", accountRevision: account.revision, remoteRevocation: "not_requested" });
+    const grant = account.oauth_grant_id ? await env.DB.prepare(`SELECT state,config_hash FROM ${target.grants} WHERE id=? AND user_id=? AND account_id=?`)
+      .bind(account.oauth_grant_id, identity.userId, accountId).first<{ state: string; config_hash: string }>() : null;
+    const state = grant?.state === "active" && grant.config_hash !== (await googleConfig(env)).hash ? "reauthorize" : grant?.state;
+    return json({ state: state ?? "not_authorized", accountRevision: account.revision, remoteRevocation: "not_requested" });
   }
   requireSession(identity, request, env);
   if (request.method !== "POST" || path.endsWith("/status")) throw new HttpError(405, "method_not_allowed");

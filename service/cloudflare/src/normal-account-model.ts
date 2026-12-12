@@ -4,7 +4,10 @@ export interface NormalAccount {
   test_token: string | null; test_lease_until: number | null; tested_at: number | null; test_error: string | null;
   inbox_uid_validity: string | null; inbox_messages: number | null; created_at: number; updated_at: number;
   authentication: "password" | "google-oauth2"; oauth_grant_id: string | null; oauth_flow_id: string | null;
+  gmail_cache_endpoint?: string | null;
 }
+export const cacheEndpoint = (row: NormalAccount) =>
+  row.authentication === "google-oauth2" && row.gmail_cache_endpoint ? row.gmail_cache_endpoint : row.endpoint_hash;
 export interface NormalOperation {
   id: string; user_id: string; request_key: string; account_id: string; request_hash: string;
   revision: number | null; deleted: number; completed_at: number | null;

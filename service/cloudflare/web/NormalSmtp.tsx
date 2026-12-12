@@ -59,7 +59,7 @@ export function NormalSmtp({ account, disabled, onBusy, reply, replyGuard, onRep
     <Button disabled={disabled || locked} onClick={async () => {
       if (!dirty || (await confirm("刷新将丢弃未保存的 SMTP 配置，确认刷新？"))) setRefreshRevision(value => value + 1);
     }} variant="quiet" wrap>刷新 SMTP 配置</Button>
-    {config && <><p>SMTP 凭据：{config.credentialConfigured ? "已加密保存" : "未保存"} · 版本 {config.revision}</p>
+    {config && endpoints.length > 0 && <><p>SMTP 凭据：{config.credentialConfigured ? "已加密保存" : "未保存"} · 版本 {config.revision}</p>
       {!config.current && config.revision > 0 && <Notice role="status" tone="info">{oauth ? "账号版本已变化，请重新保存 SMTP 授权配置" : "账号版本已变化，请重新提供 SMTP 应用密码并保存"}</Notice>}
       <form onSubmit={event => void save(event)} onChange={() => setDirty(true)}>
         <Field label="SMTP 服务器"><Select value={endpointId} disabled={disabled || locked} onChange={event => setEndpointId(event.target.value)} required>

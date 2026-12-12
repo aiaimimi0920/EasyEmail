@@ -11,14 +11,17 @@ PROVIDER_FIELDS = {'id', 'type', 'baseUrl', 'domains', 'sendTransport', 'sendRec
 IMAP_FIELDS = {'id', 'label', 'hostname', 'port', 'security', 'authentication'}
 SMTP_FIELDS = IMAP_FIELDS | {'recipients'}
 
-# Application-owned receive policy, bound to the entire approved easyemail-main
+# Application-owned Gmail policy, bound to the entire approved easyemail-main
 # resource inventory and settings. The SpringBok request itself stays immutable.
 GMAIL_INSTANCE_DIGEST = '2c2b55aa404727a82233be2da2fa1b8a58a330a592471df3fcc14fafb36bf3a9'
 GMAIL_IMAP = dict(id='gmail', label='Gmail', hostname='imap.gmail.com', port=993, security='tls', authentication='password')
+GMAIL_OAUTH = dict(id='gmail-oauth', label='Gmail OAuth', hostname='imap.gmail.com', port=993, security='tls', authentication='google-oauth2')
+GMAIL_SMTP = dict(id='gmail-oauth', label='Gmail OAuth', hostname='smtp.gmail.com', port=465, security='tls',
+                  authentication='google-oauth2', recipients=['*'])
 
 
 def gmail_receive_policy(value):
-    return (not isolated(value) and value['settings']['imapEndpoints'] == []
+    return (not isolated(value) and value['settings']['imapEndpoints'] == [] and value['settings']['smtpEndpoints'] == []
             and digest(value) == GMAIL_INSTANCE_DIGEST)
 
 
@@ -98,7 +101,9 @@ def descriptor(value):
     if isolated(value):
         result['acceptance'] = {'workersDev': True}
     elif gmail_receive_policy(value):
-        result['platform']['imapEndpoints'] = [GMAIL_IMAP.copy()]
+        # The old endpoint is for existing encrypted credentials only. OAuth is configured in the admin vault.
+        result['platform']['imapEndpoints'] = [GMAIL_OAUTH.copy(), GMAIL_IMAP.copy()]
+        result['platform']['smtpEndpoints'] = [copy.deepcopy(GMAIL_SMTP)]
     return result
 
 

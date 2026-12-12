@@ -1,12 +1,12 @@
 import type { Env } from "./contracts";
 import { HttpError } from "./http";
-import type { NormalAccount } from "./normal-account-model";
+import { cacheEndpoint, type NormalAccount } from "./normal-account-model";
 import type { ImapCursor } from "./normal-imap-read";
 import { tokenHash } from "./security";
 import type { FolderInboxTarget, ReceiveFence } from "./normal-folder-inbox-target";
 
 export const normalInboxSourceHash = (account: NormalAccount) => tokenHash(JSON.stringify([
-  "normal-inbox-v1", account.endpoint_hash, account.username, account.email_address, "INBOX",
+  "normal-inbox-v1", cacheEndpoint(account), account.username, account.email_address, "INBOX",
 ]));
 
 export interface InboxState {

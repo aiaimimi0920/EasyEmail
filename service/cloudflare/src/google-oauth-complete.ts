@@ -1,7 +1,8 @@
 import { unixNow, type Env, type Identity } from "./contracts";
 import { HttpError } from "./http";
 import { openVault, sealVault } from "./mailbox-vault";
-import { imapEndpoint } from "./normal-account-input";
+import { googleDestination } from "./google-oauth-endpoint";
+import { clientFence } from "./google-mail-client";
 import { googleTargets, googleAccountStatements, type GoogleTarget } from "./google-oauth-target";
 import { tokenHash } from "./security";
 import { googleConfig } from "./google-oauth-config";
@@ -26,10 +27,10 @@ export async function completeGoogleOAuth(env: Env, identity: Identity, state: s
     if (denied || !code) throw new HttpError(409, "google_oauth_denied");
     const config = await googleConfig(env), account = await target.account(env, identity.userId, row.account_id);
     if (!account || account.deleted_at !== null || account.revision !== row.account_revision || account.oauth_flow_id !== row.id
-      || account.authentication !== "google-oauth2" || row.config_hash !== config.hash) throw new HttpError(409, "google_oauth_account_mismatch");
-    const endpoint = await imapEndpoint(env, account.endpoint_id);
-    if (endpoint.authentication !== "google-oauth2" || endpoint.hash !== account.endpoint_hash) throw new HttpError(409, "imap_endpoint_changed");
-    const secret = await openVault<{ verifier: string }>(env, attemptContext(row.id, identity.userId, target.scope), row.secret_cipher);
+      || row.config_hash !== config.hash) throw new HttpError(409, "google_oauth_account_mismatch");
+    const endpoint = await googleDestination(env, account, target), client = clientFence(config.revision);
+    const secret = await openVault<{ verifier: string; endpointId: string }>(env, attemptContext(row.id, identity.userId, target.scope), row.secret_cipher);
+    if (endpoint.id !== secret.endpointId) throw new HttpError(409, "imap_endpoint_changed");
     const tokens = await exchangeGoogleCode(config, code, secret.verifier, account.email_address);
     const id = crypto.randomUUID(), now = unixNow(), grant = { id, user_id: identity.userId, account_id: account.id,
       endpoint_hash: endpoint.hash, username: account.username, email_address: account.email_address, config_hash: config.hash };
@@ -40,9 +41,14 @@ export async function completeGoogleOAuth(env: Env, identity: Identity, state: s
       env.DB.prepare(`INSERT INTO ${target.grants}(id,user_id,account_id,config_hash,endpoint_hash,username,email_address,state,version,secret_cipher,expires_at,created_at,updated_at)
         SELECT ?,?,?,?,?,?,?,'active',1,?,?,?,? WHERE ${googleSessionSql}
         AND EXISTS (SELECT 1 FROM ${target.attempts} WHERE id=? AND state='exchanging' AND claim=? AND exchange_until>unixepoch() AND expires_at>unixepoch())
-        AND EXISTS (SELECT 1 FROM ${target.accounts} WHERE id=? AND user_id=? AND revision=? AND oauth_flow_id=? AND deleted_at IS NULL AND authentication='google-oauth2')`)
+        AND EXISTS (SELECT 1 FROM ${target.accounts} WHERE id=? AND user_id=? AND revision=? AND oauth_flow_id=? AND deleted_at IS NULL
+          AND authentication=? AND endpoint_hash=? AND username=? AND email_address=?) AND ${client.sql}`)
         .bind(id, identity.userId, account.id, config.hash, endpoint.hash, account.username, account.email_address, cipher, tokens.expiresAt, now, now,
-          ...googleSessionValues(identity), row.id, claim, account.id, identity.userId, row.account_revision, row.id),
+          ...googleSessionValues(identity), row.id, claim, account.id, identity.userId, row.account_revision, row.id,
+          account.authentication, account.endpoint_hash, account.username, account.email_address, ...client.values),
+      ...(account.authentication === "password" ? [env.DB.prepare(`UPDATE normal_accounts SET gmail_cache_endpoint=endpoint_hash,
+          authentication='google-oauth2',endpoint_id=?,endpoint_hash=? WHERE id=? AND user_id=? AND ${installed}`)
+        .bind(endpoint.id, endpoint.hash, account.id, identity.userId, id)] : []),
       ...googleAccountStatements(env, target, account, id, reference, now, installed, id),
       env.DB.prepare(`UPDATE ${target.grants} SET state='disconnected',secret_cipher=NULL,version=version+1,refresh_claim=NULL,refresh_until=NULL,updated_at=?
         WHERE user_id=? AND account_id=? AND id<>? AND ${installed}`).bind(now, identity.userId, account.id, id, id),

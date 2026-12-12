@@ -12,6 +12,8 @@ test("Google OAuth creates a disabled account without a fake password and instal
     const key = crypto.randomUUID(), started = await f.start(1, key); assert.equal(started.status, 200, started.text);
     const url = new URL(started.body.authorizationUrl), state = url.searchParams.get("state");
     assert.equal(url.origin + url.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
+    assert.deepEqual(url.searchParams.getAll("scope"), ["https://mail.google.com/"]);
+    assert.equal(url.searchParams.get("include_granted_scopes"), "false");
     assert.equal(url.searchParams.get("code_challenge_method"), "S256"); assert.equal(url.searchParams.get("access_type"), "offline");
     assert.equal(url.searchParams.get("redirect_uri"), f.h.appOrigin + "/oauth/google/callback");
     assert.equal((await f.start(1, key)).body.authorizationUrl, url.href); assert.equal(f.calls.length, 0);

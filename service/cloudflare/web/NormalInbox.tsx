@@ -48,7 +48,7 @@ export function NormalInbox({ account, visible, disabled, onBusy, onAggregate }:
       {folderOptions(folders).map(({ folder, path }) => <option key={folder.id} value={`custom:${folder.id}`}>{path}</option>)}</Select></Field>}
     {state.error && <Notice role="alert" tone="danger">{state.error}</Notice>}
     {onAggregate && state.result?.errorCode === "imap_auth_failed" &&
-      <p>点击上方「管理邮箱」，更新应用密码或重新授权后再同步。</p>}
+      <p>请在「管理邮箱」中检查连接或重新授权后再同步。</p>}
     {state.result?.state === "pending" && <Notice role="status" tone="info">同步处理中，请核对原请求</Notice>}
     {result && <Notice role="status" tone="info">本批保存 {result.stored} 封 · 跳过 {result.skipped.length} 封 · {result.complete ? "已检查到本次快照末尾" : "仍有未检查邮件"}</Notice>}
     {result?.skipped.length ? <ul>{result.skipped.map(row => <li key={row.uid}>UID {row.uid}：{row.reason === "message_too_large" ? "超过单封大小限制" : "读取时邮件已不存在"}</li>)}</ul> : null}

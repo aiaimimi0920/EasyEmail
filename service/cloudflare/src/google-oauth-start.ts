@@ -1,7 +1,7 @@
 import { unixNow, type Env, type Identity } from "./contracts";
 import { HttpError } from "./http";
 import { credentialRequestHash, openVault, sealVault } from "./mailbox-vault";
-import { imapEndpoint } from "./normal-account-input";
+import { googleDestination } from "./google-oauth-endpoint";
 import { googleTargets, googleFlowStatement, type GoogleTarget } from "./google-oauth-target";
 import { rateLimit } from "./rate-limits";
 import { tokenHash } from "./security";
@@ -26,21 +26,19 @@ export async function startGoogleOAuth(env: Env, identity: Identity, accountId: 
   const account = await target.account(env, identity.userId, accountId);
   if (!account || account.deleted_at !== null) throw new HttpError(404, "not_found");
   if (account.revision !== revision) throw new HttpError(409, target.changed);
-  const endpoint = await imapEndpoint(env, account.endpoint_id);
-  if (account.authentication !== "google-oauth2" || endpoint.authentication !== "google-oauth2" || account.endpoint_hash !== endpoint.hash
-    || account.username !== account.email_address) throw new HttpError(409, "google_oauth_account_mismatch");
+  const endpoint = await googleDestination(env, account, target);
   await rateLimit(env, "google-oauth-start", identity.userId, 5);
   const id = crypto.randomUUID(), state = randomOAuthValue(), verifier = randomOAuthValue(), now = unixNow(), expires = now + 600;
-  const cipher = await sealVault(env, attemptContext(id, identity.userId, target.scope), { state, verifier });
+  const cipher = await sealVault(env, attemptContext(id, identity.userId, target.scope), { state, verifier, endpointId: endpoint.id });
   const digest = await credentialRequestHash(env, context, payload), stateHash = await tokenHash(state);
   const inserted = `EXISTS (SELECT 1 FROM ${target.attempts} WHERE id=? AND state='pending')`;
   const writes = await env.DB.batch([
     env.DB.prepare(`INSERT INTO ${target.attempts}(id,user_id,account_id,session_hash,request_key,request_hash,account_revision,config_hash,state_hash,secret_cipher,state,created_at,expires_at)
       SELECT ?,?,?,?,?,?,?,?,?,?,'pending',?,? WHERE ${googleSessionSql}
-      AND EXISTS (SELECT 1 FROM ${target.accounts} WHERE id=? AND user_id=? AND revision=? AND deleted_at IS NULL AND authentication='google-oauth2')
+      AND EXISTS (SELECT 1 FROM ${target.accounts} WHERE id=? AND user_id=? AND revision=? AND deleted_at IS NULL AND authentication=? AND endpoint_hash=?)
       AND (SELECT COUNT(*) FROM ${target.attempts} WHERE user_id=?)<1000 ON CONFLICT(user_id,request_key) DO NOTHING`)
       .bind(id, identity.userId, accountId, identity.credentialId, key, digest, revision, config.hash, stateHash, cipher, now, expires,
-        ...googleSessionValues(identity), accountId, identity.userId, revision, identity.userId),
+        ...googleSessionValues(identity), accountId, identity.userId, revision, account.authentication, account.endpoint_hash, identity.userId),
     googleFlowStatement(env, target, accountId, identity.userId, id, inserted),
     env.DB.prepare(`UPDATE ${target.attempts} SET state='failed',error_code='google_oauth_superseded',secret_cipher=NULL
       WHERE user_id=? AND account_id=? AND id<>? AND state IN ('pending','exchanging') AND ${inserted}`).bind(identity.userId, accountId, id, id),

@@ -1,7 +1,8 @@
 import type { Env, Identity } from "./contracts";
 import { HttpError, json, pageOptions, readJson } from "./http";
 import { requireScope, requireWriteScope } from "./identity";
-import { imapEndpoints } from "./normal-account-input";
+import { legacyGmail } from "./normal-account-input";
+import { connectableEndpoints } from "./google-oauth-config";
 import { agentAccountCommand } from "./agent-account-input";
 import { AGENT_ACCOUNT_UUID, agentAccountView, type AgentAccount } from "./agent-account-model";
 import { agentAccount, agentAccountOperation, completedAgentAccountOperation, mutateAgentAccount } from "./agent-account-store";
@@ -28,7 +29,7 @@ export async function agentAccountRoute(request: Request, env: Env, identity: Id
   if (request.method === "GET") {
     if (path.endsWith("/endpoints")) {
       if (url.search) throw new HttpError(400, "invalid_filter");
-      return json({ items: imapEndpoints(env) });
+      return json({ items: (await connectableEndpoints(env)).filter(row => !legacyGmail(row)) });
     }
     if (match && !match[2]) {
       if (url.search) throw new HttpError(400, "invalid_filter");

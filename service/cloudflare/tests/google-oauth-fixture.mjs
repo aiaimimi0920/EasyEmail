@@ -8,9 +8,9 @@ export const googleImap = { id: "google", label: "Google OAuth", hostname: "imap
 export const googleSmtp = { id: "google", label: "Google OAuth SMTP", hostname: "smtp.gmail.com", port: 465, recipients: ["*"], authentication: "google-oauth2" };
 export async function googleFixture(browser = false, mail = false, options = {}) {
   const calls = [], unexpected = [], opens = [], sessions = new Map(), mailModes = { imap: {}, smtp: {} }; let mode = "normal", gate = null;
-  const h = await createHarness({ GOOGLE_OAUTH_CLIENT_ID: "synthetic.apps.googleusercontent.com", GOOGLE_OAUTH_CLIENT_SECRET: "synthetic-client-secret",
+  const h = await createHarness({ ...(!options.adminClient && { GOOGLE_OAUTH_CLIENT_ID: "synthetic.apps.googleusercontent.com", GOOGLE_OAUTH_CLIENT_SECRET: "synthetic-client-secret" }),
     MAILBOX_KEYRING: JSON.stringify({ active: "k1", keys: { k1: "c5".repeat(32) } }),
-    IMAP_ENDPOINTS: JSON.stringify([googleImap]), SMTP_ENDPOINTS: JSON.stringify([googleSmtp]) }, browser, null,
+    IMAP_ENDPOINTS: JSON.stringify(options.imap ?? [googleImap]), SMTP_ENDPOINTS: JSON.stringify([googleSmtp]) }, browser, null,
     options.worker ?? (mail ? new URL("./google-oauth-test-worker.ts", import.meta.url) : null), {
     outboundService: async request => {
       const url = new URL(request.url);
@@ -38,10 +38,10 @@ export async function googleFixture(browser = false, mail = false, options = {})
         if (mode === "redirect") return new Response(null, { status: 302, headers: { location: "https://evil.invalid/token" } });
         return Response.json({ access_token: ACCESS, ...(mode === "no-refresh" ? {} : { refresh_token: mode === "rotate" ? REFRESH + "-rotated" : REFRESH }),
           expires_in: ["short", "rotate", "no-refresh"].includes(mode) ? 60 : 3600, token_type: "Bearer",
-          scope: mode === "missing-scope" ? "openid email" : "openid email https://mail.google.com/" });
+          scope: mode === "missing-scope" ? "openid email" : mode === "extra-scope" ? "https://mail.google.com/ openid" : "https://mail.google.com/" });
       }
-      if (url.href === "https://openidconnect.googleapis.com/v1/userinfo" && request.method === "GET")
-        return Response.json({ sub: "synthetic-google-subject", email: mode === "wrong-email" ? "other@example.test" : EMAIL, email_verified: mode !== "unverified" });
+      if (url.href === "https://gmail.googleapis.com/gmail/v1/users/me/profile?fields=emailAddress" && request.method === "GET")
+        return Response.json(mode === "unverified" ? {} : { emailAddress: mode === "wrong-email" ? "other@example.test" : EMAIL });
       unexpected.push(request.url); return new Response("unexpected external request", { status: 502 });
     }, ...(mail ? { r2Buckets: { INBOX: "google-inbox", OUTBOX: "google-outbox" } } : {}),
   }, mail ? { plugins: [{ name: "synthetic-google-mail-only", setup(build) {

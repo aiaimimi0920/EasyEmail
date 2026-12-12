@@ -8,17 +8,19 @@ test("fixed Google endpoints use form encoding, one bounded signal, verified ide
   const result = await mockedFetch(() => m.exchangeGoogleCode(config, "code+/=&", "synthetic-verifier", "alice@example.test"), async (url, options) => {
     requests.push({ url, options }); assert.equal(options.redirect, "manual");
     if (requests.length === 1) return Response.json(tokenBody());
-    return Response.json({ sub: "123456", email: "alice@example.test", email_verified: true });
+    return Response.json({ emailAddress: "Alice@example.test" });
   });
-  assert.equal(result.subject, "123456"); assert.equal(requests.length, 2);
-  assert.deepEqual(requests.map(r => r.url), [m.GOOGLE_TOKEN, m.GOOGLE_USERINFO]);
+  assert.equal(result.subject, "alice@example.test"); assert.equal(requests.length, 2);
+  assert.deepEqual(requests.map(r => r.url), [m.GOOGLE_TOKEN, "https://gmail.googleapis.com/gmail/v1/users/me/profile?fields=emailAddress"]);
+  assert.equal(requests[1].options.headers.authorization, "Bearer " + tokenBody().access_token);
   const form = new URLSearchParams(requests[0].options.body); assert.equal(form.get("code"), "code+/=&"); assert.equal(form.get("client_secret"), config.clientSecret);
   assert.equal(requests[0].options.signal, requests[1].options.signal);
 });
 
 test("invalid Google token contracts fail before identity fetch and never retry", async () => {
   for (const change of [{ access_token: "bad\nsecret" }, { refresh_token: undefined }, { token_type: "MAC" }, { expires_in: 0 },
-    { expires_in: 9007199254740991 }, { scope: "openid email" }, { scope: undefined }, { refresh_token_expires_in: 9007199254740991 }]) {
+    { expires_in: 9007199254740991 }, { scope: "openid email" }, { scope: undefined }, { refresh_token_expires_in: 9007199254740991 },
+    { scope: "https://mail.google.com/ https://www.googleapis.com/auth/drive" }, { scope: "openid email https://mail.google.com/" }]) {
     let calls = 0;
     await mockedFetch(() => assert.rejects(m.exchangeGoogleCode(config, "code", "verifier", "alice@example.test"), e => e.code === "google_oauth_token_invalid"),
       async () => { calls++; return Response.json({ ...tokenBody(), ...change }); });
