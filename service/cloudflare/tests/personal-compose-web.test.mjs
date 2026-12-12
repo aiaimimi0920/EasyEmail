@@ -67,6 +67,60 @@ test("main compose uses the only personal identity, keeps text across views and 
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
 });
 
+test("polish is bound to the exact personal draft and never overwrites later edits or sends mail", async ctx => {
+  const t = await normalQueueFixture(true); await t.configure();
+  const page = await open(ctx, t), editor = personal(page);
+  const destination = "https://model.example.test/v1", calls = [];
+  await page.route("**/api/v1/ai/config", route => route.fulfill({ json: {
+    config: { revision: 3, analysisDestination: destination },
+  } }));
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/v1/ai/analyze", async route => {
+    calls.push(route.request().postDataJSON());
+    const index = calls.length;
+    if (index === 1) await waiting;
+    const polishedText = index === 4 ? "联系 [REDACTED_EMAIL]" : index === 5 ? "长".repeat(6001) : "建议 " + index;
+    return route.fulfill({ json: { result: { kind: "polish", polishedText } } });
+  });
+  await compose(page); await fill(editor, true);
+  const body = field(editor, "普通邮件正文"), subject = field(editor, "普通邮件主题");
+  await editor.getByText("AI 润色", { exact: true }).click();
+  const consent = editor.getByRole("checkbox", { name: /确认将当前草稿/ });
+  const apply = button(editor, "应用润色文本到草稿");
+  async function polish() {
+    await consent.check();
+    await button(editor, "生成润色建议").click();
+    await button(page.getByRole("alertdialog").filter({ hasText: destination }), "确认").click();
+  }
+  try {
+    await Promise.all([page.waitForRequest("**/api/v1/ai/analyze"), polish()]);
+    await body.fill("我刚写的新正文");
+    assert.equal(await consent.isChecked(), false);
+  } finally { release(); }
+  await polish();
+  await editor.getByText("建议 2", { exact: true }).waitFor();
+  assert.equal(await body.inputValue(), "我刚写的新正文");
+  await subject.fill("换了主题");
+  assert.equal(await apply.count(), 0);
+  assert.equal(await consent.isChecked(), false);
+  await polish(); await apply.click();
+  assert.equal(await body.inputValue(), "建议 3");
+  assert.equal(await apply.count(), 0);
+  assert.equal(await consent.isChecked(), false);
+  assert.deepEqual(calls.map(c => c.text), ["下午三点，老地方见。", "我刚写的新正文", "我刚写的新正文"]);
+  await polish();
+  await editor.getByText(/建议含脱敏标记/).waitFor();
+  assert.equal(await apply.count(), 0);
+  await polish();
+  await editor.getByText(/建议超过正文长度限制/).waitFor();
+  assert.equal(await apply.count(), 0);
+  assert.equal(await body.inputValue(), "建议 3");
+  assert.ok(calls.every(c => Object.keys(c).sort().join() === "consentConfirmed,destination,expectedRevision,task,text"));
+  assert.ok(calls.every(c => c.destination === destination && c.expectedRevision === 3 && c.consentConfirmed === true));
+  assert.equal(t.opens.length, 0);
+});
+
 test("compose does not silently enable outgoing service or require IMAP endpoint discovery", async ctx => {
   const t = await normalQueueFixture(true), page = await open(ctx, t), writes = [];
   await page.route("**/normal-accounts/endpoints", route => route.fulfill({ status: 503 }));

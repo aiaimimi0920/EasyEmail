@@ -174,7 +174,7 @@ export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, 
         onChange={attachments => { setAssetsReady(!attachments.length); update({ attachments }); }} onReady={setAssetsReady}
         onLock={value => { uploadBusy.current = value; setUploadLocked(value); }} />
       <RichComposeToolbar text={draft.text} disabled={disabled || locked} onUpdateText={nextText => update({ text: nextText })} />
-      <ComposeInlineAiHelper text={draft.text} disabled={disabled || locked} onApplyPolished={nextText => update({ text: nextText })} />
+      <ComposeInlineAiHelper draft={draft} disabled={disabled || locked} onApplyPolished={nextText => update({ text: nextText })} />
     </div>
     </div>
     <aside className="compose-library" aria-label="个人草稿与发送记录">

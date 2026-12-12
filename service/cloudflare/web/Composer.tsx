@@ -165,7 +165,7 @@ export function Composer({ visible, request }: { visible: boolean; request: Comp
         <Field label="邮件主题"><Input id={`${ids}-subject`} value={draft.subject} maxLength={200} required disabled={editingLocked} onChange={(event) => update({ subject: event.target.value })} /></Field>
         <Field label="纯文本正文"><Textarea id={`${ids}-text`} value={draft.text} maxLength={6000} required disabled={editingLocked} onChange={(event) => update({ text: event.target.value })} /></Field>
         <RichComposeToolbar text={draft.text} disabled={editingLocked} onUpdateText={(nextText) => update({ text: nextText })} />
-        <ComposeInlineAiHelper text={draft.text} disabled={editingLocked} onApplyPolished={(nextText) => update({ text: nextText })} />
+        <ComposeInlineAiHelper draft={draft} disabled={editingLocked} onApplyPolished={(nextText) => update({ text: nextText })} />
         <OutboxAttachments value={draft.attachments ?? []} disabled={locked || pending || cloud.pending} supported={!!capability?.attachmentSend}
           onChange={attachments => { setAssetsReady(!attachments.length); update({ attachments }); }} onReady={setAssetsReady}
           onLock={value => { uploadBusy.current = value; setUploadLocked(value); setConfirmed(false); }} />
