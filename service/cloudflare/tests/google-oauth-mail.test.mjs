@@ -27,6 +27,16 @@ test("Google grant drives real IMAP test, inbox sync and SMTP API without exposi
   } finally { await f.close(); }
 });
 
+test("refresh cannot widen a Gmail-only grant or forward unexpected tokens to a socket", async () => {
+  const f = await googleFixture(false, true);
+  try {
+    f.mode("short"); await f.authorize(); f.mode("extra-scope");
+    assert.equal((await check(f)).body.error.code, "google_oauth_token_invalid");
+    assert.equal((await check(f)).body.error.code, "google_oauth_reauthorization_required");
+    assert.equal(f.opens.length, 0);
+  } finally { await f.close(); }
+});
+
 test("one refresh owner spans IMAP and SMTP and no SMTP reservation is made by a competing refresh", async () => {
   const f = await googleFixture(false, true); let gate, pending;
   try {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, errorMessage, type Page } from "./api";
 import type { ImapEndpoint, NormalAccount, NormalWrite } from "./normal-accounts";
+import { openGoogleConsent } from "./google-oauth-return";
 
 export function useNormalAccounts(view: "home" | "normal" | null, authorizedId?: string) {
   const [page, setPage] = useState<Page<NormalAccount> | null>(null), [endpoints, setEndpoints] = useState<ImapEndpoint[] | null>(null);
@@ -38,7 +39,7 @@ export function useNormalAccounts(view: "home" | "normal" | null, authorizedId?:
     if (busy.current || (operation.current && next)) return;
     if (next) { operation.current = { ...next, uncertain: false }; setConnecting(fromWizard); }
     const current = operation.current; if (!current) return;
-    generation.current++; busy.current = true; setPending(true); setError(""); setNotice("");
+    const owner = ++generation.current; busy.current = true; setPending(true); setError(""); setNotice("");
     try {
       const result = await api<{ account: NormalAccount }>(current.path, current.method, current.body, { "idempotency-key": current.key });
       if (!result?.account || current.path !== `/normal-accounts/${result.account.id}` || typeof result.account.deleted !== "boolean") {
@@ -47,6 +48,15 @@ export function useNormalAccounts(view: "home" | "normal" | null, authorizedId?:
       operation.current = null; setUnconfirmed(false);
       setSelected(result.account.deleted ? null : result.account); setNewId(crypto.randomUUID());
       setNotice(result.account.deleted ? "已移除平台账号与凭据，未操作服务器邮件" : "账号已保存");
+      // Only the original wizard click may navigate. A recovered PUT leaves an explicit authorization button.
+      if (fromWizard && next && owner === generation.current && result.account.authentication === "google-oauth2"
+        && result.account.revision === 1 && !result.account.enabled && !result.account.credentialConfigured && !result.account.deleted) {
+        try {
+          const start = await api<{ authorizationUrl: string }>(current.path + "/oauth/google/start", "POST",
+            { expectedRevision: result.account.revision }, { "idempotency-key": crypto.randomUUID() });
+          if (owner === generation.current) openGoogleConsent(start.authorizationUrl);
+        } catch (failure) { if (owner === generation.current) setError("地址已保存，请重新发起授权：" + errorMessage(failure)); }
+      }
       try { setPage(await api<Page<NormalAccount>>("/normal-accounts")); }
       catch (failure) {
         setError("账号操作已完成，目录刷新失败：" + errorMessage(failure));

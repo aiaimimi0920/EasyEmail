@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { PASSWORD } from "./runtime-harness.mjs";
-import { googleFixture, EMAIL, ACCESS, REFRESH } from "./google-oauth-fixture.mjs";
+import { googleFixture, googleImap, EMAIL, ACCESS, REFRESH } from "./google-oauth-fixture.mjs";
+import { seedLegacyNormalAccount } from "./normal-legacy-fixture.mjs";
+import { createHash } from "node:crypto";
 
 async function browserFor(f) {
   const browser = await chromium.launch({ executablePath: process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
@@ -33,16 +35,17 @@ test("Chrome: disabled OAuth account, exact Google cross-site return, Strict ses
     await region.getByRole("button", { name: "下一步", exact: true }).click();
     await region.getByRole("button", { name: "使用 Google Workspace", exact: true }).click();
     assert.equal(await region.getByLabel("IMAP 应用密码", { exact: true }).count(), 0);
-    await region.getByRole("button", { name: "继续授权", exact: true }).click();
-    await region.getByText("账号已保存", { exact: true }).waitFor();
-    const account = await f.h.db.prepare("SELECT * FROM normal_accounts").first(); assert.equal(account.enabled, 0); assert.equal(account.credential_cipher, null);
+    await region.getByText(/永久删除/).first().waitFor();
     const callbackCode = "synthetic-web-code";
     await page.route("https://accounts.google.com/o/oauth2/v2/auth?**", async route => {
       const url = new URL(route.request().url()), target = new URL(url.searchParams.get("redirect_uri"));
+      assert.equal(url.searchParams.get("scope"), "https://mail.google.com/");
       target.search = new URLSearchParams({ state: url.searchParams.get("state"), code: callbackCode }).toString();
       await route.fulfill({ contentType: "text/html", body: `<html><body><a href="${target.href.replaceAll("&", "&amp;")}">Synthetic Google consent</a></body></html>` });
     });
-    await region.getByRole("button", { name: "授权 Google 邮箱", exact: true }).click();
+    await region.getByRole("button", { name: "前往 Google 授权", exact: true }).click();
+    await page.getByRole("link", { name: "Synthetic Google consent" }).waitFor();
+    const account = await f.h.db.prepare("SELECT * FROM normal_accounts").first(); assert.equal(account.enabled, 0); assert.equal(account.credential_cipher, null);
     await page.getByRole("link", { name: "Synthetic Google consent" }).click();
     await page.getByText("Google 邮箱授权已保存；SMTP 发信仍须单独启用", { exact: true }).waitFor();
     await region.getByRole("button", { name: "重新授权 Google", exact: true }).waitFor();
@@ -81,6 +84,39 @@ test("Chrome: disabled OAuth account, exact Google cross-site return, Strict ses
     assert.equal(external.length, 1); assert.match(external[0], /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/);
   } catch (e) { if (page) console.error(await page.locator("body").ariaSnapshot()); throw e; }
   finally { await browser?.close(); await f.close(); }
+});
+
+test("Chrome: administrator configures the client privately, existing Gmail migrates without another password", { timeout: 90000 }, async () => {
+  const legacy = { ...googleImap, id: "gmail", authentication: "password" };
+  const f = await googleFixture(true, true, { adminClient: true, imap: [googleImap, legacy] }); let browser;
+  try {
+    await f.h.db.prepare("INSERT INTO platform_admins VALUES (?,unixepoch())").bind(f.alice.id).run();
+    await seedLegacyNormalAccount(f.h, f.alice.id, f.id, { ...f.input, password: "legacy-password", endpointId: legacy.id, enabled: true });
+    const hash = createHash("sha256").update(JSON.stringify(["imap-tls-v1", legacy.hostname, 993])).digest("hex");
+    await f.h.db.prepare("UPDATE normal_accounts SET endpoint_hash=? WHERE id=?").bind(hash, f.id).run();
+    const setup = await browserFor(f); browser = setup.browser; const { page, region } = setup;
+    const button = name => page.getByRole("button", { name, exact: true });
+    await button("平台管理").click(); await button("配置 Gmail 授权").click();
+    const secret = "GOCSPX-test-client-123456789";
+    await page.getByLabel("Google 客户端 ID", { exact: true }).fill("synthetic.apps.googleusercontent.com");
+    await page.getByLabel("Google 客户端密钥", { exact: true }).fill(secret);
+    await button("保存 Gmail 客户端").click(); await page.getByText(/客户端已加密保存/).waitFor();
+    assert.equal((await page.content()).includes(secret), false);
+    await button("普通邮箱").click(); await region.getByRole("button", { name: f.input.displayName, exact: true }).click();
+    assert.equal(await region.getByLabel("IMAP 应用密码", { exact: true }).count(), 0);
+    assert.equal(await region.getByLabel("SMTP 应用密码", { exact: true }).count(), 0);
+    await page.route("https://accounts.google.com/o/oauth2/v2/auth?**", async route => {
+      const url = new URL(route.request().url()), target = new URL(url.searchParams.get("redirect_uri"));
+      assert.equal(url.searchParams.get("scope"), "https://mail.google.com/");
+      target.search = new URLSearchParams({ state: url.searchParams.get("state"), code: "synthetic-web-code" }).toString();
+      await route.fulfill({ status: 302, headers: { location: target.href } });
+    });
+    await button("改用 Google 授权").click();
+    await page.getByText("Google 邮箱授权已保存；SMTP 发信仍须单独启用", { exact: true }).waitFor();
+    assert.equal(await f.h.db.prepare("SELECT id FROM normal_accounts WHERE authentication='google-oauth2'").first("id"), f.id);
+    assert.equal(await f.h.db.prepare("SELECT COUNT(*) FROM normal_accounts").first("COUNT(*)"), 1);
+    assert.equal(f.opens.length, 0);
+  } finally { await browser?.close(); await f.close(); }
 });
 
 test("Chrome: callback fragment is removed without finalization when original session is absent", { timeout: 90000 }, async () => {

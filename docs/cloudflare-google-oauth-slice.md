@@ -1,6 +1,31 @@
-# Google 邮箱 OAuth 纵向切片（W10u）
+# Gmail OAuth 2.0 接入
 
-## 范围与状态
+## 当前版本（1.0.26）
+
+EasyEmail 通过 NAccount 登录。连接邮箱是独立的 Google 授权，不改变登录身份。
+只请求 `https://mail.google.com/`，禁用增量合并授权；此权限允许查看、修改、发送、**永久删除** Gmail 邮件。
+不申请 OpenID、用户资料、云盘、联系人或日历访问。用 Gmail API 的
+[`users.getProfile`](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile)
+只取 `emailAddress`，必须与待连接地址完整匹配（忽略大小写）。使用主地址而不是别名。
+交换时须返回且仅返回上述权限；刷新时若返回 scope 也必须严格一致。旧版宽权限授权不能沿用，需重新授权。
+
+1. 在单独的 Google Cloud 项目中启用 Gmail API。Google Auth Platform 填写应用名和支持邮箱，外部测试时把使用者加入测试用户。
+2. 在「数据访问」只添加上述 Gmail 权限。在「客户端」创建 **Web 应用**，登记下方精确回调地址，无需 JavaScript 来源。
+3. 已开放 Google OAuth 端点的实例，在「平台管理 → 配置 Gmail 授权」填写客户端 ID 和密钥。
+   `GET/PUT /api/v1/admin/google-mail` 仅允许管理员会话；写入检查 Origin、会话和配置版本，客户端加密绑定站点和版本，
+   仅记录非秘密审计，不回显密钥。保存只代表已配置，不能替代 Google 实际授权。更换客户端需重新授权所有相关邮箱。
+   独立部署已设置 Worker 客户端变量时，以环境配置为准，不能从网页覆盖。
+4. 「添加邮箱」输入地址后前往 Google；已有 Gmail 密码账号直接打开该账号，点击「改用 Google 授权」。
+   同一服务器、用户名与邮箱的验证成功后才在同一事务替换密码、切换端点和 grant，保留原账号、缓存来源和同步位置。
+   取消、选错账号或失败不会替换旧凭据。授权后手动同步，按需在「管理邮箱」启用 SMTP。重新授权也会停用旧 SMTP 凭据。
+5. 确认同步正常后，由本人在 [Google 应用专用密码](https://myaccount.google.com/apppasswords) 中撤销此前给 EasyEmail 的旧密码。
+   应用不会调用远程撤销，不会自动发送或删除邮件。
+
+外部测试模式下该权限的刷新令牌通常 [7 天过期](https://developers.google.com/identity/protocols/oauth2#expiration)。
+正式面向公众前按 [Google 受限权限规定](https://developers.google.com/workspace/gmail/api/auth/scopes) 完成验证和适用的安全评估。
+原始 W10u 的验证记录仅说明当时实现，不代表当前生产授权状态。
+
+## 历史范围与状态（W10u）
 
 在 `migration/cloudflare-web` 中，将 W10t 的内部 XOAUTH2 接缝接入网页授权、公共 API、加密凭据、刷新、IMAP 检查与同步、SMTP 发送。
 不要求安装客户端，不提供手工粘贴 token 的替代入口。普通密码账号及原 `{ token: password }` 密文格式保持兼容。
@@ -36,7 +61,7 @@ SMTP 也支持固定 `smtp.gmail.com:587` 配合显式 `security: "starttls"`；
 `recipients:["*"]` 仅用于说明配置结构，正式环境宜按现有发送策略收紧收件人范围。
 未声明 authentication 的 endpoint 始终为原 password 模式；不依据密码或 token 字符串的前缀猜测。
 
-网页选择 Google endpoint，填写相同的邮箱地址和用户名，无密码创建停用账号；确认保存后再点击授权。
+向导在用户点击授权后无密码创建停用账号并跳转；保存回执不确定时核对原请求，再显式发起授权。
 Google 返回的已验证邮箱必须与此地址一致。成功后启用收件，但 **SMTP 仍须用户单独保存配置并启用**，不自动发信。
 API Key 可以按原 scope 使用已授权账号的收件/发送能力，但不能发起、完成或断开网页授权。
 

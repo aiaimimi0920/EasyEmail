@@ -31,6 +31,7 @@ export async function imapEndpoint(env: Env, id: string) {
   return { ...endpoint, hash: await tokenHash(JSON.stringify([endpoint.authentication === "google-oauth2" ? "imap-google-oauth2-v1"
     : endpoint.security === "starttls" ? "imap-starttls-v1" : "imap-tls-v1", endpoint.hostname, endpoint.port])) };
 }
+export const legacyGmail = (endpoint: ImapEndpoint) => endpoint.hostname === "imap.gmail.com" && endpoint.authentication !== "google-oauth2";
 export function normalRevision(body: Record<string, unknown>) {
   const revision = body.expectedRevision;
   if (!Number.isSafeInteger(revision) || (revision as number) < 0 || (revision as number) >= Number.MAX_SAFE_INTEGER) throw new HttpError(400, "invalid_normal_account_request");

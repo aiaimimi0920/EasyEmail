@@ -26,8 +26,8 @@ test('preparation produces relocatable, externally hash-verifiable artifacts for
     'platform/migrations/0057_normal_folder_remote_flags.sql', 'platform/migrations/0058_normal_remote_mutations.sql',
     'platform/migrations/0059_mailbox_access_recoveries.sql', 'platform/migrations/0060_naccount_identity.sql',
     'platform/migrations/0061_omnimail_ai_workbuddy_workbench.sql',
-    'platform/migrations/0062_naccount_owner_bindings.sql', 'required-secrets.json']) assert.ok(files.includes(required), required);
-  assert.equal(files.filter(file => file.startsWith('platform/migrations/') && file.endsWith('.sql')).length, 62);
+    'platform/migrations/0062_naccount_owner_bindings.sql', 'platform/migrations/0063_google_mail_client.sql', 'required-secrets.json']) assert.ok(files.includes(required), required);
+  assert.equal(files.filter(file => file.startsWith('platform/migrations/') && file.endsWith('.sql')).length, 63);
   assert.equal(files.some(file => /(?:\.dev\.vars|config\.yaml|node_modules|\.ts$)/.test(file)), false);
   const configs = await Promise.all(['email', 'platform'].map(component => fs.readFile(path.join(result.directory, component, 'wrangler.json'), 'utf8')));
   for (const config of configs) { assert.equal(config.includes('synthetic-local-build-secret'), false); assert.equal(config.includes('C:\\'), false); assert.equal(config.includes('JWT_SECRET'), false); }

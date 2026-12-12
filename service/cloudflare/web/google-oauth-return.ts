@@ -3,6 +3,15 @@ import type { NormalAccount } from "./normal-accounts";
 import type { AgentAccount } from "./agent-accounts-api";
 import { readAgentSenderAccount } from "./agent-sender-options";
 
+export function openGoogleConsent(href?: string) {
+  const url = new URL(href ?? "");
+  const exact = (name: string, value: string) => url.searchParams.getAll(name).length === 1 && url.searchParams.get(name) === value;
+  if (url.origin !== "https://accounts.google.com" || url.pathname !== "/o/oauth2/v2/auth" || url.username || url.password || url.hash
+    || !exact("scope", "https://mail.google.com/") || !exact("include_granted_scopes", "false")
+    || !exact("redirect_uri", window.location.origin + "/oauth/google/callback")) throw new Error("授权地址或权限无效");
+  window.location.assign(url.href);
+}
+
 interface GoogleReturn { state: string; code?: string; denied?: true }
 function captureReturn(): GoogleReturn | null {
   const fields = new URLSearchParams(window.location.hash.slice(1));

@@ -1,4 +1,5 @@
 import { requireAdministrator } from "./admin-access";
+import { googleMailSettings } from "./google-mail-client";
 import { adminProbe } from "./admin-probe";
 import { saveAdminProvider } from "./admin-save";
 import { adminOverview, listAdminAudit, listAdminProviders } from "./admin-store";
@@ -8,12 +9,13 @@ import { retentionAdmin } from "./retention-admin";
 import { accountAdmin, isAccountAdminPath } from "./account-admin";
 
 export function isAdminPath(path: string): boolean {
-  return isAccountAdminPath(path) || /^\/api\/v1\/admin\/(?:overview|audit|retention(?:\/(?:preview|run))?|providers(?:\/[a-z][a-z0-9-]{0,47}(?:\/probe)?)?)$/.test(path);
+  return isAccountAdminPath(path) || /^\/api\/v1\/admin\/(?:overview|audit|google-mail|retention(?:\/(?:preview|run))?|providers(?:\/[a-z][a-z0-9-]{0,47}(?:\/probe)?)?)$/.test(path);
 }
 
 export async function adminRoute(request: Request, env: Env, identity: Identity): Promise<Response> {
   await requireAdministrator(request, env, identity);
   const path = new URL(request.url).pathname;
+  if (path === "/api/v1/admin/google-mail") return googleMailSettings(request, env, identity);
   if (isAccountAdminPath(path)) return accountAdmin(request, env, identity);
   if (path === "/api/v1/admin/retention" || path.startsWith("/api/v1/admin/retention/")) return retentionAdmin(request, env, identity);
   if (request.method === "GET") {

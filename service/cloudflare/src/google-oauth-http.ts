@@ -1,6 +1,6 @@
 import { unixNow } from "./contracts";
 import { HttpError } from "./http";
-import { GOOGLE_TOKEN, GOOGLE_USERINFO, type GoogleConfig } from "./google-oauth-config";
+import { GOOGLE_TOKEN, GOOGLE_PROFILE, GOOGLE_SCOPE, type GoogleConfig } from "./google-oauth-config";
 import { assertMailAuthentication } from "./mail-authentication";
 
 export interface GoogleTokens { accessToken: string; refreshToken: string; expiresAt: number; refreshExpiresAt?: number; subject: string }
@@ -26,7 +26,7 @@ function parseTokens(value: Record<string, unknown>, previous?: GoogleTokens): G
   const lifetime = value.expires_in, refresh = value.refresh_token ?? previous?.refreshToken;
   if (value.token_type !== "Bearer" || !tokenText(value.access_token) || !tokenText(refresh)
     || !Number.isSafeInteger(lifetime) || (lifetime as number) < 60 || (lifetime as number) > 86400
-    || (value.scope === undefined ? !previous : typeof value.scope !== "string" || !value.scope.split(" ").includes("https://mail.google.com/"))
+    || (value.scope === undefined ? !previous : value.scope !== GOOGLE_SCOPE)
     || (value.refresh_token_expires_in !== undefined && (!Number.isSafeInteger(value.refresh_token_expires_in)
       || (value.refresh_token_expires_in as number) < 60 || (value.refresh_token_expires_in as number) > 315360000)))
     throw new HttpError(502, "google_oauth_token_invalid");
@@ -54,13 +54,13 @@ async function tokenRequest(config: GoogleConfig, fields: Record<string, string>
 export const exchangeGoogleCode = (config: GoogleConfig, code: string, verifier: string, expectedEmail: string) => googleRequest(async signal => {
   const tokens = await tokenRequest(config, { grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: config.redirectUri }, signal);
   if (signal.aborted) throw new HttpError(504, "google_oauth_outcome_unknown");
-  const response = await fetch(GOOGLE_USERINFO, { method: "GET", redirect: "manual", signal,
+  const response = await fetch(GOOGLE_PROFILE, { method: "GET", redirect: "manual", signal,
     headers: { authorization: `Bearer ${tokens.accessToken}`, accept: "application/json" } });
   const user = await responseJson(response);
-  if (!response.ok || typeof user.sub !== "string" || !/^[a-zA-Z0-9_-]{1,255}$/.test(user.sub)
-    || user.email_verified !== true || typeof user.email !== "string" || user.email.toLowerCase() !== expectedEmail)
+  if (!response.ok) throw new HttpError(502, "google_mail_profile_failed");
+  if (typeof user.emailAddress !== "string" || user.emailAddress.toLowerCase() !== expectedEmail)
     throw new HttpError(409, "google_oauth_identity_mismatch");
-  return { ...tokens, subject: user.sub };
+  return { ...tokens, subject: expectedEmail };
 });
 export const refreshGoogleTokens = (config: GoogleConfig, previous: GoogleTokens) => googleRequest(signal =>
   tokenRequest(config, { grant_type: "refresh_token", refresh_token: previous.refreshToken }, signal, previous));

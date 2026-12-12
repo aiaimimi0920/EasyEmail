@@ -3,6 +3,7 @@ import { HttpError } from "./http";
 import { openVault, sealVault } from "./mailbox-vault";
 import { googleTargets, type GoogleAccount, type GoogleTarget } from "./google-oauth-target";
 import { googleConfig } from "./google-oauth-config";
+import { clientFence } from "./google-mail-client";
 import { refreshGoogleTokens, type GoogleTokens } from "./google-oauth-http";
 import { grantContext, type GoogleGrant } from "./google-oauth-model";
 
@@ -27,7 +28,7 @@ export async function googleAuthentication(env: Env, account: GoogleAccount, gra
     throw new HttpError(409, "google_oauth_refresh_busy");
   }
   let tokens = await openVault<GoogleTokens>(env, grantContext(grant, target.scope), grant.secret_cipher);
-  if (tokens.expiresAt !== grant.expires_at || !tokens.refreshToken || !tokens.subject) throw new HttpError(503, "mailbox_credential_unavailable");
+  if (tokens.expiresAt !== grant.expires_at || !tokens.refreshToken || tokens.subject !== account.email_address) throw new HttpError(503, "mailbox_credential_unavailable");
   if (tokens.expiresAt <= unixNow() + 90) {
     if (tokens.refreshExpiresAt !== undefined && tokens.refreshExpiresAt <= unixNow()) {
       await env.DB.prepare(`UPDATE ${target.grants} SET state='reauthorize',secret_cipher=NULL,version=version+1,updated_at=?
@@ -53,8 +54,10 @@ export async function googleAuthentication(env: Env, account: GoogleAccount, gra
       throw error instanceof HttpError ? error : new HttpError(503, "google_oauth_storage_unknown");
     }
   }
+  const client = clientFence(config.revision);
   const fence = { sql: `EXISTS (SELECT 1 FROM ${target.grants} WHERE id=? AND user_id=? AND account_id=? AND version=?
-    AND state='active' AND refresh_claim IS NULL AND expires_at>unixepoch()+15)`, values: [grant.id, account.user_id, account.id, grant.version] };
+    AND state='active' AND refresh_claim IS NULL AND expires_at>unixepoch()+15) AND ${client.sql}`,
+    values: [grant.id, account.user_id, account.id, grant.version, ...client.values] };
   const usable = await env.DB.prepare(`SELECT 1 ok WHERE ${fence.sql} AND ${accountSql}`)
     .bind(...fence.values, ...accountValues(account, grantId)).first();
   if (!usable) throw new HttpError(409, "google_oauth_account_changed");

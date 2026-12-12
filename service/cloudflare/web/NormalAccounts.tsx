@@ -26,6 +26,9 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, 
   const [oauthLocked, setOauthLocked] = useState(false), [folderLocked, setFolderLocked] = useState(false);
   const baseLocked = state.pending || state.unconfirmed || mailLocked || smtpLocked || action.locked || folderLocked, locked = baseLocked || oauthLocked;
   const account = state.selected;
+  const legacy = state.endpoints?.some(row => row.hostname === "imap.gmail.com" && row.authentication !== "google-oauth2" && row.id === account?.endpointId);
+  const editable = state.endpoints?.filter(row => row.hostname !== "imap.gmail.com" || row.authentication === "google-oauth2");
+  const canUpgrade = legacy && state.endpoints?.some(row => row.authentication === "google-oauth2");
   const [dirtyForm, setDirtyForm] = useState("");
   const formKey = `${account?.id ?? state.newId}:${account?.revision ?? 0}:${state.newId}`, dirty = dirtyForm === formKey;
   const reply = useNormalReply(), smtpGuard = useRef<(() => boolean) | null>(null), consumed = useRef("");
@@ -90,13 +93,15 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, 
     </div>
     <div className="account-editor">
     {dirty && <Notice role="status" tone="info">配置有未保存修改</Notice>}
-    {guided ? visible && <ConnectMailbox key={formKey} connection={connection} /> : !!state.endpoints?.length && <NormalAccountForm key={formKey} account={account}
-      endpoints={state.endpoints} disabled={locked} onDirty={() => setDirtyForm(formKey)} onSave={body => void state.write({ path: `/normal-accounts/${account?.id ?? state.newId}`,
+    {guided ? visible && <ConnectMailbox key={formKey} connection={connection} /> : legacy
+      ? <p><bdi>{account?.emailAddress}</bdi> · {canUpgrade ? "正在使用旧版 Gmail 连接" : "等待管理员配置 Google 授权，原连接保持不变"}</p>
+      : !!editable?.length && <NormalAccountForm key={formKey} account={account}
+      endpoints={editable} disabled={locked} onDirty={() => setDirtyForm(formKey)} onSave={body => void state.write({ path: `/normal-accounts/${account?.id ?? state.newId}`,
         method: "PUT", key: crypto.randomUUID(), body })} />}
     {state.endpoints?.length === 0 && <Notice role="status" tone="info">尚未配置 IMAP 服务器</Notice>}
     {state.unconfirmed && !guided && <Button disabled={state.pending} onClick={() => void (connecting ? connection.save() : state.write())} wrap>核对原账号操作</Button>}
     </div></div></div>
-    {account?.authentication === "google-oauth2" && <GoogleAuthorization account={account} disabled={baseLocked || dirty}
+    {account && (account.authentication === "google-oauth2" || canUpgrade) && <GoogleAuthorization account={account} disabled={baseLocked || dirty}
       canAct={() => state.canChoose() && !baseLocked && !dirty && smtpGuard.current?.() === true} onBusy={setOauthLocked} onAccount={state.replaceAccount} />}
     {account && <NormalInbox key={`${account.id}:${account.revision}`} account={account} visible={visible}
       onAggregate={reading ? () => navigate("inbox") : undefined}

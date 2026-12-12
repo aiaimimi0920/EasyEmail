@@ -1,7 +1,7 @@
 import { unixNow, type Env, type Identity } from "./contracts";
 import { HttpError } from "./http";
 import { credentialRequestHash, encryptCredential } from "./mailbox-vault";
-import { imapEndpoint, type NormalAccountCommand } from "./normal-account-input";
+import { imapEndpoint, legacyGmail, type NormalAccountCommand } from "./normal-account-input";
 import { normalAccountView, type NormalAccount, type NormalOperation } from "./normal-account-model";
 import { rateLimit } from "./rate-limits";
 
@@ -30,6 +30,12 @@ export async function mutateNormalAccount(env: Env, identity: Identity, id: stri
   await rateLimit(env, "normal-account-write", identity.userId, 10);
   const fields = command.fields, endpoint = fields ? await imapEndpoint(env, fields.endpointId) : null;
   const authentication = endpoint?.authentication ?? (fields ? "password" : current!.authentication);
+  // An ordinary edit must never install a new Gmail password or destroy a working one before consent.
+  if (fields && endpoint && legacyGmail(endpoint) && (!current || fields.password !== undefined
+    || current.endpoint_hash !== endpoint.hash || fields.username !== current.username || fields.emailAddress !== current.email_address))
+    throw new HttpError(409, "gmail_oauth_required");
+  if (fields && current?.authentication === "password" && authentication === "google-oauth2" && current.credential_cipher
+    && legacyGmail(await imapEndpoint(env, current.endpoint_id))) throw new HttpError(409, "gmail_oauth_required");
   if (fields && authentication === "google-oauth2" && (fields.password !== undefined || fields.username !== fields.emailAddress)) throw new HttpError(400, "invalid_normal_account_request");
   if (fields && !current && !fields.password && authentication !== "google-oauth2") throw new HttpError(400, "normal_credential_required");
   let cipher = current?.credential_cipher ?? null;

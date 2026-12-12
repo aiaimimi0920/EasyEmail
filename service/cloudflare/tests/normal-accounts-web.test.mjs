@@ -7,11 +7,12 @@ import { normalAccessFixture } from "./normal-access-fixture.mjs";
 import { RAW_MESSAGE } from "./normal-read-fixture.mjs";
 import { normalFixture, IMAP_PASSWORD } from "./normal-imap-fixture.mjs";
 
-test("Chrome: connect Gmail from home, recover the original save and reopen the same inbox", { timeout: 90000 }, async () => {
+test("Chrome: Gmail never falls back to a password; QQ still supports original save recovery and inbox access", { timeout: 90000 }, async () => {
   const t = await normalAccessFixture({ browser: true, messages: new Map([[1, RAW_MESSAGE]]), uidNext: 2,
     bindings: { IMAP_ENDPOINTS: JSON.stringify([
       { id: "example", label: "测试", hostname: "imap.example.test", port: 993 },
       { id: "gmail", label: "Gmail", hostname: "imap.gmail.com", port: 993, security: "tls", authentication: "password" },
+      { id: "qq", label: "QQ", hostname: "imap.qq.com", port: 993, security: "tls", authentication: "password" },
     ]) } });
   const { h } = t;
   let browser, page;
@@ -37,7 +38,7 @@ test("Chrome: connect Gmail from home, recover the original save and reopen the 
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await button("登录").click();
     const wizard = page.getByRole("region", { name: "接入已有邮箱" });
-    const email = wizard.getByLabel("邮箱地址", { exact: true }), secret = wizard.getByLabel("Google 应用专用密码", { exact: true });
+    const email = wizard.getByLabel("邮箱地址", { exact: true }), secret = wizard.getByLabel("应用密码或授权码", { exact: true });
     await email.waitFor();
     assert.equal(await wizard.locator("input").count(), 1);
     assert.equal(await page.getByRole("region", { name: "分配邮箱" }).isVisible(), false);
@@ -50,10 +51,10 @@ test("Chrome: connect Gmail from home, recover the original save and reopen the 
     await wizard.getByRole("alert").waitFor();
     assert.equal(await secret.count(), 0);
     await email.fill("Sam@GMAIL.com"); await button("下一步").click();
-    assert.equal(await wizard.getByRole("link").getAttribute("href"), "https://myaccount.google.com/apppasswords");
-    await secret.fill("wrong"); await button("添加并继续").click();
-    await wizard.getByRole("alert").filter({ hasText: "16 位" }).waitFor();
-    await button("修改地址").click(); assert.equal(await email.inputValue(), "sam@gmail.com");
+    await wizard.getByRole("alert").filter({ hasText: "Google 授权" }).waitFor();
+    assert.equal(await wizard.locator('input[type="password"]').count(), 0);
+    await email.fill("Sam@QQ.com"); await button("下一步").click();
+    await button("修改地址").click(); assert.equal(await email.inputValue(), "sam@qq.com");
     await page.setViewportSize({ width: 390, height: 844 });
     await email.press("Enter"); assert.equal(await secret.inputValue(), "");
     await page.screenshot({ path: path.join(h.directory, "connect-mobile.png") });
@@ -65,7 +66,7 @@ test("Chrome: connect Gmail from home, recover the original save and reopen the 
     assert.equal(await button("同步普通邮箱").isEnabled(), true);
     assert.equal(new Set(keys).size, 1);
     const rows = (await h.db.prepare("SELECT * FROM normal_accounts WHERE user_id = ?").bind(user.id).all()).results;
-    assert.equal(rows.length, 1); assert.equal(rows[0].username, "sam@gmail.com");
+    assert.equal(rows.length, 1); assert.equal(rows[0].username, "sam@qq.com");
     assert.ok(rows[0].credential_cipher && !JSON.stringify(rows).includes("abcdefghijklmnop"));
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -74,21 +75,21 @@ test("Chrome: connect Gmail from home, recover the original save and reopen the 
     await button("同步普通邮箱").click();
     await page.getByRole("status").filter({ hasText: "本批保存 1 封" }).waitFor();
     assert.equal(t.opens.length, 1);
-    assert.deepEqual(t.opens[0].address, { hostname: "imap.gmail.com", port: 993 });
+    assert.deepEqual(t.opens[0].address, { hostname: "imap.qq.com", port: 993 });
     assert.equal(t.opens[0].options.secureTransport, "on");
-    assert.ok(t.calls.includes(Buffer.from("\0sam@gmail.com\0abcdefghijklmnop").toString("base64")));
+    assert.ok(t.calls.includes(Buffer.from("\0sam@qq.com\0abcdefghijklmnop").toString("base64")));
     await button("打开聚合收件箱").click();
     await button("收件验收").click();
     await page.getByRole("region", { name: "普通邮件详情" }).getByText("验证码 742951", { exact: false }).waitFor();
-    await page.reload(); await button("sam@gmail.com").waitFor();
+    await page.reload(); await button("sam@qq.com").waitFor();
     assert.equal(await wizard.isVisible(), false);
-    await button("添加邮箱").click(); await email.fill("SAM@gmail.com"); await email.press("Enter");
+    await button("添加邮箱").click(); await email.fill("SAM@qq.com"); await email.press("Enter");
     await button("打开已有邮箱").click(); await button("同步普通邮箱").waitFor();
-    await button("邮箱管理").click(); await button("sam@gmail.com").click();
+    await button("邮箱管理").click(); await button("sam@qq.com").click();
     await button("同步普通邮箱").waitFor();
     assert.deepEqual(writes, ["PUT", "PUT", "POST"]); assert.deepEqual(errors, []);
     assert.equal(t.opens.length, 1);
-    console.log("Gmail onboarding evidence:", h.directory);
+    console.log("Mailbox onboarding evidence:", h.directory);
   } catch (error) {
     if (page) console.error(await page.locator("body").ariaSnapshot());
     throw error;

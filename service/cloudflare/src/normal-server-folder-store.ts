@@ -2,7 +2,7 @@ import type { Env, Identity } from "./contracts";
 import { HttpError } from "./http";
 import { identityCredentialFence, requireScope } from "./identity";
 import { inboxAccountFence } from "./normal-inbox-claim";
-import type { NormalAccount } from "./normal-account-model";
+import { cacheEndpoint, type NormalAccount } from "./normal-account-model";
 import type { ImapFolder } from "./normal-imap-folders";
 import { tokenHash } from "./security";
 
@@ -11,7 +11,7 @@ interface CatalogRow {
   folders: string | null; observed_at: number | null;
 }
 export const serverFolderSource = (account: NormalAccount) => tokenHash(JSON.stringify([
-  "normal-server-folders-v1", account.endpoint_hash, account.username, account.email_address,
+  "normal-server-folders-v1", cacheEndpoint(account), account.username, account.email_address,
 ]));
 export async function serverFolderAccount(env: Env, identity: Identity, id: string) {
   requireScope(identity, "mail-accounts:read"); requireScope(identity, "messages:read");

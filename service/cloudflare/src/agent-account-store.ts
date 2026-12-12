@@ -1,7 +1,7 @@
 import { unixNow, type Env, type Identity } from "./contracts";
 import { HttpError } from "./http";
 import { credentialRequestHash, encryptCredential } from "./mailbox-vault";
-import { imapEndpoint } from "./normal-account-input";
+import { imapEndpoint, legacyGmail } from "./normal-account-input";
 import type { AgentAccountCommand } from "./agent-account-input";
 import { AGENT_ACCOUNT_LIMIT, AGENT_ACCOUNT_ACTIVE_LIMIT, AGENT_ACCOUNT_OPERATION_LIMIT, agentAccountOperationView,
   type AgentAccount, type AgentAccountOperation } from "./agent-account-model";
@@ -35,6 +35,8 @@ export async function mutateAgentAccount(env: Env, identity: Identity, id: strin
   }
   const fields = command.fields, endpoint = fields ? await imapEndpoint(env, fields.endpointId) : null;
   const authentication = endpoint?.authentication ?? (fields ? "password" : current!.authentication);
+  if (endpoint && legacyGmail(endpoint) && (!current || fields?.password !== undefined || current.endpoint_hash !== endpoint.hash))
+    throw new HttpError(409, "gmail_oauth_required");
   if (fields && authentication === "google-oauth2" && (fields.password !== undefined || fields.username !== fields.emailAddress)) throw new HttpError(400, "invalid_agent_account_request");
   if (fields && current && fields.emailAddress !== current.email_address) throw new HttpError(409, "agent_account_address_immutable");
   if (fields && !current && !fields.password && authentication !== "google-oauth2") throw new HttpError(400, "agent_credential_required");

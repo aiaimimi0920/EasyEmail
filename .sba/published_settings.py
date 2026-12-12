@@ -2,7 +2,7 @@
 import json
 
 from boundary import digest, require
-from configuration import GMAIL_IMAP, gmail_receive_policy, isolated
+from configuration import GMAIL_IMAP, GMAIL_OAUTH, GMAIL_SMTP, gmail_receive_policy, isolated
 from production_domains import listed_domains
 
 
@@ -46,12 +46,14 @@ def verify_settings(config, api, release, workers, domains=None, *, previous=Non
     for role in ('email', 'platform'):
         expected = json.loads((release / 'publish' / role / 'wrangler.json').read_text(encoding='utf8'))
         if role == 'platform' and gmail_receive_policy(config):
-            # Validate the sealed target even during preflight. Only the exact
-            # predecessor must still be serving an empty IMAP allowlist.
+            # Validate both sealed allowlists before projecting the exact previous release for preflight.
             target = expected['vars'].get('IMAP_ENDPOINTS')
-            require(isinstance(target, str) and json.loads(target) == [GMAIL_IMAP], 'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
-            if previous == {'applicationVersion': '1.0.24', 'sourceSha': '8fc86608dd56f19f6b114d36ed4ca3d784a0df57'}:
-                expected['vars']['IMAP_ENDPOINTS'] = '[]'
+            sending = expected['vars'].get('SMTP_ENDPOINTS')
+            require(isinstance(target, str) and json.loads(target) == [GMAIL_OAUTH, GMAIL_IMAP]
+                    and isinstance(sending, str) and json.loads(sending) == [GMAIL_SMTP], 'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
+            if previous == {'applicationVersion': '1.0.25', 'sourceSha': '1ac706437434e9b298a6de1a07b8737e473877dd'}:
+                expected['vars']['IMAP_ENDPOINTS'] = json.dumps([GMAIL_IMAP], separators=(',', ':'))
+                expected['vars']['SMTP_ENDPOINTS'] = '[]'
         path = '/workers/scripts/' + config[role]['name']
         verify_bindings(config, role, api.get(path + '/settings'), expected, workers)
         schedules = api.get(path + '/schedules')

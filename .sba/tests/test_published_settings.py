@@ -100,8 +100,12 @@ class PublishedSettingsTests(unittest.TestCase):
         with patch('configuration.GMAIL_INSTANCE_DIGEST', digest(config)):
             platform = descriptor(config)['platform']
             self.assertEqual(platform['imapEndpoints'], [
+                dict(id='gmail-oauth', label='Gmail OAuth', hostname='imap.gmail.com', port=993, security='tls', authentication='google-oauth2'),
                 dict(id='gmail', label='Gmail', hostname='imap.gmail.com', port=993, security='tls', authentication='password')])
-            self.assertEqual(platform['smtpEndpoints'], [])
+            self.assertEqual(platform['smtpEndpoints'], [
+                dict(id='gmail-oauth', label='Gmail OAuth', hostname='smtp.gmail.com', port=465, security='tls',
+                     authentication='google-oauth2', recipients=['*'])])
+            self.assertEqual(config['settings']['smtpEndpoints'], [])
             self.assertEqual(config['settings']['imapEndpoints'], [])
             config['platform']['name'] = 'another-platform'
             self.assertEqual(descriptor(config)['platform']['imapEndpoints'], [])
@@ -114,21 +118,28 @@ class PublishedSettingsTests(unittest.TestCase):
         fixture = self.fixture(production=True)
         config, root, api, workers, domains = fixture
         args = self.arguments(fixture)
-        previous = {'applicationVersion': '1.0.24', 'sourceSha': '8fc86608dd56f19f6b114d36ed4ca3d784a0df57'}
+        previous = {'applicationVersion': '1.0.25', 'sourceSha': '1ac706437434e9b298a6de1a07b8737e473877dd'}
         path = root / 'publish/platform/wrangler.json'
         expected = json.loads(path.read_text(encoding='utf8'))
         rows = api.rows['/workers/scripts/' + config['platform']['name'] + '/settings']['bindings']
-        binding = dict(name='IMAP_ENDPOINTS', type='plain_text', text='[]')
-        rows.append(binding)
+        old = '[{"id":"gmail","label":"Gmail","hostname":"imap.gmail.com","port":993,"security":"tls","authentication":"password"}]'
+        binding = dict(name='IMAP_ENDPOINTS', type='plain_text', text=old)
+        smtp = dict(name='SMTP_ENDPOINTS', type='plain_text', text='[]')
+        rows.extend([binding, smtp])
         with patch('configuration.GMAIL_INSTANCE_DIGEST', digest(config)):
             target = json.dumps(descriptor(config)['platform']['imapEndpoints'], separators=(',', ':'))
             expected['vars']['IMAP_ENDPOINTS'] = target
+            sending = json.dumps(descriptor(config)['platform']['smtpEndpoints'], separators=(',', ':'))
+            expected['vars']['SMTP_ENDPOINTS'] = sending
             path.write_text(json.dumps(expected), encoding='utf8')
             verify_settings(*args, previous=previous)
-            for other in (None, {**previous, 'sourceSha': 'a' * 40}, {**previous, 'applicationVersion': '1.0.25'}):
+            for other in (None, {**previous, 'sourceSha': 'a' * 40}, {**previous, 'applicationVersion': '1.0.26'}):
                 with self.assertRaises(DeploymentError):
                     verify_settings(*args, previous=other)
             binding['text'] = target
+            with self.assertRaises(DeploymentError):
+                verify_settings(*args)
+            smtp['text'] = sending
             verify_settings(*args)
             with self.assertRaises(DeploymentError):
                 verify_settings(*args, previous=previous)
@@ -136,7 +147,13 @@ class PublishedSettingsTests(unittest.TestCase):
             for old in (None, previous):
                 with self.assertRaises(DeploymentError):
                     verify_settings(*args, previous=old)
-            binding['text'] = '[]'
+            binding['text'] = old
+            smtp['text'] = '[]'
+            expected['vars']['SMTP_ENDPOINTS'] = '[]'
+            path.write_text(json.dumps(expected), encoding='utf8')
+            with self.assertRaises(DeploymentError):
+                verify_settings(*args, previous=previous)
+            expected['vars']['SMTP_ENDPOINTS'] = sending
             expected['vars']['IMAP_ENDPOINTS'] = '[]'
             path.write_text(json.dumps(expected), encoding='utf8')
             with self.assertRaises(DeploymentError):

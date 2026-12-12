@@ -244,6 +244,7 @@
     "tests/google-oauth-refresh-races.test.mjs",
     "tests/google-oauth-mail.test.mjs",
     "tests/google-oauth-migration.test.mjs",
+    "tests/google-oauth-upgrade.test.mjs",
     "tests/agent-service-receipt.test.mjs",
     "tests/agent-services-runtime.test.mjs",
     "tests/agent-services-boundaries.test.mjs",
