@@ -29,10 +29,11 @@ test("Chrome: disabled OAuth account, exact Google cross-site return, Strict ses
       if (req.url().includes("/api/v1/oauth/google/complete")) completeRequests.push(req);
       if (req.url().includes("/oauth/google/callback")) callbackCookies.push(req.headers()["cookie"] ?? "");
     });
-    await region.getByLabel("邮箱地址", { exact: true }).fill(EMAIL); await region.getByLabel("邮箱名称", { exact: true }).fill("Google Web 邮箱");
-    await region.getByLabel("IMAP 用户名", { exact: true }).fill(EMAIL);
+    await region.getByLabel("邮箱地址", { exact: true }).fill(EMAIL);
+    await region.getByRole("button", { name: "下一步", exact: true }).click();
+    await region.getByRole("button", { name: "使用 Google Workspace", exact: true }).click();
     assert.equal(await region.getByLabel("IMAP 应用密码", { exact: true }).count(), 0);
-    await region.getByRole("button", { name: "保存普通邮箱", exact: true }).click();
+    await region.getByRole("button", { name: "继续授权", exact: true }).click();
     await region.getByText("账号已保存", { exact: true }).waitFor();
     const account = await f.h.db.prepare("SELECT * FROM normal_accounts").first(); assert.equal(account.enabled, 0); assert.equal(account.credential_cipher, null);
     const callbackCode = "synthetic-web-code";
@@ -45,6 +46,8 @@ test("Chrome: disabled OAuth account, exact Google cross-site return, Strict ses
     await page.getByRole("link", { name: "Synthetic Google consent" }).click();
     await page.getByText("Google 邮箱授权已保存；SMTP 发信仍须单独启用", { exact: true }).waitFor();
     await region.getByRole("button", { name: "重新授权 Google", exact: true }).waitFor();
+    await region.getByRole("button", { name: "打开聚合收件箱", exact: true }).waitFor();
+    await region.getByRole("button", { name: "管理邮箱", exact: true }).click();
     assert.equal(page.url(), f.h.appOrigin + "/"); assert.equal(completeRequests.length, 1);
     assert.equal(f.calls.filter(c => c.url.endsWith("/token")).length, 1); assert.deepEqual(callbackCookies, [""]);
     assert.equal(await region.getByLabel("SMTP 应用密码", { exact: true }).count(), 0);

@@ -77,7 +77,7 @@ def repair_prewrite_update(request, directory):
         active = active_live_release(request)
         verify_public({**request, **active})
         before = managed_state(config, api)
-        verify_settings(config, api, release, material.workers, before['domains'])
+        verify_settings(config, api, release, material.workers, before['domains'], previous=active)
         email_version(material, runtime)
         store = ObjectStore(config, material.workers['platform']['EASYEMAIL_SBA_CONTROL_SECRET'], state)
         verify_parent_backup_state(store, context['parentTaskId'], expect_present=parent_published)
