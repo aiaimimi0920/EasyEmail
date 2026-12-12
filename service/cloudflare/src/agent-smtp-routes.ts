@@ -16,6 +16,7 @@ export async function agentSmtpRoute(request: Request, env: Env, identity: Ident
   if (path.endsWith("/smtp-endpoints")) {
     if (request.method !== "GET") throw new HttpError(405, "method_not_allowed");
     return json({ items: smtpEndpoints(env)
+      .filter(row => row.hostname !== "smtp.gmail.com" || row.authentication === "google-oauth2")
       .map(({ id, label, hostname, port, security, authentication }) => ({ id, label, hostname, port, security: security ?? "tls", authentication: authentication ?? "password" })) });
   }
   if (path.startsWith("/api/v1/agent-smtp-operations/")) {

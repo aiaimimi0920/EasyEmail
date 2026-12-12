@@ -9,6 +9,7 @@ import { Composer } from "./Composer";
 import { Administration } from "./Administration";
 import { RetentionPanel } from "./RetentionPanel";
 import { PasswordChange } from "./PasswordChange";
+import { MailDataControls } from "./MailDataControls";
 import { AccountAdministration } from "./AccountAdministration";
 import { Contacts } from "./Contacts";
 import { Subscriptions } from "./Subscriptions";
@@ -137,6 +138,7 @@ function App() {
   if (!authConfig) return <main className="auth-page">
     <Notice role="alert" tone="danger">{error}</Notice>
     <Button onClick={() => { setError(""); setLoading(true); setLoadAttempt(n => n + 1); }}>重试加载登录配置</Button>
+    <nav className="row"><a href="/about">NeuroMail 产品介绍</a><a href="/privacy">隐私政策</a><a href="/terms">服务条款</a></nav>
   </main>;
   const notices = <>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
@@ -163,6 +165,8 @@ function App() {
       {view === "admin" && user.isAdmin && <AccountAdministration key={`accounts:${user.id}`} userId={user.id} onSignedOut={signedOut} />}
       {user.isAdmin && <div hidden={view !== "admin"}><RetentionPanel key={user.id} visible={view === "admin"} /></div>}
       {view === "security" && <PasswordChange key={`security:${user.id}`} userId={user.id} authConfig={authConfig} onSignedOut={signedOut} />}
+      {view === "security" && <MailDataControls key={`privacy:${user.id}`} userId={user.id} />}
+      {view === "admin" && user.isAdmin && <MailDataControls key={`requests:${user.id}`} userId={user.id} admin />}
       <div hidden={view !== "keys"}>{keys && <ApiKeys initial={keys} />}</div>
       </NormalReplyProvider></NormalRemoteMutationsProvider></NormalRemoteFlagsProvider></NormalOrganizationProvider></MixedOrganizationProvider>
     </OrganizationGateProvider>

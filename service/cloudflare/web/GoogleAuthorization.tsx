@@ -7,7 +7,12 @@ import { readAgentSenderAccount } from "./agent-sender-options";
 import { openGoogleConsent } from "./google-oauth-return";
 
 export function GmailPermissions() {
-  return <p>仅授权 Gmail，可读取、发送、修改和永久删除邮件。不申请云盘或通讯录权限。发信需另行启用。</p>;
+  return <>
+    <p>IMAP/SMTP 需要完整 Gmail 权限，包括读取、撰写、发送、修改和永久删除邮件。不申请云盘或通讯录权限。发信需另行启用。</p>
+    <p>本站加密保存授权凭据。同步后，邮件和附件会保存在服务器上，供聚合阅读与搜索。断开不会清除已同步的副本。</p>
+    <div className="nm-links"><a href="/privacy" target="_blank" rel="noopener noreferrer">隐私政策</a>
+      <a href="/terms" target="_blank" rel="noopener noreferrer">服务条款</a></div>
+  </>;
 }
 
 interface Attempt { kind: "start" | "disconnect"; accountId: string; revision: number; key: string }
@@ -29,7 +34,7 @@ export function GoogleAuthorization<A extends Omit<NormalAccount, "deleted">>({ 
   }, [scope, account.id, account.revision, account.testError, migrating]);
   async function run(kind: Attempt["kind"]) {
     if (busy.current || (!attempt.current && (disabled || !canAct()))) return;
-    if (!attempt.current && kind === "disconnect" && !(await confirm("仅在 EasyEmail 断开授权并停用 IMAP/SMTP？如需撤销 Google 权限，请另到 Google 账号的第三方连接页面操作。"))) return;
+    if (!attempt.current && kind === "disconnect" && !(await confirm("在 NeuroMail 断开并停用 IMAP/SMTP？已同步的副本仍可能可读。请另在 Google 账号撤销权限；如需清理副本，请到「账号安全」提交申请。"))) return;
     if (!alive.current || busy.current || !attempt.current && (disabled || !canAct())) return;
     const current = attempt.current ?? { kind, accountId: account.id, revision: account.revision, key: crypto.randomUUID() };
     attempt.current = current; busy.current = true; setPending(true); setError(""); setNotice(""); onBusy(true);
@@ -42,7 +47,7 @@ export function GoogleAuthorization<A extends Omit<NormalAccount, "deleted">>({ 
       }
       if (!result.account || result.account.id !== current.accountId) throw new ApiError(502, "google_oauth_response_invalid");
       if (scope === "agent") readAgentSenderAccount(result.account, current.accountId);
-      attempt.current = null; setUncertain(false); onAccount(result.account); setNotice("已在 EasyEmail 断开；尚未撤销 Google 端权限");
+      attempt.current = null; setUncertain(false); onAccount(result.account); setNotice("已在 NeuroMail 断开；尚未撤销 Google 端权限");
     } catch (failure) {
       if (!alive.current) return;
       setError(errorMessage(failure));
@@ -59,6 +64,10 @@ export function GoogleAuthorization<A extends Omit<NormalAccount, "deleted">>({ 
     <GmailPermissions />
     <Button variant={migrating ? "primary" : "quiet"} disabled={disabled || pending || uncertain} onClick={() => void run("start")} wrap>{migrating ? "改用 Google 授权" : account.credentialConfigured ? "重新授权 Google" : "授权 Google 邮箱"}</Button>
     {!migrating && <Button variant="danger" disabled={disabled || pending || uncertain} onClick={() => void run("disconnect")} wrap>断开 Google 授权（仅本地）</Button>}
+    <div className="nm-links">{migrating
+      ? <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">管理 Google 应用专用密码 ↗</a>
+      : <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer">去 Google 撤销权限 ↗</a>}
+      <a href="/privacy#removal" target="_blank" rel="noopener noreferrer">如何清理邮件副本</a></div>
     {uncertain && <Button disabled={pending} onClick={() => void run(attempt.current!.kind)} wrap>核对原授权操作</Button>}
     {error && <Notice role="alert" tone="danger">{error}</Notice>}{notice && <Notice role="status" tone="info">{notice}</Notice>}
   </section>;

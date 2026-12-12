@@ -42,14 +42,18 @@ import { isWorkBuddyPath, workBuddyRoute } from "./workbuddy-routes";
 import { inboxRulesRoute, isInboxRulesPath } from "./inbox-rules-routes";
 import { contactToolsRoute, isContactToolsPath } from "./contact-tools-routes";
 import { calendarInviteRoute, isCalendarPath } from "./calendar-invite-routes";
+import { publicInformation } from "./public-information";
+import { mailDataRequest } from "./mail-data-requests";
 
 async function route(request: Request, env: Env): Promise<Response> {
   const path = new URL(request.url).pathname;
   if (path === "/healthz" && request.method === "GET") return json({ service: "easyemail-cloudflare", status: "alive" });
   if (path === "/oauth/google/callback") return googleCallback(request, env);
-  if (path === "/" || path === "/auth/callback" || path.startsWith("/assets/")) {
+  const information = publicInformation(path, request.method);
+  if (information) return information;
+  if (path === "/" || path === "/app" || path === "/auth/callback" || path.startsWith("/assets/")) {
     if (request.method !== "GET" && request.method !== "HEAD") throw new HttpError(405, "method_not_allowed");
-    const assetRequest = path === "/auth/callback"
+    const assetRequest = path === "/auth/callback" || path === "/app"
       ? new Request(new URL("/", request.url), { method: request.method, headers: request.headers })
       : request;
     const asset = await env.ASSETS.fetch(assetRequest);
@@ -61,12 +65,15 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed");
     return signIn(request, env, path.endsWith("/register"));
   }
-  const known = ["/api/v1/me", "/api/v1/auth/logout", "/api/v1/account/password", "/api/v1/account/revoke-credentials", "/api/v1/api-keys", "/api/v1/mailboxes"];
+  const known = ["/api/v1/me", "/api/v1/auth/logout", "/api/v1/account/password", "/api/v1/account/revoke-credentials",
+    "/api/v1/api-keys", "/api/v1/mailboxes", "/api/v1/account/data-request", "/api/v1/admin/data-requests"];
   const keyMatch = /^\/api\/v1\/api-keys\/([0-9a-f-]{36})$/.exec(path);
   const mailboxMatch = /^\/api\/v1\/mailboxes\/([0-9a-f-]{36})$/.exec(path);
   if (!known.includes(path) && !keyMatch && !mailboxMatch && !isMailPath(path) && !isAdminPath(path) && !isDraftPath(path) && !isOrganizationPath(path) && !isContactPath(path) && !isConversationPath(path) && !isSubscriptionPath(path) && !isOutboxPath(path) && !isSendJobPath(path) && !isNormalAccountPath(path) && !isNormalSendPath(path) && !isNormalSendJobPath(path) && !isGoogleOAuthPath(path) && !isAgentServicePath(path) && !isAgentAccountPath(path) && !isAgentSmtpPath(path) && !isAgentTaskPath(path) && !isAgentInboxPath(path) && !isAgentReviewPath(path) && !isAgentThreadPath(path) && !isAgentInboundPath(path) && !isAgentFollowupPath(path) && !isAutoInboxPath(path) && !isAiGatewayPath(path) && !isWorkBuddyPath(path) && !isInboxRulesPath(path) && !isContactToolsPath(path) && !isCalendarPath(path)) throw new HttpError(404, "not_found");
   const identity = await authenticate(request, env);
   await rateLimit(env, "api-user", identity.userId, 120);
+  if (path === "/api/v1/account/data-request" || path === "/api/v1/admin/data-requests")
+    return mailDataRequest(request, env, identity, path === "/api/v1/admin/data-requests");
   if (isInboxRulesPath(path)) return inboxRulesRoute(request, env, identity);
   if (isContactToolsPath(path)) return contactToolsRoute(request, env, identity);
   if (isCalendarPath(path)) return calendarInviteRoute(request, env, identity);

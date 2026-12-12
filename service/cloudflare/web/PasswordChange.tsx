@@ -13,7 +13,7 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
   const confirm = useConfirmation([userId, authConfig.mode]);
 
   async function link(config: NaccountAuthConfig) {
-    if (busy.current || !await confirm(`允许随后在 ${config.issuer} 选择的 NAccount 登录当前 EasyEmail 账号并访问其邮箱？请只选择你自己的账号。`) || busy.current) return;
+    if (busy.current || !await confirm(`允许随后在 ${config.issuer} 选择的 NAccount 登录当前 NeuroMail 账号并访问其邮箱？请只选择你自己的账号。`) || busy.current) return;
     busy.current = true;
     setPending(true);
     try { await startNaccountLogin(config, userId); }
@@ -22,7 +22,7 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
 
   async function revokeAllCredentials() {
     if (busy.current) return;
-    const accepted = await confirm("将退出 EasyEmail 所有设备会话并撤销全部 API Key，程序需要重新创建 Key。确认继续？");
+    const accepted = await confirm("将退出 NeuroMail 所有设备会话并撤销全部 API Key，程序需要重新创建 Key。确认继续？");
     if (!accepted || busy.current) return;
     busy.current = true;
     setPending(true);
@@ -68,13 +68,13 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
         </ButtonLink>
       </div>
       <h3>会话与访问权限</h3>
-      <p>只退出当前 EasyEmail 会话，请打开账号菜单，选择「退出登录」。</p>
+      <p>只退出当前 NeuroMail 会话，请打开账号菜单，选择「退出登录」。</p>
       <div className="row">
         <Button type="button" disabled={pending} onClick={() => void revokeAllCredentials()} variant="danger" wrap>
           {pending ? "处理中…" : "撤销本应用全部会话与 API Key"}
         </Button>
         <Button type="button" disabled={pending} onClick={() => void ssoLogout(authConfig)} variant="quiet" wrap>
-          退出 EasyEmail 与 NAccount 全站登录
+          退出 NeuroMail 与 NAccount 全站登录
         </Button>
       </div>
     </Panel>;

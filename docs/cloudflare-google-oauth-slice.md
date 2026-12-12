@@ -1,8 +1,8 @@
 # Gmail OAuth 2.0 接入
 
-## 当前版本（1.0.26）
+## 当前版本（1.0.27）
 
-EasyEmail 通过 NAccount 登录。连接邮箱是独立的 Google 授权，不改变登录身份。
+NeuroMail 通过 NAccount 登录。连接邮箱是独立的 Google 授权，不改变登录身份。
 只请求 `https://mail.google.com/`，禁用增量合并授权；此权限允许查看、修改、发送、**永久删除** Gmail 邮件。
 不申请 OpenID、用户资料、云盘、联系人或日历访问。用 Gmail API 的
 [`users.getProfile`](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile)
@@ -18,8 +18,23 @@ EasyEmail 通过 NAccount 登录。连接邮箱是独立的 Google 授权，不�
 4. 「添加邮箱」输入地址后前往 Google；已有 Gmail 密码账号直接打开该账号，点击「改用 Google 授权」。
    同一服务器、用户名与邮箱的验证成功后才在同一事务替换密码、切换端点和 grant，保留原账号、缓存来源和同步位置。
    取消、选错账号或失败不会替换旧凭据。授权后手动同步，按需在「管理邮箱」启用 SMTP。重新授权也会停用旧 SMTP 凭据。
-5. 确认同步正常后，由本人在 [Google 应用专用密码](https://myaccount.google.com/apppasswords) 中撤销此前给 EasyEmail 的旧密码。
+5. 确认同步正常后，由本人在 [Google 应用专用密码](https://myaccount.google.com/apppasswords) 中撤销此前给 NeuroMail 的旧密码。
    应用不会调用远程撤销，不会自动发送或删除邮件。
+
+### 普通邮箱备用方式
+
+OAuth 仍为首选。未获测试资格或无法授权时，若账号支持两步验证和应用专用密码，可在向导中主动切换，或打开首次授权未完成的邮箱。使用 Google 生成的专用密码而非登录密码；16 位外形检查不能鉴别是否真实有效。IMAP 使用 993 TLS。用户另在「管理邮箱 → SMTP 配置」填写应用专用密码并勾选发信、保存，才允许通过 465 TLS 发信。两者分别加密，绝不从 IMAP 自动复制。Agent 不开放密码备用入口。换新密码后需重新确认 SMTP。
+
+### 对外发布准备与运营
+
+- 公开首页 [产品介绍](https://mail.aiaimimi.com/about)、[隐私政策](https://mail.aiaimimi.com/privacy)、[服务条款](https://mail.aiaimimi.com/terms) 可无会话、无脚本阅读。根页保留登录和回调恢复。确认 support@aiaimimi.com、privacy@aiaimimi.com 有值守并独立验证外域邮件送达。不要公开个人邮箱或生产凭据。
+- 「账号安全 → 邮件数据与隐私」提交申请，「平台管理」按申请编号受理。当前只登记与受理，**不是自动清库**。先确认身份、关联范围和中止同步，再按单独授权清理相应 D1 索引和缓存、R2 原件及附件，复核草稿、发送快照、Agent 派生数据和备份轮替。保留必要证据，核对清理回执后再答复申请人；未经验证不得声称彻底删除。断开 OAuth 或在 Google 撤销均不代替清理。
+- 默认拦截模型外发，包括免费翻译与自备密钥。只有运营方完成处理协议、禁止训练与留存审核后，才可在独立环境显式配置精确的 HTTPS 基址 `MAIL_AI_REVIEWED_ENDPOINT`。收件分析、翻译与写信润色必须有会话、逐次确认及相同配置版本和目的地。连接测试只发送固定合成文本。
+- 公开 OAuth 与本应用部署分开：核实根域所有权、项目品牌、支持邮箱、最小范围、授权和撤销演示、数据删除流程及适用安全评估。按 [Google Workspace 政策](https://developers.google.com/workspace/workspace-api-user-data-developer-policy) 和 [受限范围验证](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification) 准备审核；本版本不改变 Google 发布状态，不以备用方式替代审核。
+
+### Gmail API 迁移计划（尚未实施）
+
+不要直接替换 IMAP/SMTP 的 scope。另建候选授权和消息来源，先试点普通邮箱 `gmail.readonly`，独立游标、历史去重及刷新测试通过后再试点 `gmail.send`。确有标记或移动需求时评估 `gmail.modify`，不引入永久删除。核实旧缓存、待发幂等与自动任务兼容后再逐户切换；失败不自动退回宽授权，不以同项目下撤销旧客户端作为隔离手段。最后迁移 Agent 与定时任务，受限范围仍须审核。
 
 外部测试模式下该权限的刷新令牌通常 [7 天过期](https://developers.google.com/identity/protocols/oauth2#expiration)。
 正式面向公众前按 [Google 受限权限规定](https://developers.google.com/workspace/gmail/api/auth/scopes) 完成验证和适用的安全评估。

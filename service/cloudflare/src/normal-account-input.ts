@@ -39,7 +39,7 @@ export function normalRevision(body: Record<string, unknown>) {
 }
 export function normalAccountInput(body: Record<string, unknown>, deleting: boolean) {
   const expectedRevision = normalRevision(body);
-  if (Object.keys(body).some(key => !(deleting ? ["expectedRevision"] : ["expectedRevision", "emailAddress", "displayName", "endpointId", "username", "password", "enabled", "forgetCredential"]).includes(key))) throw new HttpError(400, "invalid_normal_account_request");
+  if (Object.keys(body).some(key => !(deleting ? ["expectedRevision"] : ["expectedRevision", "emailAddress", "displayName", "endpointId", "username", "password", "enabled", "forgetCredential", "gmailAppPassword"]).includes(key))) throw new HttpError(400, "invalid_normal_account_request");
   if (deleting) return { expectedRevision, deleting, fields: null };
   const field = (key: string, min: number, max: number) => {
     try { return textField(body, key, min, max); } catch { throw new HttpError(400, "invalid_normal_account_request"); }
@@ -52,7 +52,10 @@ export function normalAccountInput(body: Record<string, unknown>, deleting: bool
     || (body.password !== undefined && (typeof body.password !== "string" || body.password.length < 1 || body.password.length > 1024 || /[\x00-\x1f\x7f]/.test(body.password)))
     || !roundTrips(username) || !roundTrips(displayName) || (typeof body.password === "string" && !roundTrips(body.password))
     || (body.forgetCredential && (body.password !== undefined || body.enabled))) throw new HttpError(400, "invalid_normal_account_request");
+  if (body.gmailAppPassword !== undefined && (body.gmailAppPassword !== true || typeof body.password !== "string"
+    || !/^[a-zA-Z0-9]{16}$/.test(body.password))) throw new HttpError(400, "invalid_gmail_app_password");
   return { expectedRevision, deleting, fields: { emailAddress, displayName, endpointId, username, password: body.password as string | undefined,
+    ...(body.gmailAppPassword === true && { gmailAppPassword: true }),
     enabled: body.enabled, forgetCredential: body.forgetCredential === true } };
 }
 export type NormalAccountCommand = ReturnType<typeof normalAccountInput>;

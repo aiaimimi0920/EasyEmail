@@ -1,6 +1,7 @@
 import { Button, Checkbox, Disclosure, Notice } from '@neuro/ui';
 import { useState } from "react";
 import { api, errorMessage } from "./api";
+import { useMailTransfer } from "./useMailTransfer";
 
 export function ComposeInlineAiHelper({
   text,
@@ -15,8 +16,10 @@ export function ComposeInlineAiHelper({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState("");
+  const authorize = useMailTransfer([text, disabled, consent]);
 
   async function polishDraft() {
+    if (disabled || pending || !consent) return;
     if (!text.trim()) {
       setError("请先输入草稿正文后再使用 AI 润色");
       return;
@@ -24,13 +27,15 @@ export function ComposeInlineAiHelper({
     setPending(true);
     setError("");
     try {
+      const decision = await authorize("analysis", "当前草稿正文");
+      if (!decision) return;
       const resp = await api<{ result: { kind: "polish"; polishedText: string } }>(
         "/ai/analyze",
         "POST",
         {
           task: "polish",
           text,
-          consentConfirmed: consent,
+          ...decision,
         },
       );
       setPreview(resp.result.polishedText);

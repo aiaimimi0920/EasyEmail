@@ -7,6 +7,7 @@ import {
   type MailTranslationState,
 } from "../../base/src/domain/mail-dom-translation";
 import { api, errorMessage } from "./api";
+import { useMailTransfer } from "./useMailTransfer";
 
 export function MailTranslationBar({
   text,
@@ -25,6 +26,7 @@ export function MailTranslationBar({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const active = useRef<AbortController | null>(null);
+  const authorize = useMailTransfer([text, getPurifiedHtml, securityLevel, targetLang]);
 
   useEffect(() => {
     setMode("original");
@@ -60,6 +62,8 @@ export function MailTranslationBar({
         return;
       }
       const batches = groupSegmentsIntoBatches(rawSegments);
+      const decision = await authorize("translation", "本封邮件的可见正文片段分批");
+      if (!decision || request.signal.aborted || active.current !== request) return;
       const nextMap: Record<string, string> = Object.create(null);
       for (const batch of batches) {
         const resp = await api<{ sourceLanguage: string; translations: string[] }>(
@@ -67,6 +71,7 @@ export function MailTranslationBar({
           "POST",
           {
             sourceLang: "auto",
+            ...decision,
             targetLang,
             segments: batch,
             securityLevel,

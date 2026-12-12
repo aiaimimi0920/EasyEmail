@@ -2,6 +2,7 @@ import { unixNow, type Env, type Identity } from "./contracts";
 import { HttpError } from "./http";
 import { credentialRequestHash, encryptCredential, sealVault } from "./mailbox-vault";
 import { normalAccount } from "./normal-account-store";
+import { imapEndpoint, legacyGmail } from "./normal-account-input";
 import { smtpEndpoint, type smtpConfigInput } from "./smtp-config-input";
 import { rateLimit } from "./rate-limits";
 
@@ -36,6 +37,13 @@ export async function saveSmtpConfig(env: Env, identity: Identity, id: string, k
   await rateLimit(env, "smtp-config-write", identity.userId, 10);
   const endpoint = await smtpEndpoint(env, input.endpointId);
   const oauth = account.authentication === "google-oauth2";
+  if (!oauth && endpoint.hostname === "smtp.gmail.com") {
+    const imap = await imapEndpoint(env, account.endpoint_id);
+    if (identity.kind !== "session" || !legacyGmail(imap) || imap.port !== 993 || imap.hash !== account.endpoint_hash
+      || endpoint.port !== 465 || input.username !== account.email_address || input.username !== account.username)
+      throw new HttpError(400, "invalid_smtp_request");
+    if (input.password && !/^[a-zA-Z0-9]{16}$/.test(input.password)) throw new HttpError(400, "invalid_gmail_app_password");
+  }
   if (oauth !== (endpoint.authentication === "google-oauth2") || (oauth && (input.password !== undefined || input.username !== account.email_address)))
     throw new HttpError(400, "invalid_smtp_request");
   // Never carry a password silently to a different server, login identity or account version.

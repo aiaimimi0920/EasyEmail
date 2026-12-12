@@ -17,7 +17,9 @@ export interface ResolvedAiRuntimeConfig {
   modelName: string;
   apiKey: string;
   includeSubject: boolean;
-  requireConsent: boolean;
+  revision: number;
+  analysisDestination: string | null;
+  translationDestination: string | null;
   translationEnabled: boolean;
   translationProvider: "byok" | "free";
   translationTargetLang: string;
@@ -196,7 +198,15 @@ export async function invokeChatModel(
   }
 }
 
-export async function translateSegmentsWithGateway(input: {
+interface TransferDecision { expectedRevision: unknown; destination: unknown; consentConfirmed?: boolean }
+
+function requireTransfer(input: TransferDecision, destination: string | null, revision: number) {
+  if (input.consentConfirmed !== true) throw new HttpError(409, "ai_consent_required");
+  if (!destination) throw new HttpError(403, "ai_destination_unavailable");
+  if (input.expectedRevision !== revision || input.destination !== destination) throw new HttpError(409, "ai_config_changed");
+}
+
+export async function translateSegmentsWithGateway(input: TransferDecision & {
   config: ResolvedAiRuntimeConfig;
   freeEndpoint?: string;
   sourceLang: string;
@@ -211,21 +221,22 @@ export async function translateSegmentsWithGateway(input: {
   if (input.segments.length === 0 || input.segments.length > 60) {
     throw new HttpError(400, "invalid_translation_segments");
   }
+  requireTransfer(input, input.config.translationDestination, input.config.revision);
   const guard = evaluateMailPrivacyGuard(
     {
       enabled: true,
-      requireExplicitConsent: false,
+      requireExplicitConsent: true,
       provider: input.config.translationProvider === "free" ? "free_translate" : toGuardProvider(input.config.provider),
       endpointUrl:
         input.config.translationProvider === "free"
-          ? input.freeEndpoint || "https://index-translate.bilibili.com/v1/chat/completions"
+          ? input.freeEndpoint || ""
           : input.config.endpointUrl,
     },
     {
       folder: input.folder,
       textBody: input.segments.join("\n"),
       phishingLevel: input.securityLevel,
-      consentConfirmed: true,
+      consentConfirmed: input.consentConfirmed,
     },
     Boolean(input.config.allowLoopback),
   );
@@ -321,7 +332,7 @@ async function callFreeEndpointWithSingleRetry(endpoint: string, prompt: string)
   throw new HttpError(504, "ai_provider_timeout");
 }
 
-export async function analyzeMailWithPrivacyGuard(input: {
+export async function analyzeMailWithPrivacyGuard(input: TransferDecision & {
   config: ResolvedAiRuntimeConfig;
   task: "preview" | "summary" | "draft" | "polish";
   subject?: string;
@@ -331,7 +342,6 @@ export async function analyzeMailWithPrivacyGuard(input: {
   securityLevel?: "safe" | "warning" | "danger";
   tone?: "formal" | "friendly";
   targetLang?: string;
-  consentConfirmed?: boolean;
 }): Promise<
   | { kind: "preview"; consentPreview: MailPrivacyGuardConsentPreview }
   | ({ kind: "summary" } & AiMailSummaryResult)
@@ -345,7 +355,7 @@ export async function analyzeMailWithPrivacyGuard(input: {
     {
       enabled: true,
       includeSubject: input.config.includeSubject && input.task !== "polish",
-      requireExplicitConsent: input.task === "preview" ? false : input.config.requireConsent,
+      requireExplicitConsent: input.task !== "preview",
       provider: toGuardProvider(input.config.provider),
       endpointUrl: input.config.endpointUrl,
     },
@@ -367,6 +377,7 @@ export async function analyzeMailWithPrivacyGuard(input: {
   if (input.task === "preview") {
     return { kind: "preview", consentPreview: decision.preview };
   }
+  requireTransfer(input, input.config.analysisDestination, input.config.revision);
   const promptBody = decision.sanitizedSubject
     ? `主题：${decision.sanitizedSubject}\n\n${decision.sanitizedText}`
     : decision.sanitizedText;

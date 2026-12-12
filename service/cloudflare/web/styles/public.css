@@ -1,0 +1,52 @@
+.auth-page:has(.nm-home) { display: flex; flex-direction: column; padding: 0 clamp(20px, 7vw, 112px); background: var(--n-panel); }
+.auth-page:has(.nm-home) > :is([role="alert"], [role="status"]) { margin-block: 16px 0; width: min(100%, 1120px); }
+.auth-page .nm-home { width: min(100%, 1120px); flex: 1; display: flex; flex-direction: column; }
+.nm-home header, .nm-home header > span, .nm-home footer { display: flex; align-items: center; gap: 12px; }
+.nm-home header { justify-content: space-between; padding-block: 32px; }
+.nm-home header > span { font-size: 1.25rem; font-weight: 650; letter-spacing: -.035em; }
+.nm-home a, .nm-home footer, .nm-home small { color: var(--n-muted); font-size: .875rem; line-height: 1.65; }
+.nm-home a { text-decoration: none; }
+.nm-home a:hover, .nm-home a:focus-visible { color: var(--n-signal); text-decoration: underline; }
+.nm-home footer { flex-wrap: wrap; gap: 12px 24px; padding-block: 28px; border-top: 1px solid var(--n-line); }
+.nm-home footer span { margin-right: auto; }
+.nm-intro { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(32px, 7vw, 100px); align-items: center; flex: 1; padding-block: 52px 80px; }
+.nm-home .nm-intro .auth { padding: 0; text-align: left; margin: 0; }
+.nm-home .nm-intro .auth h1 { margin: 0; font-size: clamp(2.4rem, 4.65vw, 4.2rem); line-height: 1.22; letter-spacing: -.05em; }
+.nm-home .auth p { max-width: 25em; font-size: 1.0625rem; color: var(--n-muted); line-height: 1.85; margin: 24px 0 18px; }
+.nm-home .auth > button { width: auto; padding-inline: 24px; }
+.nm-home .auth small { margin-top: 14px; font-size: .8125rem; }
+.nm-inbox { min-width: 0; background: var(--n-surface); border-radius: 16px; padding: 6px 26px; }
+.nm-inbox > div { display: flex; align-items: flex-start; gap: 14px; padding: 20px 0; }
+.nm-inbox > div:first-child { align-items: center; justify-content: space-between; }
+.nm-inbox > div + div { border-top: 1px solid var(--n-line); }
+.nm-inbox i { border-radius: 50%; display: grid; place-items: center; flex: 0 0 38px; height: 38px; font-style: normal; color: var(--n-success); background: color-mix(in srgb, currentColor 12%, transparent); }
+.nm-inbox > div:nth-child(3) i { color: var(--n-signal); }
+.nm-inbox > div:nth-child(4) i { color: var(--n-info); }
+.nm-inbox span { flex: 1; min-width: 0; display: grid; font-size: .9375rem; gap: 5px; }
+.nm-inbox span > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nm-inbox small { margin: 0; }
+.nm-inbox span strong { font-weight: 500; }
+.nm-inbox time { color: var(--n-muted); font: .78rem/1.6 var(--n-mono); }
+.nm-document { background: #191b1e; color: #eceef1; font: 16px/1.9 system-ui, sans-serif; margin: 0 auto; max-width: 720px; padding: 0 24px; overflow-wrap: anywhere; }
+.nm-document header, .nm-document footer { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding-block: 26px; font-size: .9rem; }
+.nm-document header { justify-content: space-between; }
+.nm-document footer { margin-top: 48px; border-top: 1px solid #383b40; }
+.nm-document header a:first-child { font-size: 1.25rem; font-weight: 700; color: inherit; }
+.nm-document a { color: #ffda60; text-underline-offset: .24em; }
+.nm-document :is(header, footer) a:not(:hover) { text-decoration: none; }
+.nm-document h1 { margin: 38px 0 6px; line-height: 1.35; }
+.nm-document h2 { margin: 34px 0 10px; font-size: 1.2rem; }
+.nm-document p, .nm-document li { color: #c1c6cd; margin: 12px 0; }
+.nm-document small { color: #abb2bb; }
+.nm-document ol { padding-left: 1.4em; }
+.nm-links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-block: 14px; }
+.nm-links a, .auth-page nav a { color: var(--n-text); text-underline-offset: .22em; }
+@media (max-width: 780px) {
+  .nm-intro { grid-template-columns: minmax(0, 1fr); gap: 42px; padding-block: 36px; }
+  .nm-home header { padding-block: 20px; }
+  .nm-home footer span { display: none; }
+  .nm-home .auth > button { width: 100%; }
+  .nm-inbox { padding-inline: 16px; }
+  .nm-inbox > div { padding-block: 14px; gap: 10px; }
+  .nm-inbox i { flex-basis: 30px; height: 30px; }
+}

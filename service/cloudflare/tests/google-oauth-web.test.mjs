@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { PASSWORD } from "./runtime-harness.mjs";
-import { googleFixture, googleImap, EMAIL, ACCESS, REFRESH } from "./google-oauth-fixture.mjs";
+import { googleFixture, googleImap, googleSmtp, EMAIL, ACCESS, REFRESH } from "./google-oauth-fixture.mjs";
 import { seedLegacyNormalAccount } from "./normal-legacy-fixture.mjs";
 import { createHash } from "node:crypto";
 
@@ -20,6 +20,47 @@ async function expectDisabled(page, button) {
   await button.and(page.locator(":disabled")).waitFor();
   assert.equal(await button.isDisabled(), true);
 }
+
+test("Chrome: Gmail fallback is explicit, encrypted and SMTP is separate, no auto OAuth or send", { timeout: 90000 }, async () => {
+  const legacy = { ...googleImap, id: "gmail", authentication: "password" };
+  const smtp = { ...googleSmtp, id: "gmail", authentication: "password" };
+  const f = await googleFixture(true, true, { imap: [legacy, googleImap], smtp: [googleSmtp, smtp] });
+  let browser;
+  try {
+    const setup = await browserFor(f); browser = setup.browser;
+    const { page, region } = setup;
+    const button = name => region.getByRole("button", { name, exact: true });
+    await region.getByLabel("邮箱地址", { exact: true }).fill("local.demo@gmail.com");
+    await button("下一步").click();
+    await button("前往 Google 授权").waitFor();
+    const field = region.getByLabel("Google 应用专用密码", { exact: true });
+    assert.equal(await field.count(), 0);
+    await button("改用应用专用密码").click();
+    await field.fill("abcd efgh ijkl mnop");
+    await button("改用 Google 授权").click();
+    await button("改用应用专用密码").click();
+    assert.equal(await field.inputValue(), "");
+    await field.fill("abcd efgh ijkl mnop");
+    await button("添加并继续").click();
+    await button("管理邮箱").click();
+    const stored = await f.h.db.prepare("SELECT authentication,credential_cipher FROM normal_accounts").first();
+    assert.equal(stored.authentication, "password");
+    assert.ok(stored.credential_cipher && !stored.credential_cipher.includes("abcdefghijklmnop"));
+    const allow = region.getByLabel("允许 SMTP 发信", { exact: true });
+    assert.equal(await allow.isChecked(), false);
+    await region.getByLabel("SMTP 应用密码", { exact: true }).fill("qrst uvwx yzab cdef");
+    await allow.check(); await button("保存 SMTP 配置").click();
+    await region.getByText("SMTP 配置已保存").waitFor();
+    assert.equal(await f.h.db.prepare("SELECT enabled FROM normal_smtp_configs").first("enabled"), 1);
+    assert.equal(f.calls.length + f.opens.length, 0);
+    assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+    await page.getByRole("navigation").getByRole("button", { name: "账号安全" }).click();
+    await page.getByRole("button", { name: "申请清理 Google 邮件数据" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "确认", exact: true }).click();
+    await page.getByText(/已提交，等待受理/).waitFor();
+    assert.equal(await f.h.db.prepare("SELECT enabled FROM normal_accounts").first("enabled"), 1);
+  } finally { await browser?.close(); await f.close(); }
+});
 
 test("Chrome: disabled OAuth account, exact Google cross-site return, Strict session, one finalize and local disconnect", { timeout: 90000 }, async () => {
   const f = await googleFixture(true, true); let browser, page;
@@ -77,7 +118,7 @@ test("Chrome: disabled OAuth account, exact Google cross-site return, Strict ses
     assert.equal(await region.getByRole("region", { name: "普通邮箱发信", exact: true }).locator("code").first().textContent(), originalKey);
     await region.getByRole("button", { name: "另起普通邮件", exact: true }).click();
     await region.getByRole("button", { name: "断开 Google 授权（仅本地）", exact: true }).click();
-    await region.getByText("已在 EasyEmail 断开；尚未撤销 Google 端权限", { exact: true }).waitFor();
+    await region.getByText("已在 NeuroMail 断开；尚未撤销 Google 端权限", { exact: true }).waitFor();
     const row = await f.h.db.prepare("SELECT * FROM normal_accounts").first(); assert.equal(row.revision, 3); assert.equal(row.enabled, 0);
     for (const secret of [ACCESS, REFRESH, callbackCode]) assert.equal((await page.locator("body").textContent()).includes(secret), false);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0); assert.deepEqual(errors, []);

@@ -1,6 +1,6 @@
 import { unixNow, type Env, type Identity } from "./contracts";
 import { HttpError, json, readJson } from "./http";
-import { requireScope, requireWriteScope } from "./identity";
+import { requireScope, requireSession, requireWriteScope } from "./identity";
 import { openVault, sealVault } from "./mailbox-vault";
 import {
   analyzeMailWithPrivacyGuard,
@@ -50,15 +50,26 @@ async function loadConfigRow(env: Env, userId: string): Promise<UserAiConfigRow 
   }
 }
 
+// A user's BYOK choice does not establish an approved processor. No implicit default, wildcard or origin match.
+function destinations(row: UserAiConfigRow | null, env: Env) {
+  const reviewed = env.MAIL_AI_REVIEWED_ENDPOINT;
+  const approved = (value: string | undefined) => reviewed?.startsWith("https://") && value === reviewed ? reviewed : null;
+  const analysisDestination = row?.enabled === 1 ? approved(row.endpoint_url) : null;
+  const translationDestination = row?.translation_enabled === 1
+    ? row.translation_provider === "free" ? approved(env.FREE_TRANSLATE_ENDPOINT) : analysisDestination : null;
+  return { analysisDestination, translationDestination };
+}
+
 function toPublicDto(row: UserAiConfigRow | null, env: Env) {
   return {
+    ...destinations(row, env),
     enabled: row ? row.enabled === 1 : false,
     provider: (row?.provider as AiProviderKind) ?? "openai",
     endpointUrl: row?.endpoint_url ?? "https://api.openai.com/v1",
     modelName: row?.model_name ?? "gpt-4o-mini",
     credentialConfigured: Boolean(row?.credential_cipher),
     includeSubject: row ? row.include_subject === 1 : true,
-    requireConsent: row ? row.require_consent === 1 : true,
+    requireConsent: true,
     translationEnabled: row ? row.translation_enabled === 1 : true,
     translationProvider: (row?.translation_provider === "free" ? "free" : "byok") as "byok" | "free",
     translationTargetLang: row?.translation_target_lang ?? "zh-CN",
@@ -76,6 +87,8 @@ async function resolveRuntimeConfig(env: Env, userId: string): Promise<ResolvedA
     apiKey = opened.apiKey ?? "";
   }
   return {
+    ...destinations(row, env),
+    revision: row?.revision ?? 0,
     enabled: row ? row.enabled === 1 : false,
     provider: VALID_PROVIDERS.includes(row?.provider as AiProviderKind)
       ? (row!.provider as AiProviderKind)
@@ -84,7 +97,6 @@ async function resolveRuntimeConfig(env: Env, userId: string): Promise<ResolvedA
     modelName: row?.model_name ?? "gpt-4o-mini",
     apiKey,
     includeSubject: row ? row.include_subject === 1 : true,
-    requireConsent: row ? row.require_consent === 1 : true,
     translationEnabled: row ? row.translation_enabled === 1 : true,
     translationProvider: row?.translation_provider === "free" ? "free" : "byok",
     translationTargetLang: row?.translation_target_lang ?? "zh-CN",
@@ -163,7 +175,7 @@ export async function aiGatewayRoute(request: Request, env: Env, identity: Ident
         modelName,
         cipher,
         body.includeSubject === false ? 0 : 1,
-        body.requireConsent === false ? 0 : 1,
+        1,
         body.translationEnabled === false ? 0 : 1,
         translationProvider,
         translationTargetLang,
@@ -184,14 +196,18 @@ export async function aiGatewayRoute(request: Request, env: Env, identity: Ident
   }
 
   if (path === "/api/v1/ai/translate" && request.method === "POST") {
-    requireWriteScope(request, env, identity, "ai:execute");
+    requireSession(identity, request, env);
     const body = await readJson(request);
+    if (body.consentConfirmed !== true) throw new HttpError(409, "ai_consent_required");
     if (!Array.isArray(body.segments) || !body.segments.every((s) => typeof s === "string")) {
       throw new HttpError(400, "invalid_translation_segments");
     }
     const cfg = await resolveRuntimeConfig(env, identity.userId);
     const result = await translateSegmentsWithGateway({
       config: cfg,
+      consentConfirmed: body.consentConfirmed,
+      expectedRevision: body.expectedRevision,
+      destination: body.destination,
       freeEndpoint: env.FREE_TRANSLATE_ENDPOINT,
       sourceLang: typeof body.sourceLang === "string" ? body.sourceLang : "auto",
       targetLang: typeof body.targetLang === "string" ? body.targetLang : cfg.translationTargetLang,
@@ -207,12 +223,18 @@ export async function aiGatewayRoute(request: Request, env: Env, identity: Ident
     requireWriteScope(request, env, identity, "ai:execute");
     const body = await readJson(request);
     const task = body.task;
+    if (task !== "preview") {
+      requireSession(identity, request, env);
+      if (body.consentConfirmed !== true) throw new HttpError(409, "ai_consent_required");
+    }
     if (task !== "preview" && task !== "summary" && task !== "draft" && task !== "polish") {
       throw new HttpError(400, "invalid_ai_request");
     }
     const cfg = await resolveRuntimeConfig(env, identity.userId);
     const result = await analyzeMailWithPrivacyGuard({
       config: cfg,
+      expectedRevision: body.expectedRevision,
+      destination: body.destination,
       task,
       subject: typeof body.subject === "string" ? body.subject : undefined,
       text: typeof body.text === "string" ? body.text : undefined,

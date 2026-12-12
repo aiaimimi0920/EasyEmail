@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { api, ApiError, errorMessage } from "./api";
 import type { NormalAccount } from "./normal-accounts";
 import { NormalSend } from "./NormalSend";
+import { normalizeProviderAppSecret } from "../../base/src/domain/mail-provider-presets";
 import type { NormalReplyIntent, ReplyGuard } from "./NormalReply";
 
 interface Config { revision: number; accountRevision: number; endpointId: string; username: string; credentialConfigured: boolean; enabled: boolean; current: boolean }
@@ -21,6 +22,7 @@ export function NormalSmtp({ account, disabled, onBusy, reply, replyGuard, onRep
   const [refreshRevision, setRefreshRevision] = useState(0);
   const busy = useRef(false);
   const oauth = account.authentication === "google-oauth2";
+  const gmailPassword = !oauth && endpoints.some(row => row.id === endpointId && row.hostname === "smtp.gmail.com");
   const sendGuard = useRef<(() => boolean) | null>(null);
   useLayoutEffect(() => {
     const check = () => !disabled && !busy.current && !pending && !attempt && !dirty && sendGuard.current?.() === true;
@@ -36,15 +38,16 @@ export function NormalSmtp({ account, disabled, onBusy, reply, replyGuard, onRep
       api<{ items: Endpoint[] }>("/normal-accounts/smtp-endpoints", "GET", undefined, undefined, controller.signal)]).then(([response, servers]) => {
       if (controller.signal.aborted) return;
       const compatible = servers.items.filter(row => (row.authentication === "google-oauth2") === oauth);
-      setConfig(response.smtp); setEndpoints(compatible); setEndpointId(response.smtp.endpointId || compatible[0]?.id || "");
-      setUsername(response.smtp.username || account.username); setEnabled(response.smtp.enabled);
+      const saved = compatible.find(row => row.id === response.smtp.endpointId);
+      setConfig(response.smtp); setEndpoints(compatible); setEndpointId(saved?.id ?? compatible[0]?.id ?? "");
+      setUsername(saved && response.smtp.username || account.username); setEnabled(!!saved && response.smtp.enabled);
     }).catch(failure => { if (!controller.signal.aborted) setError(errorMessage(failure)); });
     return () => controller.abort();
   }, [account.id, account.revision, refreshRevision]);
   async function save(event?: FormEvent) {
     event?.preventDefault(); if (busy.current || (!config && !attempt)) return; busy.current = true;
     const current = attempt ?? { accountId: account.id, key: crypto.randomUUID(), body: { expectedRevision: account.revision, smtpRevision: config!.revision,
-      endpointId, username, ...(password ? { password } : {}), enabled, forgetCredential: forget } };
+      endpointId, username, ...(password ? { password: gmailPassword ? normalizeProviderAppSecret("gmail", password) : password } : {}), enabled, forgetCredential: forget } };
     setAttempt(current); setPending(true); setError(""); setNotice(""); setPassword("");
     try {
       const response = await api<{ smtp: Config }>(`/normal-accounts/${current.accountId}/smtp`, "PUT", current.body, { "idempotency-key": current.key });
@@ -65,7 +68,8 @@ export function NormalSmtp({ account, disabled, onBusy, reply, replyGuard, onRep
         <Field label="SMTP 服务器"><Select value={endpointId} disabled={disabled || locked} onChange={event => setEndpointId(event.target.value)} required>
           <option value="">请选择</option>{endpoints.map(row => <option key={row.id} value={row.id}>{row.label} · {row.hostname}:{row.port} {row.security === "starttls" ? "STARTTLS" : "TLS"}</option>)}
         </Select></Field>
-        <Field label="SMTP 用户名"><Input value={username} maxLength={255} required disabled={disabled || locked} onChange={event => setUsername(event.target.value)} /></Field>
+        {gmailPassword && <p>仅用于此 Gmail 地址。请输入 Google 生成的 16 位应用专用密码，不要输入登录密码。勾选并保存后才允许发信。</p>}
+        <Field label="SMTP 用户名"><Input value={username} maxLength={255} required disabled={disabled || locked || gmailPassword} onChange={event => setUsername(event.target.value)} /></Field>
         {!oauth && <Field label="SMTP 应用密码"><Input type="password" autoComplete="new-password" value={password} maxLength={1024} disabled={disabled || locked} onChange={event => setPassword(event.target.value)} /></Field>}
         {oauth && <p>SMTP 使用此邮箱的 Google 授权，不向网页返回令牌</p>}
         <Checkbox checked={enabled} disabled={disabled || locked} onChange={event => setEnabled(event.target.checked)} label="允许 SMTP 发信" />

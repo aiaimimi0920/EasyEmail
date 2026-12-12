@@ -30,8 +30,15 @@ export async function mutateNormalAccount(env: Env, identity: Identity, id: stri
   await rateLimit(env, "normal-account-write", identity.userId, 10);
   const fields = command.fields, endpoint = fields ? await imapEndpoint(env, fields.endpointId) : null;
   const authentication = endpoint?.authentication ?? (fields ? "password" : current!.authentication);
-  // An ordinary edit must never install a new Gmail password or destroy a working one before consent.
-  if (fields && endpoint && legacyGmail(endpoint) && (!current || fields.password !== undefined
+  // An explicit session action may rescue a never-authorized placeholder, never replace an installed grant.
+  if (fields?.gmailAppPassword) {
+    const placeholder = current?.authentication === "google-oauth2" && current.revision === 1 && !current.enabled
+      && !current.oauth_grant_id && !current.credential_cipher;
+    if (identity.kind !== "session" || !endpoint || !legacyGmail(endpoint) || endpoint.port !== 993
+      || fields.username !== fields.emailAddress || (current && (fields.emailAddress !== current.email_address
+        || (!placeholder && (current.authentication !== "password" || current.endpoint_hash !== endpoint.hash)))))
+      throw new HttpError(409, "gmail_oauth_required");
+  } else if (fields && endpoint && legacyGmail(endpoint) && (!current || fields.password !== undefined
     || current.endpoint_hash !== endpoint.hash || fields.username !== current.username || fields.emailAddress !== current.email_address))
     throw new HttpError(409, "gmail_oauth_required");
   if (fields && current?.authentication === "password" && authentication === "google-oauth2" && current.credential_cipher
