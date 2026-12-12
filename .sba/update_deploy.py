@@ -30,7 +30,7 @@ def update(request, directory):
         process.verify_seal()
         verify_public({**request, **request['previous']})
         before = managed_state(config, api)
-        verify_settings(config, api, release, material.workers, before['domains'])
+        verify_settings(config, api, release, material.workers, before['domains'], previous=request['previous'])
         email_version(material, runtime)
         checks.append({'id': 'previous-release-verified', 'passed': True})
         store = ObjectStore(config, material.workers['platform']['EASYEMAIL_SBA_CONTROL_SECRET'], state)

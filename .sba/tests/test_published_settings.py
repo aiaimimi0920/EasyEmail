@@ -5,9 +5,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from boundary import DeploymentError
+from boundary import DeploymentError, digest
+from configuration import descriptor
 from published_settings import verify_settings
 from fixtures import configuration
 from test_production_targets import production_configuration
@@ -90,6 +92,55 @@ class PublishedSettingsTests(unittest.TestCase):
 
     def test_formal_declared_domains_crons_and_restricted_send_binding_read_back(self):
         verify_settings(*self.arguments(self.fixture(production=True)))
+
+    def test_receive_policy_only_for_pinned_production_instance(self):
+        config = production_configuration()
+        self.assertEqual(descriptor(config)['platform']['imapEndpoints'], [])
+        self.assertEqual(descriptor(configuration())['platform']['imapEndpoints'], [])
+        with patch('configuration.GMAIL_INSTANCE_DIGEST', digest(config)):
+            platform = descriptor(config)['platform']
+            self.assertEqual(platform['imapEndpoints'], [
+                dict(id='gmail', label='Gmail', hostname='imap.gmail.com', port=993, security='tls', authentication='password')])
+            self.assertEqual(platform['smtpEndpoints'], [])
+            self.assertEqual(config['settings']['imapEndpoints'], [])
+            config['platform']['name'] = 'another-platform'
+            self.assertEqual(descriptor(config)['platform']['imapEndpoints'], [])
+            config['settings']['imapEndpoints'] = [{'id': 'existing'}]
+            self.assertEqual(descriptor(config)['platform']['imapEndpoints'], [{'id': 'existing'}])
+        with patch('configuration.GMAIL_INSTANCE_DIGEST', digest(configuration())):
+            self.assertEqual(descriptor(configuration())['platform']['imapEndpoints'], [])
+
+    def test_gmail_rollout_checks_old_and_new_bindings_independently(self):
+        fixture = self.fixture(production=True)
+        config, root, api, workers, domains = fixture
+        args = self.arguments(fixture)
+        previous = {'applicationVersion': '1.0.24', 'sourceSha': '8fc86608dd56f19f6b114d36ed4ca3d784a0df57'}
+        path = root / 'publish/platform/wrangler.json'
+        expected = json.loads(path.read_text(encoding='utf8'))
+        rows = api.rows['/workers/scripts/' + config['platform']['name'] + '/settings']['bindings']
+        binding = dict(name='IMAP_ENDPOINTS', type='plain_text', text='[]')
+        rows.append(binding)
+        with patch('configuration.GMAIL_INSTANCE_DIGEST', digest(config)):
+            target = json.dumps(descriptor(config)['platform']['imapEndpoints'], separators=(',', ':'))
+            expected['vars']['IMAP_ENDPOINTS'] = target
+            path.write_text(json.dumps(expected), encoding='utf8')
+            verify_settings(*args, previous=previous)
+            for other in (None, {**previous, 'sourceSha': 'a' * 40}, {**previous, 'applicationVersion': '1.0.25'}):
+                with self.assertRaises(DeploymentError):
+                    verify_settings(*args, previous=other)
+            binding['text'] = target
+            verify_settings(*args)
+            with self.assertRaises(DeploymentError):
+                verify_settings(*args, previous=previous)
+            binding['text'] = '[{"id":"unexpected"}]'
+            for old in (None, previous):
+                with self.assertRaises(DeploymentError):
+                    verify_settings(*args, previous=old)
+            binding['text'] = '[]'
+            expected['vars']['IMAP_ENDPOINTS'] = '[]'
+            path.write_text(json.dumps(expected), encoding='utf8')
+            with self.assertRaises(DeploymentError):
+                verify_settings(*args, previous=previous)
 
     def test_formal_send_permission_cannot_expand_or_lose_declared_recipient(self):
         for change in ('recipient', 'unrestricted', 'extra-field'):

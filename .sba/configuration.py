@@ -4,12 +4,22 @@ import json
 import re
 from urllib.parse import urlparse
 
-from boundary import exact, matches, name, origin, require
+from boundary import digest, exact, matches, name, origin, require
 
 
 PROVIDER_FIELDS = {'id', 'type', 'baseUrl', 'domains', 'sendTransport', 'sendRecipients', 'enabled', 'authentication'}
 IMAP_FIELDS = {'id', 'label', 'hostname', 'port', 'security', 'authentication'}
 SMTP_FIELDS = IMAP_FIELDS | {'recipients'}
+
+# Application-owned receive policy, bound to the entire approved easyemail-main
+# resource inventory and settings. The SpringBok request itself stays immutable.
+GMAIL_INSTANCE_DIGEST = '2c2b55aa404727a82233be2da2fa1b8a58a330a592471df3fcc14fafb36bf3a9'
+GMAIL_IMAP = dict(id='gmail', label='Gmail', hostname='imap.gmail.com', port=993, security='tls', authentication='password')
+
+
+def gmail_receive_policy(value):
+    return (not isolated(value) and value['settings']['imapEndpoints'] == []
+            and digest(value) == GMAIL_INSTANCE_DIGEST)
 
 
 def isolated(value):
@@ -87,6 +97,8 @@ def descriptor(value):
                            'imapEndpoints': value['settings']['imapEndpoints'], 'smtpEndpoints': value['settings']['smtpEndpoints']}}
     if isolated(value):
         result['acceptance'] = {'workersDev': True}
+    elif gmail_receive_policy(value):
+        result['platform']['imapEndpoints'] = [GMAIL_IMAP.copy()]
     return result
 
 

@@ -1,0 +1,59 @@
+.connect-mailbox, .connect-start, .connect-switch {
+  width: min(100%, 456px);
+  margin-inline: auto;
+  line-height: 1.7;
+}
+.connect-mailbox, .connect-mailbox form { display: grid; gap: 20px; }
+.connect-mailbox header, .connect-switch { text-align: center; }
+.connect-mailbox header h2 { font-size: 1.55rem; margin-block: 10px 4px; }
+.connect-mailbox .mail-art { width: min(54%, 210px); }
+.connect-mailbox p, .connect-switch p, .connect-start p { color: var(--n-muted); }
+.connect-mailbox form > button { min-height: 42px; }
+.connect-mailbox form p { font-size: .8125rem; }
+.connect-switch { margin-block: 16px 24px; }
+.connect-switch p { margin-top: 12px; }
+[data-selected="true"] .mailbox-list li[data-current="true"] { order: -1; }
+.connect-guide { background: var(--reading-surface); border-radius: 8px; padding: 14px 18px 8px; }
+.connect-guide a { color: var(--n-info); margin: 4px 0 0 -12px; }
+.connect-identity { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.connect-identity bdi { font-size: 1rem; font-weight: 600; min-width: 0; }
+.connect-identity button { flex-shrink: 0; }
+.connect-progress {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 8px;
+  gap: 10px;
+  color: var(--n-muted);
+  font-size: .8125rem;
+}
+.connect-progress li { padding: 0; border: 0; gap: 7px; }
+.connect-progress li:not(:last-child) { flex: 1; }
+.connect-progress li:not(:last-child)::after { content: ""; height: 1px; background: var(--n-line); flex: 1; }
+.connect-progress li[aria-current] { color: var(--n-signal); }
+.connect-progress li[data-done="true"] { color: var(--n-success); }
+.connect-progress span {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  font: 600 .75rem var(--n-mono);
+}
+.connected-inbox { margin-block: 22px; }
+.connected-inbox > .row { margin-bottom: 16px; }
+.connected-inbox > .n-field { max-width: 310px; margin-bottom: 16px; }
+.normal-accounts > div > section { margin-block: 22px; }
+.normal-accounts:has(.connect-start) { margin: auto; max-width: 730px; }
+.connect-start { margin-top: 42px; }
+.connect-start h3 { margin-top: 32px; font-size: 1.35rem; }
+.connect-start ~ .row, .connect-start ~ [role] { width: min(100%, 456px); margin: 20px auto; }
+@media (max-width: 700px) {
+  .connect-mailbox, .connect-mailbox form { gap: 14px; }
+  .connect-progress { font-size: .75rem; gap: 5px; }
+  .connect-progress li { gap: 4px; }
+  .connect-mailbox header h2 { font-size: 1.375rem; }
+  .connect-mailbox .mail-art { width: 154px; }
+  .connect-start { margin-top: 16px; }
+}

@@ -8,8 +8,9 @@ import { MailboxAllocation } from "./MailboxAllocation";
 import { MailboxAccessRecovery } from './MailboxAccessRecovery';
 import { MailArtwork } from './MailArtwork';
 import { SenderMark } from './MessageHeader';
+import { ConnectMailbox, type MailConnection } from "./ConnectMailbox";
 
-export function Mailboxes({ onCompose, visible }: { onCompose: Compose; visible: boolean }) {
+export function Mailboxes({ onCompose, visible, connection }: { onCompose: Compose; visible: boolean; connection: MailConnection }) {
   const [page, setPage] = useState<Page<Mailbox>>({ items: [], nextCursor: null });
   const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState<Mailbox | null>(null);
@@ -18,6 +19,8 @@ export function Mailboxes({ onCompose, visible }: { onCompose: Compose; visible:
   const [error, setError] = useState("");
   useMailboxExpiry(page.items);
   const [adding, setAdding] = useState(false);
+  const [platform, setPlatform] = useState(false);
+  useEffect(() => { if (!visible && !platform && connection.endpoints?.length) setAdding(false); }, [visible, platform, connection.endpoints]);
   const [settings, setSettings] = useState(false);
   const showSettings = useCallback(() => setSettings(true), []);
   const created = useCallback((mailbox: Mailbox) => {
@@ -61,9 +64,11 @@ export function Mailboxes({ onCompose, visible }: { onCompose: Compose; visible:
     finally { setPending(false); }
   }
 
-  const hasMailbox = !!selected || page.items.length > 0;
+  const hasMailbox = !!selected || page.items.length > 0 || connection.accounts.length > 0;
   const boxes = selected ? [selected, ...page.items.filter(item => item.id !== selected.id)] : page.items;
-  const showAllocation = adding || (!hasMailbox && !loading);
+  const canConnect = !!connection.endpoints?.length;
+  const showTools = adding || (!hasMailbox && !loading);
+  const showAllocation = showTools && (platform || connection.endpoints?.length === 0 || !!connection.error && !connection.endpoints);
   return <div className="mailbox-workspace" data-selected={!!selected} data-empty={!hasMailbox}>
     <section className="mailbox-directory" aria-label="邮箱导航">
       <div className="directory-heading">
@@ -73,13 +78,26 @@ export function Mailboxes({ onCompose, visible }: { onCompose: Compose; visible:
             <Button disabled={loading || pending || mailboxExpired(selected) || selected.disabled || selected.releasedAt !== null || selected.status !== "active"} onClick={() => onCompose(selected.id)} variant="quiet" wrap>用此邮箱写信</Button>
             <Button aria-expanded={settings} aria-controls="mailbox-settings" onClick={() => setSettings(value => !value)} variant="quiet">邮箱设置</Button>
           </>}
-          {hasMailbox && <Button aria-expanded={adding} aria-controls="mailbox-tools" onClick={() => setAdding(value => !value)} variant="quiet">
+          {hasMailbox && <Button aria-expanded={adding} aria-controls="mailbox-tools" onClick={() => {
+            setPlatform(false); setAdding(value => !value);
+          }} variant="quiet">
             <Icon name={adding ? 'minus' : 'plus'} />添加邮箱</Button>}
         </div>
       </div>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
+      {connection.error && (!showTools || !connection.endpoints) && !connection.uncertain && <div>
+        <Notice role="alert" tone="danger">{connection.error}</Notice>
+        <Button variant="quiet" disabled={connection.locked} onClick={connection.retry}>重新读取已接入邮箱</Button>
+      </div>}
+      {connection.locked && !connection.saving && !showTools && <Button onClick={connection.manage}>返回普通邮箱处理</Button>}
       {loading && <Notice role="status" tone="info">读取邮箱…</Notice>}
-      {hasMailbox && <ul className="mailbox-list">{boxes.map(mailbox => {
+      {hasMailbox && <ul className="mailbox-list">{connection.accounts.map(row => <li key={`normal:${row.id}`}>
+        <SenderMark sender={row.displayName || row.emailAddress} />
+        <div>{row.displayName && <strong>{row.displayName}</strong>}
+          <Button variant="quiet" wrap disabled={connection.locked} onClick={() => connection.open(row)}><bdi>{row.emailAddress}</bdi></Button>
+        </div>
+        <span className="box-status">{!row.credentialConfigured ? "待授权" : !row.enabled ? "已停用" : "打开收件箱"}</span>
+      </li>)}{boxes.map(mailbox => {
         const status = mailbox.releasedAt !== null ? "已释放平台访问" : mailboxExpired(mailbox) ? "平台访问已到期"
           : mailbox.disabled ? "已停用" : mailbox.paused ? "已暂停平台同步" : mailbox.status === "active" ? "可用" : mailbox.status;
         return <li key={mailbox.id} data-current={mailbox.id === selected?.id}>
@@ -99,17 +117,25 @@ export function Mailboxes({ onCompose, visible }: { onCompose: Compose; visible:
       }} /></fieldset>}
     </section>
     <div id="mailbox-tools" className="mailbox-tools">
-      {!hasMailbox && !loading && !error && <div className="welcome-mailbox">
+      {visible && (showTools || connection.uncertain) && canConnect && (!platform || connection.uncertain) &&
+        <ConnectMailbox connection={connection} home />}
+      {showTools && canConnect && !connection.uncertain && <div className="connect-switch">
+        <Button variant="quiet" disabled={connection.saving} onClick={() => setPlatform(!platform)}>
+          {platform ? "接入已有邮箱" : "创建或恢复平台邮箱"}
+        </Button>
+        {platform && <p>选择域名创建一个新地址，或恢复以前的平台邮箱。</p>}
+      </div>}
+      {!hasMailbox && !loading && !error && !canConnect && showAllocation && <div className="welcome-mailbox">
         <MailArtwork /><h2>添加第一个邮箱</h2>
         <p>选择域名，获取一个随机地址。也可以在分配选项中自定义前缀。</p>
       </div>}
-      <MailboxAllocation visible={visible} expanded={showAllocation} onCreated={created} onRefresh={() => { setAdding(true); refreshed(); }} />
+      <MailboxAllocation visible={visible} expanded={showAllocation} onCreated={created} onRefresh={() => { setPlatform(true); setAdding(true); refreshed(); }} />
       <MailboxAccessRecovery visible={visible} expanded={showAllocation} onRecovered={async receipt => {
         const result = await api<{ mailbox: Mailbox }>(`/mailboxes/${receipt.mailboxId}`);
         if (result.mailbox.id !== receipt.mailboxId || result.mailbox.address !== receipt.address || result.mailbox.providerId !== receipt.providerId) {
           throw new Error('mailbox_recovery_response_invalid');
         }
-        setSelected(result.mailbox); setAdding(true); refreshed();
+        setSelected(result.mailbox); setPlatform(true); setAdding(true); refreshed();
       }} /></div>
     {selected && <fieldset className="mailbox-content" disabled={loading || pending}>
       <MailReader key={`reader-${selected.id}`} mailbox={selected} visible={visible} onCompose={onCompose} />

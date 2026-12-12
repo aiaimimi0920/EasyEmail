@@ -1,7 +1,9 @@
 import { useConfirmation } from "./Confirmation";
 import { Button, Notice, Panel } from '@neuro/ui';
 import { useLayoutEffect, useRef, useState } from "react";
-import { dateText, errorMessage, ApiError } from "./api";
+import { dateText, errorMessage, ApiError, type Compose } from "./api";
+import { Mailboxes } from "./Mailboxes";
+import { ConnectMailbox, type MailConnection } from "./ConnectMailbox";
 import { NormalAccountForm } from "./NormalAccountForm";
 import { useNormalAccounts } from "./useNormalAccounts";
 import { NormalInbox } from "./NormalInbox";
@@ -12,9 +14,15 @@ import { GoogleAuthorization } from "./GoogleAuthorization";
 import { NormalServerFolders } from "./NormalServerFolders";
 import { NormalConnectionDiagnostics } from "./NormalConnectionDiagnostics";
 
-export function NormalAccounts({ visible, authorizedId }: { visible: boolean; authorizedId?: string }) {
+export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, navigate }: {
+  visible: boolean; authorizedId?: string; homeVisible: boolean; onCompose: Compose; navigate(view: string): void;
+}) {
   const action = useNormalOrganization();
-  const state = useNormalAccounts(visible, authorizedId), [mailLocked, setMailLocked] = useState(false), [smtpLocked, setSmtpLocked] = useState(false);
+  const view = visible ? "normal" : homeVisible ? "home" : null, active = useRef(view);
+  useLayoutEffect(() => { active.current = view; return () => { active.current = null; }; }, [view]);
+  const state = useNormalAccounts(view, authorizedId), [mailLocked, setMailLocked] = useState(false), [smtpLocked, setSmtpLocked] = useState(false);
+  const [manual, setManual] = useState(false), [inboxOnly, setInboxOnly] = useState(!!authorizedId);
+  const { connecting } = state;
   const [oauthLocked, setOauthLocked] = useState(false), [folderLocked, setFolderLocked] = useState(false);
   const baseLocked = state.pending || state.unconfirmed || mailLocked || smtpLocked || action.locked || folderLocked, locked = baseLocked || oauthLocked;
   const account = state.selected;
@@ -31,17 +39,50 @@ export function NormalAccounts({ visible, authorizedId }: { visible: boolean; au
     const next = reply.request; if (!next || consumed.current === next.nonce) return;
     consumed.current = next.nonce;
     if (!reply.guard.current?.() || !state.choose(next.account)) { reply.reject(); return; }
-    setComposerReply(next);
+    setInboxOnly(false); setComposerReply(next);
   }, [reply.request]);
   const confirm = useConfirmation([account, locked, dirty, visible]);
-  return <Panel className="card" aria-label="普通邮箱" hidden={!visible}><h2>邮箱连接与配置</h2>
+  const connection: MailConnection = {
+    endpoints: state.endpoints, accounts: state.page?.items ?? [], locked: locked || dirty,
+    saving: connecting && state.pending, uncertain: connecting && state.unconfirmed, error: state.error,
+    retry: () => void state.refresh(), manage: () => { setInboxOnly(false); navigate("normal"); },
+    open(row) {
+      if (locked || dirty || !state.choose(row)) return;
+      setInboxOnly(true); navigate("normal");
+    },
+    manual() {
+      if (locked || dirty || !state.choose(null)) return;
+      setInboxOnly(false); setManual(true); navigate("normal");
+    },
+    async save(body) {
+      if (body ? locked || dirty || !state.canChoose() : !connecting || !state.unconfirmed || state.pending) return;
+      const saved = await state.write(body ? { path: `/normal-accounts/${state.newId}`, method: "PUT", key: crypto.randomUUID(), body } : undefined, true);
+      if (saved && active.current === view) {
+        setInboxOnly(true); navigate("normal");
+      }
+    },
+  };
+  const guided = !account && !manual && !!state.endpoints?.length;
+  const reading = !!account && inboxOnly && !state.unconfirmed;
+  return <>
+    <div hidden={!homeVisible}><Mailboxes visible={homeVisible} onCompose={onCompose} connection={connection} /></div>
+    <Panel className="card normal-accounts" aria-label="普通邮箱" hidden={!visible}>
+    {reading && <div className="section-actions"><h2><bdi>{account.emailAddress}</bdi></h2>
+      <Button variant="quiet" onClick={connection.manage}>管理邮箱</Button></div>}
+    {state.error && <Notice role="alert" tone="danger">{state.error}</Notice>}
+    {state.notice && <Notice role="status" tone="info">{state.notice}</Notice>}
+    {!reading && <h2>邮箱连接与配置</h2>}
+    <div hidden={reading}>
     <div className="account-workspace">
     <div className="account-directory">
-    <div className="row"><Button disabled={locked || dirty} onClick={() => state.choose(null)} variant="quiet" wrap>添加普通邮箱</Button>
+    <div className="row"><Button disabled={locked || dirty} onClick={() => {
+      if (state.choose(null)) setManual(false);
+    }} variant="quiet" wrap>添加普通邮箱</Button>
       <Button disabled={locked || dirty} onClick={() => void state.refresh()} variant="quiet" wrap>刷新普通邮箱</Button></div>
-    {state.error && <Notice role="alert" tone="danger">{state.error}</Notice>}{state.notice && <Notice role="status" tone="info">{state.notice}</Notice>}
     <ul>{state.page?.items.map(row => <li key={row.id}><div>
-      <Button aria-pressed={account?.id === row.id} disabled={locked || dirty} onClick={() => state.choose(row)} variant="quiet" wrap>{row.displayName || row.emailAddress}</Button>
+      <Button aria-pressed={account?.id === row.id} disabled={locked || dirty} onClick={() => {
+        if (state.choose(row)) setManual(false);
+      }} variant="quiet" wrap>{row.displayName || row.emailAddress}</Button>
       <small>{row.emailAddress} · {row.enabled ? "允许连接" : "已停用"}</small>
     </div></li>)}</ul>
     {state.page?.items.length === 0 && <p>暂无普通邮箱</p>}
@@ -49,12 +90,18 @@ export function NormalAccounts({ visible, authorizedId }: { visible: boolean; au
     </div>
     <div className="account-editor">
     {dirty && <Notice role="status" tone="info">配置有未保存修改</Notice>}
-    {state.endpoints !== null && <NormalAccountForm key={formKey} account={account}
+    {guided ? visible && <ConnectMailbox key={formKey} connection={connection} /> : !!state.endpoints?.length && <NormalAccountForm key={formKey} account={account}
       endpoints={state.endpoints} disabled={locked} onDirty={() => setDirtyForm(formKey)} onSave={body => void state.write({ path: `/normal-accounts/${account?.id ?? state.newId}`,
         method: "PUT", key: crypto.randomUUID(), body })} />}
     {state.endpoints?.length === 0 && <Notice role="status" tone="info">尚未配置 IMAP 服务器</Notice>}
-    {state.unconfirmed && <Button disabled={state.pending} onClick={() => void state.write()} wrap>核对原账号操作</Button>}
-    </div></div>
+    {state.unconfirmed && !guided && <Button disabled={state.pending} onClick={() => void (connecting ? connection.save() : state.write())} wrap>核对原账号操作</Button>}
+    </div></div></div>
+    {account?.authentication === "google-oauth2" && <GoogleAuthorization account={account} disabled={baseLocked || dirty}
+      canAct={() => state.canChoose() && !baseLocked && !dirty && smtpGuard.current?.() === true} onBusy={setOauthLocked} onAccount={state.replaceAccount} />}
+    {account && <NormalInbox key={`${account.id}:${account.revision}`} account={account} visible={visible}
+      onAggregate={reading ? () => navigate("inbox") : undefined}
+      disabled={state.pending || state.unconfirmed || dirty || smtpLocked || oauthLocked || folderLocked} onBusy={setMailLocked} />}
+    <div hidden={reading}>
     {account && <section aria-label="普通邮箱连接状态"><h3>连接状态</h3>
       <p>凭据：{account.credentialConfigured ? "已加密保存" : "未保存"} · 版本 {account.revision}</p>
       <p>最近检查：{dateText(account.testedAt)}</p>
@@ -67,13 +114,10 @@ export function NormalAccounts({ visible, authorizedId }: { visible: boolean; au
           method: "DELETE", key: crypto.randomUUID(), body: { expectedRevision: account.revision } });
       }} wrap>移除普通邮箱</Button>
     </section>}
-    {account?.authentication === "google-oauth2" && <GoogleAuthorization account={account} disabled={baseLocked || dirty}
-      canAct={() => state.canChoose() && !baseLocked && !dirty && smtpGuard.current?.() === true} onBusy={setOauthLocked} onAccount={state.replaceAccount} />}
-    {account && <NormalServerFolders key={`server-folders:${account.id}:${account.revision}`} account={account} visible={visible}
+    {account && <NormalServerFolders key={`server-folders:${account.id}:${account.revision}`} account={account} visible={visible && !reading}
       disabled={state.pending || state.unconfirmed || dirty || mailLocked || smtpLocked || action.locked || oauthLocked} onBusy={setFolderLocked} />}
     {account && <NormalSmtp account={account} disabled={state.pending || state.unconfirmed || dirty || mailLocked || action.locked || oauthLocked || folderLocked} onBusy={setSmtpLocked}
       reply={composerReply} replyGuard={smtpGuard} onReplyConsumed={() => setComposerReply(null)} />}
-    {account && <NormalInbox key={`${account.id}:${account.revision}`} account={account} visible={visible}
-      disabled={state.pending || state.unconfirmed || dirty || smtpLocked || oauthLocked || folderLocked} onBusy={setMailLocked} />}
-  </Panel>;
+    </div>
+  </Panel></>;
 }

@@ -4,7 +4,6 @@ import { createRoot } from "react-dom/client";
 import { ApiKeys } from "./ApiKeys";
 import { Authentication } from "./Authentication";
 import { api, ApiError, errorMessage, type ApiKey, type Compose, type ComposeRequest, type Page, type User } from "./api";
-import { Mailboxes } from "./Mailboxes";
 import { AggregateInbox } from "./AggregateInbox";
 import { Composer } from "./Composer";
 import { Administration } from "./Administration";
@@ -147,12 +146,12 @@ function App() {
   return <WorkbenchShell user={user} naccount={authConfig.mode === "naccount"} view={view} onNavigate={setView} onLogout={logout}>
     {notices}<OrganizationGateProvider key={user.id}>
       <MixedOrganizationProvider><NormalOrganizationProvider><NormalRemoteFlagsProvider><NormalRemoteMutationsProvider><NormalReplyProvider onOpen={() => setView("normal")}>
-      <div hidden={view !== "mailboxes"}><Mailboxes key={user.id} visible={view === "mailboxes"} onCompose={compose} /></div>
+      <NormalAccounts key={`normal:${user.id}`} visible={view === "normal"} authorizedId={authorizedId}
+        homeVisible={view === "mailboxes"} onCompose={compose} navigate={setView} />
       <div hidden={view !== "inbox"}><AggregateInbox key={user.id} onCompose={compose} visible={view === "inbox"} /></div>
       <div hidden={view !== "outgoing"}><Composer key={user.id} visible={view === "outgoing"} request={composeRequest} /></div>
       <div hidden={view !== "contacts"}><Contacts key={user.id} visible={view === "contacts"} /></div>
       <div hidden={view !== "subscriptions"}><Subscriptions key={user.id} visible={view === "subscriptions"} onCompose={compose} /></div>
-      <NormalAccounts key={`normal:${user.id}`} visible={view === "normal"} authorizedId={authorizedId} />
       <div hidden={view !== "agents"}><AgentServices key={user.id} visible={view === "agents"} /></div>
       <AgentAccounts key={`agent-accounts:${user.id}`} visible={view === "agent-accounts"} authorizedId={authorizedAgentId} />
       <AgentTasks key={`agent-tasks:${user.id}`} visible={view === "agent-tasks"} />
