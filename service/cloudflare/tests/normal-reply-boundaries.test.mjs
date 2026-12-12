@@ -62,3 +62,57 @@ test("server threading falls back to a valid parent and rejects caller-owned MIM
     assert.doesNotMatch(t.messages[1], /\r\n(?:In-Reply-To|References):/);
   } finally { await t.close(); }
 });
+
+test("personal replies keep the real thread across folded relay comments, never forwarding comment content", async () => {
+  const t = await normalReplyFixture();
+  try {
+    await t.configure();
+    const source = await t.seed(replyRaw([
+      "Message-ID: (via relay (inner \\) <decoy@example.test>))",
+      " \t<Original@EXAMPLE.TEST> (private)",
+      "References: (route) <root@EXAMPLE.TEST> <Original@example.test>",
+      " (forwarded <fake@example.test>)<next@example.test>(relay)",
+      "In-Reply-To: <ignored@example.test>",
+    ].join("\r\n")));
+    const preview = await t.h.request(source.path + "/reply", { cookie: t.alice.cookie });
+    assert.equal(preview.body.reply.threading, "available");
+    assert.equal(preview.body.reply.to, "sender@example.test");
+    assert.equal(t.opens.length, 0);
+    const input = { ...mailInput, to: preview.body.reply.to, replyToMessageId: source.id }, key = crypto.randomUUID();
+    assert.equal((await t.send(input, key)).status, 201);
+    assert.equal((await t.send(input, key)).status, 200);
+    assert.equal(t.messages.length, 1);
+    assert.match(t.messages[0], /\r\nIn-Reply-To: <Original@EXAMPLE\.TEST>\r\n/);
+    assert.match(t.messages[0], /\r\nReferences: <root@example\.test>\r\n <next@example\.test>\r\n <Original@EXAMPLE\.TEST>\r\n/);
+    assert.doesNotMatch(t.messages[0], /decoy|private|fake|ignored|relay/);
+    const fallback = await t.seed(replyRaw("Message-ID: <own@example.test>\r\nIn-Reply-To: (via) <parent@example.test>"
+      + "\r\nReferences: <a@example.test> (unclosed\r\n <b@example.test>"));
+    assert.equal((await t.send({ ...input, replyToMessageId: fallback.id })).status, 201);
+    assert.match(t.messages[1], /\r\nReferences: <parent@example\.test>\r\n <own@example\.test>\r\n/);
+  } finally { await t.close(); }
+});
+
+test("personal replies never reconstruct IDs from malformed, duplicate, or excessive header fragments", async () => {
+  const t = await normalReplyFixture();
+  try {
+    const id = "<real@example.test>";
+    for (const field of ["(" + id + ")", id + " (unfinished", id + " (escaped\\)", id + " )",
+      "<re(comment)al@example.test>", "<real@ (comment) example.test>", "other " + id, id + " (ok) " + id,
+      "<.real@example.test>", "<real@example..test>", "(fold)\r\n <real@.test>", "<real@example.test.>",
+      id + "\r\nMessage-ID: (another) " + id, "(" + "x".repeat(8192) + ") " + id,
+      "(".repeat(32) + "nested" + ")".repeat(32) + id]) {
+      const source = await t.seed(replyRaw("Message-ID: " + field));
+      const preview = await t.h.request(source.path + "/reply", { cookie: t.alice.cookie });
+      assert.equal(preview.body.reply.threading, "unavailable", field.slice(0, 80));
+    }
+    assert.equal(t.opens.length, 0);
+    await t.configure();
+    for (const field of ["<a@example.test> (broken", "<a@example.test> (note) garbage",
+      "<a@example.test>\r\nReferences: <b@example.test>"]) {
+      const source = await t.seed(replyRaw("Message-ID: " + id + "\r\nReferences: " + field));
+      const result = await t.send({ ...mailInput, replyToMessageId: source.id });
+      assert.equal(result.status, 201, result.text);
+      assert.match(t.messages.at(-1), /\r\nReferences: <real@example\.test>\r\n(?! )/);
+    }
+  } finally { await t.close(); }
+});
