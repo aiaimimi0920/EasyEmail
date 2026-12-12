@@ -12,7 +12,8 @@ import { loadLabels, type Label } from "./labels-api";
 import { NormalInboxMessages } from "./NormalInboxMessages";
 import { useNormalRemoteFlags } from "./NormalRemoteFlags";
 import { ConnectProgress } from "./ConnectMailbox";
-export function NormalInbox({ account, visible, disabled, onBusy, onAggregate }: {
+export function NormalInbox({ account, visible, disabled, onBusy, onAggregate, onCompose }: {
+  onCompose?: () => void;
   account: NormalAccount; visible: boolean; disabled: boolean; onBusy: (busy: boolean) => void;
   onAggregate?: () => void;
 }) {
@@ -28,7 +29,8 @@ export function NormalInbox({ account, visible, disabled, onBusy, onAggregate }:
     return () => { active = false; };
   }, [visible, action.revision]);
   useEffect(() => { onBusy(state.pending || state.uncertain || extracting); return () => onBusy(false); }, [state.pending, state.uncertain, extracting, onBusy]);
-  const first = onAggregate && !state.page?.items.length && !state.history.some(row => row.state === "committed") && !result;
+  const first = onAggregate && location === "inbox" && !state.reading && !state.readError && state.page?.items.length === 0
+    && !state.page.epochId && !state.history.some(row => row.state === "committed") && !result;
   return <section aria-label="普通邮箱收件" className="connected-inbox">
     {first && <div className="connect-start">
       <ConnectProgress step={account.credentialConfigured ? 2 : 1} />
@@ -41,21 +43,24 @@ export function NormalInbox({ account, visible, disabled, onBusy, onAggregate }:
       disabled={disabled || action.locked || state.pending || extracting || !account.enabled || !account.credentialConfigured}
       onClick={() => void state.synchronize()} wrap>{state.pending ? "同步中…" : state.uncertain ? "重试原同步" : result && !result.complete ? "继续同步" : "同步收件箱"}</Button>
       {onAggregate && <Button variant="quiet" aria-label="打开聚合收件箱" onClick={onAggregate}>打开收件箱</Button>}
+      {onCompose && account.enabled && account.credentialConfigured &&
+        <Button variant="quiet" disabled={state.pending || state.uncertain || extracting} onClick={onCompose}>用此邮箱写信</Button>}
       {!first && <Button disabled={state.pending || extracting} onClick={() => void state.refresh()} variant="quiet" wrap>刷新缓存邮件</Button>}
       {state.uncertain && <Button disabled={state.pending} onClick={() => void state.synchronize(true)} wrap>核对本次同步</Button>}</div>
     {!first && <Field label="普通平台文件夹"><Select value={location} disabled={action.locked || state.pending || extracting} onChange={event => setLocation(event.target.value)}>
       <option value="inbox">收件箱</option><option value="archive">归档</option><option value="all">全部邮件</option><option value="trash">平台回收站</option>
       {folderOptions(folders).map(({ folder, path }) => <option key={folder.id} value={`custom:${folder.id}`}>{path}</option>)}</Select></Field>}
     {state.error && <Notice role="alert" tone="danger">{state.error}</Notice>}
+    {state.readError && <Notice role="alert" tone="danger">{state.readError}</Notice>}
     {onAggregate && state.result?.errorCode === "imap_auth_failed" &&
       <p>请在「管理邮箱」中检查连接或重新授权后再同步。</p>}
     {state.result?.state === "pending" && <Notice role="status" tone="info">同步处理中，请核对原请求</Notice>}
     {result && <Notice role="status" tone="info">本批保存 {result.stored} 封 · 跳过 {result.skipped.length} 封 · {result.complete ? "已检查到本次快照末尾" : "仍有未检查邮件"}</Notice>}
     {result?.skipped.length ? <ul>{result.skipped.map(row => <li key={row.uid}>UID {row.uid}：{row.reason === "message_too_large" ? "超过单封大小限制" : "读取时邮件已不存在"}</li>)}</ul> : null}
-    {!first && <Notice role="status" tone="info">{state.reading ? "读取缓存…" : `已加载 ${state.page?.items.length ?? 0} 封`}</Notice>}
+    {!first && (state.reading || state.page) && <Notice role="status" tone="info">{state.reading ? "读取缓存…" : `已加载 ${state.page?.items.length} 封`}</Notice>}
     <div hidden={!!first}>
-    <NormalInboxMessages key={`${location}:${state.listRevision}`} account={account} items={state.page?.items ?? []} pageIds={state.pageIds}
-      labels={labels} folders={folders} disabled={disabled || state.pending || state.uncertain || extracting || state.reading} onOpen={id => void state.open(id)} />
+    {state.page && <NormalInboxMessages key={`${location}:${state.listRevision}`} account={account} items={state.page.items} pageIds={state.pageIds}
+      labels={labels} folders={folders} disabled={disabled || state.pending || state.uncertain || extracting || state.reading} onOpen={id => void state.open(id)} />}
     {state.page?.nextCursor && <Button disabled={state.reading || state.pending || state.uncertain || extracting || action.locked} onClick={() => void state.more()} variant="quiet" wrap>加载更多普通邮件</Button>}
     {state.message && <NormalMessageContent key={state.message.id} message={state.message} disabled={disabled || state.pending || state.uncertain || extracting} />}
     <ExtractionPanel mailboxId={account.id} address={account.emailAddress} visible={visible && !first} usable={true} busy={disabled || state.pending}

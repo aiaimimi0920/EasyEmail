@@ -8,11 +8,15 @@ import { MailArtwork } from "./MailArtwork";
 
 export interface MailConnection {
   accounts: NormalAccount[];
+  directoryReady: boolean;
+  hasMore: boolean;
+  more(): void;
   endpoints: ImapEndpoint[] | null;
   locked: boolean;
   saving: boolean;
   uncertain: boolean;
   error: string;
+  readError: string;
   open(account: NormalAccount): void;
   manage(): void;
   manual(): void;

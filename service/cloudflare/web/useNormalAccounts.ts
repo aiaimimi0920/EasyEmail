@@ -10,6 +10,7 @@ export function useNormalAccounts(view: "home" | "normal" | "compose" | null, au
   const operation = useRef<NormalWrite | null>(null), busy = useRef(false), generation = useRef(0);
   const consumedAuthorization = useRef<string | undefined>(undefined);
   const [directoryError, setDirectoryError] = useState(""), [reload, setReload] = useState(0);
+  const [endpointError, setEndpointError] = useState("");
   useEffect(() => {
     if (!view || busy.current) return;
     const current = ++generation.current;
@@ -18,9 +19,10 @@ export function useNormalAccounts(view: "home" | "normal" | "compose" | null, au
       .then(accounts => { if (current === generation.current) setPage(accounts); })
       .catch(failure => { if (current === generation.current) setDirectoryError(errorMessage(failure)); });
     if (view !== "compose") {
+      setEndpointError("");
       void api<{ items: ImapEndpoint[] }>("/normal-accounts/endpoints")
         .then(servers => { if (current === generation.current) setEndpoints(servers.items); })
-        .catch(failure => { if (current === generation.current) setError(errorMessage(failure)); });
+        .catch(failure => { if (current === generation.current) setEndpointError("接入方式读取失败：" + errorMessage(failure)); });
     }
     if (view === "normal" && authorizedId && consumedAuthorization.current !== authorizedId) {
       void api<{ account: NormalAccount }>(`/normal-accounts/${authorizedId}`)
@@ -34,10 +36,11 @@ export function useNormalAccounts(view: "home" | "normal" | "compose" | null, au
   useEffect(() => () => { operation.current = null; }, []);
   async function refresh() {
     if (busy.current || operation.current) return;
-    generation.current++; busy.current = true; setPending(true); setError(""); setDirectoryError("");
+    generation.current++; busy.current = true; setPending(true); setError(""); setDirectoryError(""); setEndpointError("");
     try {
-      const [accounts, servers] = await Promise.all([api<Page<NormalAccount>>("/normal-accounts"), api<{ items: ImapEndpoint[] }>("/normal-accounts/endpoints")]);
-      setPage(accounts); setEndpoints(servers.items);
+      const [accounts, servers] = await Promise.allSettled([api<Page<NormalAccount>>("/normal-accounts"), api<{ items: ImapEndpoint[] }>("/normal-accounts/endpoints")]);
+      if (accounts.status === "fulfilled") setPage(accounts.value); else setDirectoryError(errorMessage(accounts.reason));
+      if (servers.status === "fulfilled") setEndpoints(servers.value.items); else setEndpointError("接入方式读取失败：" + errorMessage(servers.reason));
       if (selected) setSelected((await api<{ account: NormalAccount }>(`/normal-accounts/${selected.id}`)).account);
     } catch (failure) { setError(errorMessage(failure)); }
     finally { busy.current = false; setPending(false); }
@@ -49,8 +52,14 @@ export function useNormalAccounts(view: "home" | "normal" | "compose" | null, au
     const current = operation.current; if (!current) return;
     const owner = ++generation.current; busy.current = true; setPending(true); setError(""); setNotice("");
     try {
-      const result = await api<{ account: NormalAccount }>(current.path, current.method, current.body, { "idempotency-key": current.key });
-      if (!result?.account || current.path !== `/normal-accounts/${result.account.id}` || typeof result.account.deleted !== "boolean") {
+      const result = await api<{ account: NormalAccount; operation: { accountId: string; revision: number; deleted: boolean } }>(
+        current.path, current.method, current.body, { "idempotency-key": current.key });
+      // On replay, the latest account can be newer than the committed operation.
+      if (!result?.account || current.path !== `/normal-accounts/${result.account.id}` || typeof result.account.deleted !== "boolean"
+        || result.operation?.accountId !== result.account.id || result.operation.deleted !== (current.method === "DELETE")
+        || !Number.isSafeInteger(result.operation.revision) || result.operation.revision - 1 !== current.body.expectedRevision
+        || !Number.isSafeInteger(result.account.revision) || result.account.revision < result.operation.revision
+        || (result.account.revision === result.operation.revision && result.account.deleted !== result.operation.deleted)) {
         throw new ApiError(502, "normal_account_storage_failed");
       }
       operation.current = null; setUnconfirmed(false);
@@ -77,7 +86,7 @@ export function useNormalAccounts(view: "home" | "normal" | "compose" | null, au
       return result.account;
     } catch (failure) {
       setError(errorMessage(failure));
-      if (operation.current && !current.uncertain && failure instanceof ApiError && failure.status < 500) {
+      if (operation.current && !current.uncertain && failure instanceof ApiError && failure.status < 500 && ![408, 429].includes(failure.status)) {
         operation.current = null; setUnconfirmed(false);
       } else if (operation.current) { current.uncertain = true; setUnconfirmed(true); }
     } finally {
@@ -111,7 +120,8 @@ export function useNormalAccounts(view: "home" | "normal" | "compose" | null, au
     if (busy.current || operation.current) return;
     setSelected(account); setPage(previous => previous ? { ...previous, items: previous.items.map(row => row.id === account.id ? account : row) } : null);
   }
-  return { page, endpoints, selected, newId, error: error || directoryError, directoryError, retryDirectory: () => setReload(n => n + 1),
+  return { page, endpoints, selected, newId, error: error || directoryError || endpointError, operationError: error,
+    directoryError, endpointError, retryDirectory: () => setReload(n => n + 1),
     notice, pending, unconfirmed, refresh, write, more, testConnection, choose,
     replaceAccount, connecting,
     canChoose: () => !busy.current && !operation.current };

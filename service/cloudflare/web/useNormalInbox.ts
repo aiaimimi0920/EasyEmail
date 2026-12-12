@@ -8,6 +8,7 @@ export function useNormalInbox(account: NormalAccount, visible: boolean, folder 
   const [page, setPage] = useState<NormalMailPage | null>(null), [message, setMessage] = useState<NormalMail | null>(null);
   const [history, setHistory] = useState<NormalSyncRequest[]>([]), [result, setResult] = useState<NormalSyncRequest | null>(null);
   const [pending, setPending] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState("");
+  const [readError, setReadError] = useState("");
   const [reading, setReading] = useState(false), [pageIds, setPageIds] = useState<string[]>([]), [listRevision, setListRevision] = useState(0);
   const operation = useRef<{ key: string; revision: number } | null>(null), busy = useRef(false), generation = useRef(0);
   const reader = useRef<AbortController | null>(null), detail = useRef<AbortController | null>(null), mounted = useRef(true);
@@ -17,11 +18,16 @@ export function useNormalInbox(account: NormalAccount, visible: boolean, folder 
     const current = ++generation.current, controller = new AbortController(); reader.current?.abort(); reader.current = controller;
     detail.current?.abort(); selected.current = null; setMessage(null); setReading(true); setPageIds([]); setListRevision(value => value + 1);
     try {
-      const [next, requests] = await Promise.all([normalMessages(account.id, "", controller.signal, folder, folderId, serverFolderId),
+      const [next, requests] = await Promise.allSettled([normalMessages(account.id, "", controller.signal, folder, folderId, serverFolderId),
         api<{ items: NormalSyncRequest[] }>(`${path}/sync-requests`, "GET", undefined, undefined, controller.signal)]);
       if (controller.signal.aborted || current !== generation.current || !mounted.current) return;
-      setPage(next); setPageIds(next.items.map(item => item.id)); setHistory(requests.items);
-    } catch (failure) { if (!controller.signal.aborted && mounted.current) setError(errorMessage(failure)); }
+      if (next.status === "fulfilled") {
+        setPage(next.value); setPageIds(next.value.items.map(item => item.id));
+      }
+      if (requests.status === "fulfilled") setHistory(requests.value.items);
+      setReadError(next.status === "rejected" ? "读取缓存邮件失败：" + errorMessage(next.reason)
+        : requests.status === "rejected" ? "同步记录暂不可用：" + errorMessage(requests.reason) : "");
+    }
     finally { if (reader.current === controller) { reader.current = null; if (mounted.current) setReading(false); } }
   }
   useEffect(() => {
@@ -30,7 +36,7 @@ export function useNormalInbox(account: NormalAccount, visible: boolean, folder 
   }, []);
   useEffect(() => {
     generation.current++;
-    selected.current = null; setPage(null); setPageIds([]); setMessage(null); setError(""); setReading(false);
+    selected.current = null; setPage(null); setPageIds([]); setMessage(null); setError(""); setReadError(""); setReading(false);
     if (visible) void refresh();
     return () => { generation.current++; reader.current?.abort(); detail.current?.abort(); };
   }, [visible, account.id, account.revision, folder, revision, folderId, serverFolderId]);
@@ -76,5 +82,5 @@ export function useNormalInbox(account: NormalAccount, visible: boolean, folder 
       else setUncertain(true);
     } finally { busy.current = false; if (mounted.current) setPending(false); }
   }
-  return { page, pageIds, listRevision, reading, message, history, result, pending, uncertain, error, refresh, more, open, synchronize };
+  return { page, pageIds, listRevision, reading, message, history, result, pending, uncertain, error, readError, refresh, more, open, synchronize };
 }

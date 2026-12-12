@@ -99,7 +99,14 @@ function App() {
         }
       } else {
         const failure = meOutcome.reason;
-        if (hasGoogleReturn()) { discardGoogleReturn(); setError("授权会话已失效，请登录后重新发起 Google 授权"); }
+        if (hasGoogleReturn()) {
+          if (failure instanceof ApiError && failure.status === 401) {
+            discardGoogleReturn(); setError("授权会话已失效，请登录后重新发起 Google 授权");
+          } else {
+            setAuthConfig(null);
+            setError("暂时无法核对登录状态，尚未提交 Google 授权。请保留此页面并重试。");
+          }
+        }
         else if (!(failure instanceof ApiError && failure.status === 401)) setError(errorMessage(failure));
       }
     }).finally(() => { if (active) setLoading(false); });
@@ -136,7 +143,9 @@ function App() {
   if (loading) return <main><Notice role="status" tone="info">加载中…</Notice></main>;
   if (!authConfig) return <main className="auth-page">
     <Notice role="alert" tone="danger">{error}</Notice>
-    <Button onClick={() => { setError(""); setLoading(true); setLoadAttempt(n => n + 1); }}>重试加载登录配置</Button>
+    <Button onClick={() => { setError(""); setLoading(true); setLoadAttempt(n => n + 1); }}>
+      {hasGoogleReturn() ? "重新核对登录状态" : "重试加载登录配置"}
+    </Button>
     <nav className="row"><a href="/about">NeuroMail 产品介绍</a><a href="/privacy">隐私政策</a><a href="/terms">服务条款</a></nav>
   </main>;
   const notices = <>

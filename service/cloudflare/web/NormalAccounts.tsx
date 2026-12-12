@@ -55,9 +55,11 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, composeVisi
   }, [reply.request]);
   const confirm = useConfirmation([account, locked, dirty, visible]);
   const connection: MailConnection = {
+    directoryReady: !!state.page && !state.directoryError, hasMore: !!state.page?.nextCursor, more: () => void state.more(),
     endpoints: state.endpoints, accounts: state.page?.items ?? [], locked: locked || dirty,
-    saving: connecting && state.pending, uncertain: connecting && state.unconfirmed, error: state.error,
-    retry: () => void state.refresh(), manage: () => { setInboxOnly(false); navigate("normal"); },
+    saving: connecting && state.pending, uncertain: connecting && state.unconfirmed, error: state.operationError,
+    readError: state.directoryError || state.endpointError,
+    retry: state.retryDirectory, manage: () => { setInboxOnly(false); navigate("normal"); },
     open(row) {
       if (locked || dirty || !state.choose(row)) return;
       setInboxOnly(true); navigate("normal");
@@ -124,6 +126,7 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, composeVisi
         }} />}
     {account && <NormalInbox key={`${account.id}:${account.revision}`} account={account} visible={visible}
       onAggregate={reading ? () => navigate("inbox") : undefined}
+      onCompose={reading ? () => { identity.setPlatform(false); navigate("outgoing"); } : undefined}
       disabled={state.pending || state.unconfirmed || dirty || smtpLocked || oauthLocked || folderLocked} onBusy={setMailLocked} />}
     <div hidden={reading}>
     {account && <section aria-label="普通邮箱连接状态"><h3>连接状态</h3>
