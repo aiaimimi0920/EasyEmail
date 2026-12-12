@@ -21,6 +21,7 @@ test("Chrome: mailbox confirmation/cancel, persistent unknown, read-only check a
     await page.getByRole("button", { name: "分配随机邮箱", exact: true }).click();
     await page.getByRole("heading", { name: "收件箱", exact: true }).waitFor();
     const box = await t.h.db.prepare("SELECT * FROM mailboxes LIMIT 1").first();
+    await page.getByRole("button", { name: "邮箱设置", exact: true }).click();
     await page.getByRole("button", { name: "删除上游邮箱", exact: true }).click();
     await page.getByLabel("确认删除上游邮箱的地址", { exact: true }).fill("wrong@example.test");
     assert.equal(await page.getByRole("button", { name: "确认删除上游邮箱", exact: true }).isDisabled(), true);
@@ -43,6 +44,7 @@ test("Chrome: mailbox confirmation/cancel, persistent unknown, read-only check a
     assert.equal(t.writes().length, 1);
     t.f.modes.clear(); const second = await t.sample();
     await page.reload(); await page.getByRole("button", { name: second.box.address, exact: true }).click();
+    await page.getByRole("button", { name: "邮箱设置", exact: true }).click();
     await page.route(`**/api/v1/mailboxes/${second.box.id}/remote-delete`, async (route) => {
       if (route.request().method() !== "POST") return route.continue();
       await route.fetch(); await route.abort("connectionreset");

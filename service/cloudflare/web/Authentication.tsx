@@ -2,6 +2,7 @@ import { Button, Field, Input, Notice, Panel } from '@neuro/ui';
 import { useState, type FormEvent } from "react";
 import { api, errorMessage, type User } from "./api";
 import { BrandIcon } from './BrandIcon';
+import { MailArtwork } from './MailArtwork';
 import { startNaccountLogin, type AuthConfig, type NaccountAuthConfig } from "./naccount-auth";
 
 export function Authentication({ authConfig, onAuthenticated }: { authConfig: AuthConfig; onAuthenticated: (user: User) => void }) {
@@ -21,15 +22,15 @@ export function Authentication({ authConfig, onAuthenticated }: { authConfig: Au
   }
 
   if (authConfig.mode === "naccount") {
-    return <Panel className="card auth">
-      <BrandIcon />
+    return <section className="auth naccount-signin">
+      <MailArtwork />
       <h1>EasyEmail</h1>
       <h2>账号登录</h2>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       <Button type="button" disabled={pending} onClick={() => void launchNaccount(authConfig)} variant="primary" wrap>
         {pending ? "正在跳转 NAccount…" : "使用 NAccount 登录"}
       </Button>
-    </Panel>;
+    </section>;
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {

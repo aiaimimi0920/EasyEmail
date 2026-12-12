@@ -8,6 +8,7 @@ test("Chrome: automatic allocation is explicit, supports a domain filter, shows 
   const a = await retentionWebFixture(), { h, page, admin, alice, f } = a;
   try {
     await a.login(page, admin.username);
+    await page.getByRole("button", { name: "分配选项", exact: true }).click();
     await page.getByRole("combobox", { name: "分配方式", exact: true }).selectOption("automatic");
     assert.equal(f.calls.length, 0, "Selecting automatic mode does not probe or allocate");
     const make = async () => {
@@ -17,6 +18,7 @@ test("Chrome: automatic allocation is explicit, supports a domain filter, shows 
     };
     const first = (await make()).mailbox; assert.equal(first.providerId, "self");
     await page.getByRole("button", { name: first.address, exact: true }).waitFor();
+    await page.getByRole("button", { name: "添加邮箱", exact: true }).click();
     await page.getByLabel("自动分配域名（可选）", { exact: true }).fill("temp.example.test");
     const second = (await make()).mailbox; assert.equal(second.providerId, "temporam");
     await page.getByRole("button", { name: second.address, exact: true }).waitFor();
@@ -36,6 +38,7 @@ test("Chrome: lost automatic success keeps one key and checks the same mailbox a
   const a = await retentionWebFixture(), { h, page, admin, f } = a;
   try {
     await a.login(page, admin.username);
+    await page.getByRole("button", { name: "分配选项", exact: true }).click();
     await page.getByRole("combobox", { name: "分配方式", exact: true }).selectOption("automatic");
     const keys = [];
     await page.route("**/api/v1/mailboxes", async (route) => {
@@ -70,6 +73,7 @@ test("Chrome: cooling is visible to users and administrators, explicit probe rec
   try {
     await a.login(page, admin.username);
     f.modes.set("/cf/admin/new_address", "invalid");
+    await page.getByRole("button", { name: "分配选项", exact: true }).click();
     await page.getByRole("combobox", { name: "分配方式", exact: true }).selectOption("automatic");
     await page.getByRole("button", { name: "自动分配邮箱", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "创建结果待确认：unknown · self" }).waitFor();

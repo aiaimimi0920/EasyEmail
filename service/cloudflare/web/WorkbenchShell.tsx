@@ -72,21 +72,24 @@ export function WorkbenchShell({ user, naccount, view, onNavigate, onLogout, chi
         <IconButton className="rail-toggle" label={collapsed ? '展开导航' : '收起导航'} aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)} variant="quiet" compact><Icon name="chevron" /></IconButton>
         <IconButton className="mobile-toggle" label="全部导航" aria-controls="mail-navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(value => !value)} variant="quiet"><Icon name={mobileOpen ? 'close' : 'menu'} /></IconButton>
       </div>
-      <nav id="mail-navigation" aria-label="邮件工作台">{sections.map(section => <section className="navigation-group" key={section.title}>
+      <nav id="mail-navigation" aria-label="邮件工作台">
+        <Button className="compose-entry" variant={view === 'outgoing' ? 'quiet' : 'primary'} aria-label="写信与发送记录" title="写信与发送记录"
+          aria-current={view === 'outgoing' ? 'page' : undefined} onClick={() => navigate('outgoing')}>
+          <RailIcon kind="compose" /><span>写信</span>
+        </Button>
+        {sections.map(section => <section className="navigation-group" key={section.title}>
         <h2>{section.title}</h2>
-        {section.items.filter(item => item.id !== 'admin' || user.isAdmin).map(item => <NavigationItem key={item.id} className="navigation-item" aria-label={item.label} title={item.label} active={view === item.id} aria-pressed={view === item.id} onClick={() => navigate(item.id)}>
+        {section.items.filter(item => item.id !== 'outgoing' && (item.id !== 'admin' || user.isAdmin)).map(item => <NavigationItem key={item.id} className="navigation-item" aria-label={item.label} title={item.label} active={view === item.id} aria-pressed={view === item.id} onClick={() => navigate(item.id)}>
           {symbols[item.id] ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d={symbols[item.id]} /></svg> : <RailIcon kind={item.icon} />}
-          <span>{item.label}</span>
+          <span>{item.id === 'mailboxes' ? '我的邮箱' : item.label}</span>
         </NavigationItem>)}
       </section>)}</nav>
       <AccountMenu key={user.id} user={user} naccount={naccount} onSecurity={() => navigate('security')} onLogout={onLogout} />
     </aside>
     <section className="workbench-board">
-      <header className="workbench-heading">
-        <span className="workspace-group">{group?.title}</span><Icon name="chevron" />
+      {view !== 'mailboxes' && <header className="workbench-heading">
         <h1 aria-label={`${current?.label ?? 'EasyEmail'}工作区`}>{current?.label ?? 'EasyEmail'}</h1>
-        <span className="workspace-host">{window.location.host}</span>
-      </header>
+      </header>}
       <div id="workspace-content" className="workbench-content" tabIndex={-1}>{children}</div>
     </section>
   </main>;

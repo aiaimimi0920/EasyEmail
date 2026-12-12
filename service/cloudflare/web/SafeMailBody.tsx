@@ -1,4 +1,4 @@
-import { Button, Notice } from '@neuro/ui';
+import { Button, Disclosure, Notice } from '@neuro/ui';
 import { useMemo, useState } from "react";
 import { buildSandboxedReaderDocument } from "../../base/src/domain/mail-safe-html-engine";
 import type { MailTranslationState } from "../../base/src/domain/mail-dom-translation";
@@ -61,12 +61,6 @@ export function SafeMailBody({
 
   return <section aria-label="邮件正文">
     <MailSecurityBanner verdict={securityAssessment} />
-    <MailTranslationBar
-      text={text}
-      getPurifiedHtml={source.forTranslation}
-      securityLevel={securityAssessment.level}
-      onTranslatedChange={setTranslation}
-    />
     {html && <div className="row">
       <Button type="button" aria-pressed={viewMode === "text"} onClick={() => setViewMode("text")} variant="quiet" wrap>纯文本</Button>
       <Button type="button" aria-pressed={viewMode === "inert"} onClick={() => setViewMode("inert")} variant="quiet" wrap>安全 HTML</Button>
@@ -93,6 +87,9 @@ export function SafeMailBody({
     {body.srcDoc !== undefined
       ? <iframe title="安全邮件正文" className="mail-html" sandbox="" referrerPolicy="no-referrer" srcDoc={body.srcDoc} />
       : <pre data-testid="mail-body">{body.text}</pre>}
+    <Disclosure title={translation ? '翻译邮件 · 正在显示译文' : '翻译邮件'}>
+      <MailTranslationBar text={text} getPurifiedHtml={source.forTranslation} securityLevel={securityAssessment.level} onTranslatedChange={setTranslation} />
+    </Disclosure>
     <ExternalLinkGuard text={text} html={html} />
     <MailAiAssistantPanel
       subject={subject}

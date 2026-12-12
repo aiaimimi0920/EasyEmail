@@ -123,14 +123,14 @@ test("Chrome: NAccount-only login, existing session binding, PKCE callback, cred
     await page.getByRole("link", { name: "Cancel binding" }).click();
     await retryConfig();
     await page.getByRole("alert").filter({ hasText: "已取消 NAccount 登录授权" }).waitFor();
-    await page.getByText("vmjcv666@aiaimimi.com", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "vmjcv666@aiaimimi.com", exact: true }).waitFor();
     assert.equal((await f.h.db.prepare("SELECT count(*) AS n FROM naccount_owner_bindings").first()).n, 0);
     await page.reload();
     await page.getByRole("button", { name: "账号安全", exact: true }).click();
     await confirmAction(page, () => link.click(), d => d.accept());
     await page.getByRole("link", { name: "Approve NAccount login" }).click();
     await page.getByRole("navigation", { name: "邮件工作台", exact: true }).waitFor();
-    await page.getByText("vmjcv666@aiaimimi.com", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "vmjcv666@aiaimimi.com", exact: true }).waitFor();
     assert.equal(await page.getByRole("button", { name: "平台管理", exact: true }).count(), 0);
     assert.equal(page.url(), `${f.h.appOrigin}/`);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);

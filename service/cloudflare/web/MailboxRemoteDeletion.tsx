@@ -9,12 +9,15 @@ const STATES: Record<string, string> = {
   absent: "上游地址已不存在；不能证明由本次删除；平台访问已释放",
   changed: "邮箱代际已变化，未删除替代邮箱；平台访问已释放",
 };
-export function MailboxRemoteDeletion({ mailbox, onSaved }: { mailbox: Mailbox; onSaved: (box: Mailbox) => void }) {
+export function MailboxRemoteDeletion({ mailbox, onSaved, onAttention }: { mailbox: Mailbox; onSaved: (box: Mailbox) => void; onAttention: () => void }) {
   const [deletion, setDeletion] = useState<MailboxDeletion | null>(null), [available, setAvailable] = useState(false);
   const [loaded, setLoaded] = useState(false), [confirming, setConfirming] = useState(false), [address, setAddress] = useState("");
   const [pending, setPending] = useState(false), [error, setError] = useState("");
   const active = useRef(false), busy = useRef(false), key = useRef(crypto.randomUUID());
   const endpoint = `/mailboxes/${mailbox.id}/remote-delete`;
+  useEffect(() => {
+    if (error || deletion?.state === 'pending' || deletion?.state === 'unknown') onAttention();
+  }, [deletion, error, onAttention]);
   useEffect(() => {
     active.current = true; const controller = new AbortController();
     api<{ deletion: MailboxDeletion | null; available?: boolean }>(endpoint, "GET", undefined, undefined, controller.signal)

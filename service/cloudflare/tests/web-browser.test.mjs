@@ -28,7 +28,7 @@ test("Chrome: register, cookie login, owned mailbox, one-time API key, revoke, r
     const other = await h.register("web-bob");
     await seedMailbox(h, other.id, "web-bob@example.test");
     await page.reload();
-    await page.getByText("web-alice@example.test", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "web-alice@example.test", exact: true }).waitFor();
     assert.equal(await page.getByText("web-bob@example.test", { exact: true }).count(), 0);
     const cookie = (await context.cookies()).find((value) => value.name === "__Host-ee_session");
     assert.equal(cookie.httpOnly, true);
@@ -62,7 +62,7 @@ test("Chrome: register, cookie login, owned mailbox, one-time API key, revoke, r
     await page.getByLabel("用户名", { exact: true }).fill("web-alice");
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.getByText("web-alice@example.test", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "web-alice@example.test", exact: true }).waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
     await page.screenshot({ path: path.join(h.directory, "web-account-mobile.png"), fullPage: true });

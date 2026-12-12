@@ -45,7 +45,33 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
         assert.equal(await admin.count(), name === '平台管理' ? 1 : 0, name + ' must not retain an orphan admin panel');
         if (name === '邮箱管理') {
           await button(page, '分配随机邮箱').waitFor();
+          const options = button(page, '分配选项');
+          await options.click();
+          await page.getByLabel('命名方式', { exact: true }).waitFor();
+          await options.click();
+          assert.equal(await page.getByLabel('命名方式', { exact: true }).isVisible(), false);
+          assert.equal(await page.locator('.empty-directory').count(), 0);
           assert.equal(await page.getByLabel('已有邮箱地址', { exact: true }).isVisible(), false);
+        }
+        if (name === '写信与发送记录') {
+          const entry = button(nav, name);
+          await entry.hover();
+          const contrast = await entry.evaluate(async element => {
+            await Promise.all(element.getAnimations().map(animation => animation.finished));
+            const style = getComputedStyle(element);
+            const ctx = document.createElement('canvas').getContext('2d');
+            const luminance = color => {
+              ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1);
+              const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, value => {
+                const v = value / 255;
+                return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+              });
+              return .2126 * r + .7152 * g + .0722 * b;
+            };
+            const bg = luminance(style.backgroundColor), fg = luminance(style.color);
+            return (Math.max(bg, fg) + .05) / (Math.min(bg, fg) + .05);
+          });
+          assert.ok(contrast >= 4.5, 'The active compose label must stay readable on hover');
         }
         if (name === '聚合收件箱') {
           assert.equal(await button(page, '批量归档').isVisible(), false);

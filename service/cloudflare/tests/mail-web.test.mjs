@@ -68,6 +68,7 @@ test("Chrome: allocate, sync, text-only mail, fresh extraction, scoped key and r
         line => line === "First paragraph" ? "第一段" : line === "Second paragraph" ? "第二段 <em>注</em>" : line,
       ) } });
     });
+    await page.getByText("翻译邮件", { exact: true }).click();
     await page.getByRole("button", { name: "译文", exact: true }).click();
     await page.getByRole("button", { name: "译文", exact: true, pressed: true }).waitFor();
     assert.equal(await body.textContent(), original.replace("First paragraph\nSecond paragraph", "第一段\n第二段 <em>注</em>"));
@@ -109,6 +110,7 @@ test("Chrome: allocate, sync, text-only mail, fresh extraction, scoped key and r
 
     // Lost success -> throttled status check -> successful replay must retain one request key.
     const beforeCreates = fixture.calls.filter((call) => call.path === "/cf/admin/new_address").length;
+    await page.getByRole("button", { name: "添加邮箱", exact: true }).click();
     const requestKeys = [];
     let stage = 0;
     await page.route("**/api/v1/mailboxes", async (route) => {
@@ -127,6 +129,7 @@ test("Chrome: allocate, sync, text-only mail, fresh extraction, scoped key and r
     await page.getByRole("button", { name: "检查创建结果", exact: true }).click();
     await page.getByRole("alert").filter({ hasText: "操作过于频繁" }).waitFor();
     await page.getByRole("button", { name: "检查创建结果", exact: true }).click();
+    await page.getByRole("button", { name: "添加邮箱", exact: true, expanded: false }).click();
     await page.getByRole("button", { name: "分配随机邮箱", exact: true }).waitFor();
     assert.equal(requestKeys.length, 3);
     assert.equal(new Set(requestKeys).size, 1);

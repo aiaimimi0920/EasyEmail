@@ -31,6 +31,7 @@ test("Chrome: fresh OTP/link waiting, fixed filters, explicit stop, navigation c
     await page.getByRole("heading", { name: "收件箱", exact: true }).waitFor();
     const box = await h.db.prepare("SELECT * FROM mailboxes LIMIT 1").first();
     f.messages.set(box.address, [cfMail(box.address, 1, "Your verification code is 111222.", new Date(Date.now() - 600000).toISOString())]);
+    await page.getByRole("button", { name: "提取条件", exact: true }).click();
     await page.getByLabel("发件人包含", { exact: true }).fill("noreply");
     await page.getByLabel("主题包含", { exact: true }).fill("verify");
     await page.getByRole("combobox", { name: "提取目标", exact: true }).selectOption("otp");
@@ -82,6 +83,7 @@ test("Chrome: fresh OTP/link waiting, fixed filters, explicit stop, navigation c
     await page.screenshot({ path: path.join(h.directory, "extraction-wait-mobile.png"), fullPage: true });
     const pauseGate = f.hold("/cf/api/parsed_mails"); gates.push(pauseGate);
     await page.getByRole("button", { name: "等待新结果（60 秒）", exact: true }).click(); await pauseGate.entered;
+    await page.getByRole("button", { name: "邮箱设置", exact: true }).click();
     await page.getByRole("button", { name: "暂停平台同步", exact: true }).click();
     await page.getByRole("button", { name: "恢复平台同步", exact: true }).waitFor();
     const paused = checks.length; pauseGate.release(); await page.waitForTimeout(5300);

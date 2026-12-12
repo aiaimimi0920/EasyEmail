@@ -16,6 +16,7 @@ async function setup(remoteOptions = {}) {
     await page.goto(t.h.baseUrl.href);
     await page.getByLabel('用户名', { exact: true }).fill(t.alice.username); await page.getByLabel('密码', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: '登录', exact: true }).click();
+    await page.getByRole("button", { name: "分配选项", exact: true }).click();
     await page.getByRole('combobox', { name: '命名方式', exact: true }).selectOption('custom');
     return { ...t, page, errors, external,
       writes: () => t.f.calls.filter((call) => call.path === '/cf/admin/custom_address' && call.method === 'POST'),
@@ -39,6 +40,7 @@ test('Chrome: exact custom address, invalid input, persistent unknown and read-o
     const box = (await response.json()).mailbox; assert.equal(box.address, 'webchosen@cf.example.test');
     await page.getByRole('heading', { name: '收件箱', exact: true }).waitFor();
     await page.getByRole('button', { name: '邮箱管理', exact: true }).click();
+    await page.getByRole("button", { name: "添加邮箱", exact: true }).click();
     await page.getByLabel('邮箱前缀', { exact: true }).fill('weblost');
     t.f.modes.set('/cf/admin/custom_address', 'lose-response');
     assert.equal((await t.create()).status(), 202);

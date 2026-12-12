@@ -1,4 +1,4 @@
-import { Button, Notice } from '@neuro/ui';
+import { Button, Icon, Notice } from '@neuro/ui';
 import { useCallback, useEffect, useState } from "react";
 import { api, dateText, errorMessage, type Compose, type Mailbox, type Page } from "./api";
 import { MailReader } from "./MailReader";
@@ -6,6 +6,8 @@ import { MailboxSettings } from "./MailboxSettings";
 import { mailboxExpired, useMailboxExpiry } from "./mailbox-expiry";
 import { MailboxAllocation } from "./MailboxAllocation";
 import { MailboxAccessRecovery } from './MailboxAccessRecovery';
+import { MailArtwork } from './MailArtwork';
+import { SenderMark } from './MessageHeader';
 
 export function Mailboxes({ onCompose, visible }: { onCompose: Compose; visible: boolean }) {
   const [page, setPage] = useState<Page<Mailbox>>({ items: [], nextCursor: null });
@@ -15,7 +17,12 @@ export function Mailboxes({ onCompose, visible }: { onCompose: Compose; visible:
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useMailboxExpiry(page.items);
-  const created = useCallback((mailbox: Mailbox) => { setSelected(mailbox); setRefresh((value) => value + 1); }, []);
+  const [adding, setAdding] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const showSettings = useCallback(() => setSettings(true), []);
+  const created = useCallback((mailbox: Mailbox) => {
+    setSelected(mailbox); setAdding(false); setSettings(false); setRefresh((value) => value + 1);
+  }, []);
   const refreshed = useCallback(() => setRefresh((value) => value + 1), []);
 
   useEffect(() => {
@@ -25,7 +32,9 @@ export function Mailboxes({ onCompose, visible }: { onCompose: Compose; visible:
     api<Page<Mailbox>>("/mailboxes")
       .then((mail) => { if (active) {
         setPage(mail);
-        setSelected((old) => old ? mail.items.find((item) => item.id === old.id) ?? old : null);
+        const only = mail.items.length === 1 && !mail.nextCursor ? mail.items[0] : null;
+        const initial = only && only.status === "active" && !only.disabled && only.releasedAt === null && !mailboxExpired(only) ? only : null;
+        setSelected(old => old ? mail.items.find(item => item.id === old.id) ?? old : initial);
       } })
       .catch((failure) => { if (active) setError(errorMessage(failure)); })
       .finally(() => { if (active) setLoading(false); });
@@ -34,7 +43,11 @@ export function Mailboxes({ onCompose, visible }: { onCompose: Compose; visible:
 
   async function openMailbox(id: string) {
     setPending(true); setError("");
-    try { setSelected((await api<{ mailbox: Mailbox }>(`/mailboxes/${id}`)).mailbox); }
+    try {
+      setSelected((await api<{ mailbox: Mailbox }>(`/mailboxes/${id}`)).mailbox);
+      if (id !== selected?.id) setSettings(false);
+      setAdding(false);
+    }
     catch (failure) { setError(errorMessage(failure)); }
     finally { setPending(false); }
   }
@@ -48,36 +61,57 @@ export function Mailboxes({ onCompose, visible }: { onCompose: Compose; visible:
     finally { setPending(false); }
   }
 
-  return <div className="mailbox-workspace" data-selected={!!selected}>
-    <section className="mailbox-sidebar" aria-label="邮箱导航">
-      <div className="mailbox-directory"><h2>邮箱</h2>
+  const hasMailbox = !!selected || page.items.length > 0;
+  const boxes = selected ? [selected, ...page.items.filter(item => item.id !== selected.id)] : page.items;
+  const showAllocation = adding || (!hasMailbox && !loading);
+  return <div className="mailbox-workspace" data-selected={!!selected} data-empty={!hasMailbox}>
+    <section className="mailbox-directory" aria-label="邮箱导航">
+      <div className="directory-heading">
+        <h1 aria-label="邮箱管理工作区">我的邮箱</h1>
+        <div className="directory-actions">
+          {selected && <>
+            <Button disabled={loading || pending || mailboxExpired(selected) || selected.disabled || selected.releasedAt !== null || selected.status !== "active"} onClick={() => onCompose(selected.id)} variant="quiet" wrap>用此邮箱写信</Button>
+            <Button aria-expanded={settings} aria-controls="mailbox-settings" onClick={() => setSettings(value => !value)} variant="quiet">邮箱设置</Button>
+          </>}
+          {hasMailbox && <Button aria-expanded={adding} aria-controls="mailbox-tools" onClick={() => setAdding(value => !value)} variant="quiet">
+            <Icon name={adding ? 'minus' : 'plus'} />添加邮箱</Button>}
+        </div>
+      </div>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       {loading && <Notice role="status" tone="info">读取邮箱…</Notice>}
-      <ul className="mailbox-list">{page.items.map((mailbox) => <li key={mailbox.id}>
-        <div>{mailbox.displayName && <strong>{mailbox.displayName}</strong>}
-          <Button aria-pressed={selected?.id === mailbox.id} disabled={pending || loading} onClick={() => openMailbox(mailbox.id)} variant="quiet" wrap>{mailbox.address}</Button>
-          <small>{mailbox.favorite ? "已收藏 · " : ""}{mailbox.releasedAt !== null ? "已释放平台访问" : mailboxExpired(mailbox) ? "平台访问已到期" : mailbox.disabled ? "已停用" : mailbox.paused ? "已暂停平台同步" : mailbox.status}</small>
-          {mailbox.expiresAt !== null && <small>平台期限：{dateText(mailbox.expiresAt)}</small>}</div>
-      </li>)}</ul>
-      {!loading && page.items.length === 0 && <p className="empty-directory">暂无邮箱</p>}
-      {page.nextCursor && <Button disabled={pending || loading} onClick={loadMore} wrap>加载更多邮箱</Button>}
-      {selected && <fieldset disabled={loading || pending}><MailboxSettings key={`settings-${selected.id}`} mailbox={selected} onSaved={(box) => {
+      {hasMailbox && <ul className="mailbox-list">{boxes.map(mailbox => {
+        const status = mailbox.releasedAt !== null ? "已释放平台访问" : mailboxExpired(mailbox) ? "平台访问已到期"
+          : mailbox.disabled ? "已停用" : mailbox.paused ? "已暂停平台同步" : mailbox.status === "active" ? "可用" : mailbox.status;
+        return <li key={mailbox.id} data-current={mailbox.id === selected?.id}>
+          <SenderMark sender={mailbox.displayName || mailbox.address} />
+          <div>{mailbox.displayName && <strong>{mailbox.displayName}</strong>}
+            <Button aria-current={mailbox.id === selected?.id ? "true" : undefined} aria-label={mailbox.address} title={mailbox.address}
+              disabled={pending || loading} onClick={() => openMailbox(mailbox.id)} variant="quiet" wrap>
+              <bdi>{mailbox.address.split('@').map((part, i) => i ? <span key={i}><wbr />@{part}</span> : part)}</bdi>
+            </Button>
+            {mailbox.expiresAt !== null && <small>平台期限：{dateText(mailbox.expiresAt)}</small>}</div>
+          <span className="box-status" data-ready={status === '可用'}>{mailbox.favorite && <Icon name="star" aria-label="已收藏" />}{status}</span>
+        </li>;
+      })}{page.nextCursor && <li><Button disabled={pending || loading} onClick={loadMore} wrap>加载更多邮箱</Button></li>}</ul>}
+      {selected && <fieldset id="mailbox-settings" hidden={!settings} disabled={loading || pending}><MailboxSettings key={`settings-${selected.id}`} mailbox={selected} onAttention={showSettings} onSaved={(box) => {
         setPage((old) => ({ ...old, items: old.items.map((item) => item.id === box.id ? box : item) }));
         setSelected((old) => old?.id === box.id ? box : old);
       }} /></fieldset>}
-      </div>
-      <div className="mailbox-tools"><MailboxAllocation visible={visible} onCreated={created} onRefresh={refreshed} />
-      <MailboxAccessRecovery visible={visible} onRecovered={async receipt => {
+    </section>
+    <div id="mailbox-tools" className="mailbox-tools">
+      {!hasMailbox && !loading && !error && <div className="welcome-mailbox">
+        <MailArtwork /><h2>添加第一个邮箱</h2>
+        <p>选择域名，获取一个随机地址。也可以在分配选项中自定义前缀。</p>
+      </div>}
+      <MailboxAllocation visible={visible} expanded={showAllocation} onCreated={created} onRefresh={() => { setAdding(true); refreshed(); }} />
+      <MailboxAccessRecovery visible={visible} expanded={showAllocation} onRecovered={async receipt => {
         const result = await api<{ mailbox: Mailbox }>(`/mailboxes/${receipt.mailboxId}`);
         if (result.mailbox.id !== receipt.mailboxId || result.mailbox.address !== receipt.address || result.mailbox.providerId !== receipt.providerId) {
           throw new Error('mailbox_recovery_response_invalid');
         }
-        created(result.mailbox);
+        setSelected(result.mailbox); setAdding(true); refreshed();
       }} /></div>
-    </section>
     {selected && <fieldset className="mailbox-content" disabled={loading || pending}>
-      <div className="mailbox-context"><code>{selected.address}</code>
-        <Button disabled={mailboxExpired(selected) || selected.disabled || selected.releasedAt !== null || selected.status !== "active"} onClick={() => onCompose(selected.id)} variant="quiet" wrap>用此邮箱写信</Button></div>
       <MailReader key={`reader-${selected.id}`} mailbox={selected} visible={visible} onCompose={onCompose} />
     </fieldset>}
   </div>;

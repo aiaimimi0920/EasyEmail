@@ -12,6 +12,7 @@ interface Props {
 export function ExtractionPanel({ mailboxId, address, visible, usable, busy, onBusy, onMatch, sourcePath, cacheOnly = false }: Props) {
   const form = useRef<HTMLFormElement>(null), current = useRef<AbortController | null>(null);
   const [mode, setMode] = useState<"cache" | "wait" | null>(null);
+  const [filters, setFilters] = useState(false);
   const [result, setResult] = useState<ExtractionResult | null>(null);
   const [status, setStatus] = useState(""), [error, setError] = useState("");
   const path = sourcePath ?? `/mailboxes/${mailboxId}/extractions`;
@@ -59,12 +60,15 @@ export function ExtractionPanel({ mailboxId, address, visible, usable, busy, onB
 
   function extract(event: FormEvent<HTMLFormElement>) { event.preventDefault(); void search(false); }
   return <section aria-label="验证码与认证链接">
-    <form ref={form} onSubmit={extract}><h3>验证码与认证链接</h3>
-      <fieldset disabled={mode !== null || busy}><div className="row">
+    <form ref={form} onSubmit={extract}>
+      <div className="section-actions"><h3>验证码与认证链接</h3>
+        {!cacheOnly && <Button type="button" aria-expanded={filters} variant="quiet" onClick={() => setFilters(value => !value)}>提取条件</Button>}</div>
+      <fieldset disabled={mode !== null || busy}><div className="row" hidden={!cacheOnly && !filters}>
         <Field label="缓存收件时间起点"><Input name="since" type="datetime-local" required defaultValue={new Date(Date.now() - 15 * 60000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} /></Field>
         <Field label="发件人包含"><Input name="sender" maxLength={320} /></Field>
         <Field label="主题包含"><Input name="subject" maxLength={256} /></Field>
         <Field label="提取目标"><Select name="kind"><option value="any">验证码或认证链接</option><option value="otp">验证码</option><option value="link">认证链接</option></Select></Field>
+      </div><div className="row">
         <Button type="submit" wrap>提取缓存邮件</Button>
         {!cacheOnly && <Button type="button" disabled={!usable} onClick={() => search(true)} wrap>等待新结果（60 秒）</Button>}
       </div></fieldset>

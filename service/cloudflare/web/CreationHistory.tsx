@@ -4,11 +4,12 @@ import { api, dateText, errorMessage, type Page } from "./api";
 import { creationStateText, type Creation } from "./creation-api";
 
 interface Props {
+  onFailure: (failed: boolean) => void;
   visible: boolean; refresh: number; pending: boolean; lockedKey?: string;
   onSelect: (row: Creation) => Promise<void>; onRecover: (row: Creation | null) => void;
 }
 
-export function CreationHistory({ visible, refresh, pending, lockedKey, onSelect, onRecover }: Props) {
+export function CreationHistory({ visible, refresh, pending, lockedKey, onSelect, onRecover, onFailure }: Props) {
   const [page, setPage] = useState<Page<Creation>>({ items: [], nextCursor: null });
   const [loading, setLoading] = useState(true), [error, setError] = useState("");
   useEffect(() => {
@@ -16,11 +17,11 @@ export function CreationHistory({ visible, refresh, pending, lockedKey, onSelect
     let active = true;
     setLoading(true); setError("");
     Promise.all([api<Page<Creation>>("/mailbox-creations"), api<Page<Creation>>("/mailbox-creations?state=unresolved&limit=1")])
-      .then(([result, unresolved]) => { if (active) { setPage(result); onRecover(unresolved.items[0] ?? null); } })
-      .catch((failure) => { if (active) setError(errorMessage(failure)); })
+      .then(([result, unresolved]) => { if (active) { setPage(result); onRecover(unresolved.items[0] ?? null); onFailure(false); } })
+      .catch((failure) => { if (active) { setError(errorMessage(failure)); onFailure(true); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [visible, refresh, onRecover]);
+  }, [visible, refresh, onRecover, onFailure]);
 
   async function more() {
     setLoading(true); setError("");
@@ -31,6 +32,7 @@ export function CreationHistory({ visible, refresh, pending, lockedKey, onSelect
     finally { setLoading(false); }
   }
 
+  if (!error && !page.items.length) return null;
   return <section className="creation-history" aria-label="创建历史">
     <h3>创建历史</h3>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
@@ -41,7 +43,6 @@ export function CreationHistory({ visible, refresh, pending, lockedKey, onSelect
         {row.error && <small>{row.error}</small>}
         {row.acknowledgedAt !== null && <small>已知悉不确定性：{dateText(row.acknowledgedAt)}</small>}</div>
     </li>)}</ul>
-    {!loading && page.items.length === 0 && <p>暂无创建记录</p>}
     {page.nextCursor && <Button disabled={pending || loading} onClick={more} variant="quiet" wrap>加载更多创建记录</Button>}
   </section>;
 }
