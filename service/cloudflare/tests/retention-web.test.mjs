@@ -40,6 +40,7 @@ test("Chrome: retention preview, cancellation, save, expiry, content redaction a
     await page.getByRole("button", { name: box.address, exact: true }).click();
     assert.equal(await page.getByRole("button", { name: "用此邮箱写信", exact: true }).isDisabled(), true);
     assert.equal(await page.getByRole("button", { name: "刷新收信", exact: true }).isDisabled(), true);
+    await page.getByRole("button", { name: "邮箱设置", exact: true }).click();
     assert.equal(await page.getByRole("button", { name: "停用邮箱", exact: true }).isDisabled(), true);
     await page.getByRole("button", { name: "Synthetic retention subject", exact: true }).click();
     await page.getByText("Synthetic retention text", { exact: true }).waitFor();
@@ -112,9 +113,11 @@ test("Chrome: open mailbox actions expire with time and stale retention edits ca
     await h.db.prepare("UPDATE mailboxes SET expires_at=unixepoch()+5 WHERE id=?").bind(box.id).run();
     await page.reload();
     await page.getByRole("button", { name: box.address, exact: true }).click();
+    await page.getByRole("button", { name: box.address, exact: true, disabled: false }).waitFor();
     assert.equal(await page.getByRole("button", { name: "用此邮箱写信", exact: true }).isDisabled(), false);
     await page.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent === "用此邮箱写信" && button.disabled));
     assert.equal(await page.getByRole("button", { name: "刷新收信", exact: true }).isDisabled(), true);
+    await page.getByRole("button", { name: "邮箱设置", exact: true }).click();
     assert.equal(await page.getByRole("button", { name: "停用邮箱", exact: true }).isDisabled(), true);
     await a.open();
     await panel.getByLabel("启用自动保留策略", { exact: true }).check();

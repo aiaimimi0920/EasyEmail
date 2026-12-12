@@ -62,6 +62,7 @@ test("Chrome: private labels, batch selection, filtering, lost responses, naviga
     assert.equal(await h.db.prepare("SELECT COUNT(*) n FROM messages WHERE user_id=? AND starred=1").bind(alice.id).first("n"), 0);
     await page.unroute("**/api/v1/messages/organize");
     await button(page, "整理邮件 1").click(); const detail = page.getByRole("region", { name: "邮件标签", exact: true });
+    await page.getByRole("button", { name: "整理邮件", exact: true }).click();
     await detail.getByRole("button", { name: "移除标签 项目蓝", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "已加载 1 封" }).waitFor();
     await button(page, "编辑标签 项目蓝").click(); await field(page, "标签名称").fill("项目绿"); await combo(page, "标签颜色").selectOption("green");

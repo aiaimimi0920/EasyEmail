@@ -1,6 +1,7 @@
 import { Button, Notice } from '@neuro/ui';
 import { useEffect, useRef, useState } from "react";
-import { api, dateText, errorMessage, type Compose, type Message, type MessageState } from "./api";
+import { api, errorMessage, type Compose, type Message, type MessageState } from "./api";
+import { MessageHeader } from './MessageHeader';
 import { SafeMailBody } from "./SafeMailBody";
 import { AttachmentList } from "./AttachmentList";
 import { MessageLifecycle } from "./MessageLifecycle";
@@ -15,6 +16,7 @@ export function MessageDetail({ mailboxId, id, onStateChanged, onRemoved, onComp
   const [message, setMessage] = useState<Message | null>(null);
   const [readAttempt, setReadAttempt] = useState(0);
   const [pending, setPending] = useState(false);
+  const [organizing, setOrganizing] = useState(false);
   const [error, setError] = useState("");
   const active = useRef(false);
   const busy = useRef(false);
@@ -46,17 +48,19 @@ export function MessageDetail({ mailboxId, id, onStateChanged, onRemoved, onComp
     }} wrap>重新读取邮件</Button>}
     {!message && !error && <Notice role="status" tone="info">读取邮件…</Notice>}
     {message && <>
-      <h3>{message.subject || "（无主题）"}</h3><p className="message-addresses">{message.sender} → {message.recipient}</p>
-      <small>{dateText(message.receivedAt)}</small>
-      <div className="row">
+      <MessageHeader {...message} />
+      <div className="row letter-actions">
         <Button disabled={!message.replyAddress} onClick={() => onCompose(mailboxId, message)} variant="quiet" wrap>回复</Button>
         <Button disabled={pending} onClick={() => patch({ isRead: !message.isRead })} variant="quiet" wrap>{message.isRead ? "标为未读" : "标为已读"}</Button>
         <Button disabled={pending} onClick={() => patch({ starred: !message.starred })} variant="quiet" wrap>{message.starred ? "取消星标" : "加星标"}</Button>
         <Button disabled={pending} onClick={() => patch({ archived: !message.archived })} variant="quiet" wrap>{message.archived ? "移回收件箱" : "归档"}</Button>
+        <Button aria-expanded={organizing} onClick={() => setOrganizing(value => !value)} variant="quiet" wrap>整理邮件</Button>
+      </div>
+      <div hidden={!organizing} className="letter-filing">
+        <MessageLabels key={`labels-${path}`} path={path} id={id} onChanged={onLabelsChanged} />
+        <MessageFolder key={`folder-${path}`} path={path} id={id} onChanged={onLabelsChanged} />
       </div>
       <SafeMailBody key={path} subject={message.subject} text={message.textBody} html={message.htmlBody} sender={message.sender} replyAddress={message.replyAddress} attachmentFilenames={message.attachments.map(a => a.filename)} />
-      <MessageLabels key={`labels-${path}`} path={path} id={id} onChanged={onLabelsChanged} />
-      <MessageFolder key={`folder-${path}`} path={path} id={id} onChanged={onLabelsChanged} />
       <AttachmentList key={`attachments-${path}`} path={path} items={message.attachments} truncated={message.attachmentsTruncated} />
       <MessageLifecycle key={`lifecycle-${path}`} path={path} id={id} trashed={message.trashedAt !== null} onRemoved={onRemoved} />
       <RemoteDeletion key={`remote-${path}`} path={path} id={id} address={message.recipient} available={message.remoteDeleteAvailable} />

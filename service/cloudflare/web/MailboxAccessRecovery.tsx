@@ -6,8 +6,8 @@ import type { RecoveryReceipt } from './mailbox-access-recovery';
 import { MailboxRecoveryLookup } from './MailboxRecoveryLookup';
 
 interface Provider { id: string; capabilities: { credentialRecovery?: false | 'proof-required-v1' } }
-export function MailboxAccessRecovery({ visible, onRecovered }: {
-  visible: boolean; onRecovered: (receipt: RecoveryReceipt) => Promise<void>;
+export function MailboxAccessRecovery({ visible, expanded, onRecovered }: {
+  visible: boolean; expanded: boolean; onRecovered: (receipt: RecoveryReceipt) => Promise<void>;
 }) {
   const [providers, setProviders] = useState<Provider[]>([]), [providerId, setProviderId] = useState('');
   const [address, setAddress] = useState(''), [token, setToken] = useState(''), [catalogError, setCatalogError] = useState('');
@@ -27,7 +27,7 @@ export function MailboxAccessRecovery({ visible, onRecovered }: {
     if (locked || !providerId || !address || !token) return;
     recovery.submit({ providerId, address: address.trim().toLowerCase(), token }); setToken('');
   }
-  return <section className="mailbox-recovery" aria-label="恢复已有临时邮箱">
+  return <section className="mailbox-recovery" aria-label="恢复已有临时邮箱" hidden={!expanded && !locked && !recovery.error && !catalogError}>
     <Disclosure title="恢复已有邮箱">
     <form className="row" onSubmit={submit} autoComplete="off">
       <Field label="恢复供应商"><Select value={providerId} disabled={locked || providers.length === 0} onChange={event => setProviderId(event.target.value)}>

@@ -40,6 +40,7 @@ test("Chrome: folder hierarchy, placement, filtering, archive compatibility, los
     await page.getByRole("status").filter({ hasText: "已加载 0 封" }).waitFor();
     await combo(page, "自定义文件夹筛选").selectOption(child); await button(page, "搜索邮件").click();
     await page.getByRole("status").filter({ hasText: "已加载 2 封" }).waitFor(); await button(page, "整理邮件 1").click();
+    await page.getByRole("button", { name: "整理邮件", exact: true }).click();
     const detail = page.getByRole("region", { name: "邮件文件夹", exact: true });
     await detail.getByText("当前位置：子目录", { exact: true }).waitFor();
     await combo(detail, "移动到文件夹").selectOption(parent); await button(detail, "移动此邮件").click();

@@ -76,6 +76,7 @@ test('Chrome: actual standard theme, native form submission, field associations 
     await skip.press('Enter');
     assert.equal(await page.locator('#workspace-content').evaluate(element => element === document.activeElement), true);
     await page.getByRole('button', { name: 'neuro-ui@example.test', exact: true }).click();
+    await page.getByRole('button', { name: '邮箱设置', exact: true }).click();
     const settings = page.getByRole('region', { name: '邮箱设置', exact: true });
     const name = settings.getByLabel('邮箱名称', { exact: true });
     await name.fill('标准控件邮箱');

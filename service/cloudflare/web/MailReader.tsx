@@ -24,14 +24,19 @@ export function MailReader({ mailbox, onCompose, visible }: { mailbox: Mailbox; 
   }, [inbox]);
 
   const selected = inbox?.items.find(item => item.id === selectedId);
-  return <section className="mail-reader" aria-label="单邮箱收件箱"><h2 className="reader-title">收件箱</h2>
+  return <section className="mail-reader" aria-label="单邮箱收件箱">
     <MessageWorkspace selected={!!selectedId} active={visible} onBack={() => setSelectedId(null)} list={<>
-    <div className="row"><Button disabled={pending || extracting || expired || mailbox.paused || mailbox.disabled || mailbox.releasedAt !== null} onClick={() => sync()} wrap>刷新收信</Button>
+    <div className="reader-title"><h2>收件箱</h2>
+      <Button disabled={pending || extracting || expired || mailbox.paused || mailbox.disabled || mailbox.releasedAt !== null} onClick={() => sync()} variant="quiet" wrap>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
+          <path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-15-3m-1 5a8 8 0 0 0 15 3" />
+        </svg>刷新收信</Button>
       {inbox?.sync.nextPage && <Button disabled={pending || extracting || expired || mailbox.paused || mailbox.disabled || mailbox.releasedAt !== null} onClick={() => sync(inbox.sync.nextPage!)} wrap>继续同步下一页</Button>}
       {mailbox.paused && <small>已暂停平台同步</small>}
-      <small>最近同步：{dateText(inbox?.sync.syncedAt ?? null)}</small></div>
+    </div>
     <MailboxMessageSearch disabled={syncing || extracting} onSearch={value => { setSelectedId(null); setQuery(value); setRefresh(old => old + 1); }} />
-    <small role="status">{pending ? "读取缓存…" : `已加载 ${inbox?.items.length ?? 0} 封缓存邮件`}</small>
+    <div className="reader-count"><small role="status">{pending ? "读取缓存…" : `已加载 ${inbox?.items.length ?? 0} 封缓存邮件`}</small>
+      <small>最近同步：{dateText(inbox?.sync.syncedAt ?? null)}</small></div>
     {status && <Notice role="status" tone="info">{status}</Notice>}
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
     {inbox?.sync.error && <Notice role="status" tone="info">同步状态：{inbox.sync.error}</Notice>}

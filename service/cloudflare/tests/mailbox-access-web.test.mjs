@@ -44,6 +44,7 @@ test('Chrome: import, release, proof recovery and key-only reload reconciliation
     await w.region.getByRole('status').filter({ hasText: '已导入邮箱访问' }).waitFor();
     assert.equal(await w.region.getByLabel('邮箱访问凭据', { exact: true }).inputValue(), '');
     await w.page.getByRole('heading', { name: '收件箱', exact: true }).waitFor();
+    await w.page.getByRole('button', { name: '邮箱设置', exact: true }).click();
     await w.page.getByRole('button', { name: '释放平台访问', exact: true }).click();
     await w.page.getByLabel('确认释放的邮箱地址', { exact: true }).fill(remote.address);
     await w.page.getByRole('button', { name: '确认释放平台访问', exact: true }).click();
@@ -58,10 +59,12 @@ test('Chrome: import, release, proof recovery and key-only reload reconciliation
       body: { action: 'release', confirmAddress: remote.address } });
     const released = await t.h.db.prepare('SELECT * FROM mailboxes WHERE id=?').bind(id).first();
     await w.page.reload();
+    await w.page.getByRole('button', { name: '添加邮箱', exact: true }).click();
     await w.page.getByText('恢复已有邮箱', { exact: true }).click();
     await w.region.getByLabel('已有恢复请求键', { exact: true }).fill(key);
     await w.region.getByRole('button', { name: '只读核对已有恢复', exact: true }).click();
     await w.region.getByRole('status').filter({ hasText: '已核对原恢复回执' }).waitFor();
+    await w.page.getByRole('button', { name: '邮箱设置', exact: true }).click();
     await w.page.getByRole('status').filter({ hasText: '已释放平台访问；历史缓存保留' }).waitFor();
     assert.deepEqual(await t.h.db.prepare('SELECT * FROM mailboxes WHERE id=?').bind(id).first(), released);
     assertReadOnlyProof(t, 2);

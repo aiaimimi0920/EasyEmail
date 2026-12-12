@@ -36,6 +36,7 @@ test("Chrome: organize mailboxes, aggregate two providers, paginate, search and 
       await page.getByRole("button", { name: "继续同步下一页", exact: true }).click();
       await page.getByRole("status").filter({ hasText: i === 0 ? "本页读取 10 封" : "本页读取 6 封" }).waitFor();
     }
+    await page.getByRole("button", { name: "邮箱设置", exact: true }).click();
     await page.getByLabel("邮箱名称", { exact: true }).fill("项目收件箱");
     await page.getByLabel("邮箱备注", { exact: true }).fill("测试备注\n保留第二行");
     await page.getByLabel("收藏邮箱", { exact: true }).check();
@@ -46,11 +47,14 @@ test("Chrome: organize mailboxes, aggregate two providers, paginate, search and 
     assert.equal(await page.getByRole("button", { name: "刷新收信", exact: true }).isDisabled(), true);
     await page.getByRole("button", { name: "恢复平台同步", exact: true }).click();
     await page.getByRole("button", { name: "暂停平台同步", exact: true }).waitFor();
+    await page.getByRole("button", { name: "添加邮箱", exact: true }).click();
     await page.getByRole("combobox", { name: "供应商", exact: true }).selectOption("temporam");
     await page.getByRole("combobox", { name: "域名", exact: true }).selectOption("temp.example.test");
     const created = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/mailboxes" && response.request().method() === "POST");
     await page.getByRole("button", { name: "分配随机邮箱", exact: true }).click();
     const temp = (await (await created).json()).mailbox;
+    await page.getByRole("button", { name: temp.address, exact: true }).waitFor();
+    await page.getByRole("button", { name: "邮箱设置", exact: true }).click();
     await page.getByRole("region", { name: "邮箱设置", exact: true }).getByText(temp.address, { exact: true }).waitFor();
     assert.equal(await page.getByRole("region", { name: "邮箱设置", exact: true }).count(), 1);
     f.messages.set(temp.address, [{ id: "temp/workspace", toEmail: temp.address, fromEmail: "temp@sender.test",
@@ -115,6 +119,7 @@ test("Chrome: organize mailboxes, aggregate two providers, paginate, search and 
     assert.equal((await h.request(`/api/v1/mailboxes/${box.id}/messages/${message.id}`, { token, method: "PATCH", origin: null, body: { archived: true } })).status, 200);
     await page.reload();
     await page.getByRole("button", { name: box.address, exact: true }).click();
+    await page.getByRole("button", { name: "邮箱设置", exact: true }).click();
     assert.equal(await page.getByLabel("邮箱名称", { exact: true }).inputValue(), "项目收件箱");
     assert.equal(await page.getByLabel("邮箱备注", { exact: true }).inputValue(), "测试备注\n保留第二行");
     assert.equal(await page.getByLabel("收藏邮箱", { exact: true }).isChecked(), true);

@@ -110,6 +110,7 @@ test("Chrome: single-mailbox cached search preserves ownership, filters, paginat
     assert.equal(queries.length, requestCount);
     await search.getByRole("button", { name: "清除邮件筛选", exact: true }).click();
     await reader.getByRole("status").filter({ hasText: "已加载 25 封缓存邮件" }).waitFor();
+    await page.getByRole("button", { name: "邮箱设置", exact: true }).click();
     await page.getByRole("button", { name: "暂停平台同步", exact: true }).click();
     await page.getByRole("button", { name: "恢复平台同步", exact: true }).waitFor();
     await search.getByLabel("搜索当前邮箱邮件", { exact: true }).fill("Memo 28");

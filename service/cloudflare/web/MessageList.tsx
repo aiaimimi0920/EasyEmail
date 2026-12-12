@@ -1,7 +1,17 @@
-import { Button, Checkbox } from '@neuro/ui';
+import { Button, Checkbox, Icon } from '@neuro/ui';
+import { SenderMark } from './MessageHeader';
 import { dateText } from "./api";
 import type { UnifiedMessageSummary } from "./normal-inbox";
 import { canOrganizeMessage, messageSelectionKey } from "./mixed-organization-plan";
+
+const messageState = (item: UnifiedMessageSummary) => item.sourceKind === 'normal' ? item.platformState : item;
+
+function shortTime(value: number | null) {
+  if (value === null) return dateText(value);
+  const d = new Date(value * 1000), now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString('zh-CN', { year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric', month: 'numeric', day: 'numeric' });
+}
 
 export function MessageList<T extends UnifiedMessageSummary>({ items, pending, onOpen, selection, onSelect, selectionKey, selectedKey }: {
   items: T[]; pending: boolean; onOpen: (message: T) => void;
@@ -9,14 +19,27 @@ export function MessageList<T extends UnifiedMessageSummary>({ items, pending, o
   selectionKey?: (message: T) => string; selectedKey?: string;
 }) {
   return <>
-    <ul className="message-list">{items.map((item) => { const id = selectionKey ? selectionKey(item) : item.id; return <li key={messageSelectionKey(item)} data-unread={item.sourceKind === 'normal' ? !item.platformState.isRead : !item.isRead}>
+    <ul className="message-list">{items.map((item) => {
+      const id = selectionKey ? selectionKey(item) : item.id;
+      const state = messageState(item);
+      const subject = item.subject || '（无主题）';
+      const status = (item.sourceKind === 'normal' ? '普通邮箱 · 平台' : '') + (state.isRead ? '已读' : '未读')
+        + (state.starred ? ' · 星标' : '') + (state.archived ? ' · 已归档' : '')
+        + (item.sourceKind === 'normal' && item.platformState.trashedAt !== null ? ' · 回收站' : '');
+      return <li key={messageSelectionKey(item)} data-unread={!state.isRead}>
       {onSelect && canOrganizeMessage(item) && (selectionKey || item.sourceKind !== "normal") && <Checkbox aria-label={`选择邮件 ${item.subject || "（无主题）"}`} checked={selection?.includes(id) ?? false} disabled={pending || (!selection?.includes(id) && (selection?.length ?? 0) >= 50)} onChange={event => onSelect(id, event.target.checked)} />}
-      <div><Button className="message-open" aria-pressed={selectedKey === messageSelectionKey(item)} disabled={pending} onClick={() => onOpen(item)} variant="quiet" wrap>{item.subject || "（无主题）"}</Button>
-        <small>{item.sender} · {dateText(item.receivedAt)} · {item.sourceKind === "normal" ? `普通邮箱 · 平台${item.platformState.isRead ? "已读" : "未读"}${item.platformState.starred ? " · 星标" : ""}${item.platformState.archived ? " · 已归档" : ""}${item.platformState.trashedAt !== null ? " · 回收站" : ""}`
-          : `${item.isRead ? "已读" : "未读"}${item.starred ? " · 星标" : ""}${item.archived ? " · 已归档" : ""}`}</small>
-        {item.mailboxAddress && <small>{item.mailboxDisplayName || item.mailboxAddress}{item.sourceKind === "normal" ? ` · ${item.mailboxAddress}` : ` · ${item.providerId}`}</small>}
-        {item.sourceKind === "normal" && item.serverFolderId && <small>{item.serverFolderName || "服务器文件夹"}</small>}
-      </div>
+      <Button className="message-open" aria-label={subject} aria-description={`${item.sender} · ${dateText(item.receivedAt)} · ${status}`}
+        aria-pressed={selectedKey === messageSelectionKey(item)} disabled={pending} onClick={() => onOpen(item)} variant="quiet" wrap>
+        <SenderMark sender={item.sender} />
+        <span className="message-summary">
+          <span className="message-from"><bdi title={item.sender}>{item.sender}</bdi>
+            {state.starred && <Icon name="star" />}<time title={dateText(item.receivedAt)}>{shortTime(item.receivedAt)}</time></span>
+          <bdi className="message-subject" title={subject}>{subject}</bdi>
+          <small className={item.sourceKind === 'normal' || state.archived ? undefined : 'n-sr-only'}>{status}</small>
+          {item.mailboxAddress && <small>{item.mailboxDisplayName || item.mailboxAddress}{item.sourceKind === "normal" ? ` · ${item.mailboxAddress}` : ` · ${item.providerId}`}</small>}
+          {item.sourceKind === "normal" && item.serverFolderId && <small>{item.serverFolderName || "服务器文件夹"}</small>}
+        </span>
+      </Button>
     </li>; })}</ul>
     {items.length === 0 && <p>暂无匹配的缓存邮件</p>}
   </>;

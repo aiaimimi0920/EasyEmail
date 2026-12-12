@@ -61,6 +61,7 @@ test("Chrome: confirm/cancel trash, restore, purge, disable/enable and explicitl
     await page.getByRole("status").filter({ hasText: "已加载 0 封" }).waitFor();
     assert.equal((await h.db.prepare("SELECT text_body FROM messages LIMIT 1").first()).text_body, "");
     await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
+    await page.getByRole("button", { name: "邮箱设置", exact: true }).click();
     await page.getByRole("button", { name: "停用邮箱", exact: true }).click();
     await page.getByRole("button", { name: "启用邮箱", exact: true }).waitFor();
     assert.equal(await page.getByRole("button", { name: "刷新收信", exact: true }).isDisabled(), true);
@@ -92,6 +93,7 @@ test("Chrome: confirm/cancel trash, restore, purge, disable/enable and explicitl
     }
     await page.reload();
     await page.getByRole("button", { name: box.address, exact: true }).click();
+    await page.getByRole("button", { name: "邮箱设置", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "已释放平台访问；历史缓存保留" }).waitFor();
     assert.equal(await page.getByRole("button", { name: "刷新收信", exact: true }).isDisabled(), true);
     await page.setViewportSize({ width: 390, height: 844 });

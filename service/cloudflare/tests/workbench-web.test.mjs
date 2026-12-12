@@ -12,8 +12,20 @@ test('Web workbench: real owned cache, split reading, scoped settings, retained 
     h = await createHarness(fixture.bindings, true);
     const user = await h.register('workbench-alice');
     const box = (await allocate(h, user.cookie)).body.mailbox;
-    fixture.messages.set(box.address, [cfMail(box.address, 1, 'Your verification code is 724681.',
-      new Date().toISOString().slice(0, 19).replace('T', ' '))]);
+    const time = minutes => new Date(Date.now() - minutes * 60000).toISOString().slice(0, 19).replace('T', ' ');
+    const samples = [
+      ['lin@example.test', '下周设计评审 · 议程与材料'],
+      ['studio@example.test', '工作室周报：从草图到原型'],
+      ['mira@example.test', 'Re: 新版图标确认'],
+      ['calendar@example.test', '日程提醒：周五团队例会'],
+      ['hello@example.test', '十二月的阅读清单'],
+      ['events@example.test', '线下分享会报名成功'],
+    ];
+    fixture.messages.set(box.address, [cfMail(box.address, 1, 'Your verification code is 724681.', time(0)),
+      ...samples.map(([sender, subject], i) => ({
+        ...cfMail(box.address, i + 2, '大家好，\n\n下周的评审安排在周二下午三点，地点是二楼会议室。\n\n我们会先看新版收件箱，再一起确认移动端的阅读体验。请在周一前把需要讨论的问题发给我。\n\n林', time(20 + i * 58)),
+        sender, subject, html: '', attachments: [],
+      }))]);
     assert.equal((await h.request(`/api/v1/mailboxes/${box.id}/sync`, { cookie: user.cookie, method: 'POST', body: {} })).status, 200);
     const other = await h.register('workbench-bob');
     await allocate(h, other.cookie);
@@ -36,8 +48,26 @@ test('Web workbench: real owned cache, split reading, scoped settings, retained 
     await page.getByRole('button', { name: '展开导航', exact: true }).click();
     await page.getByRole('link', { name: '跳到工作区', exact: true }).focus(); await page.keyboard.press('Enter');
     assert.equal(await page.locator('#workspace-content').evaluate(element => element === document.activeElement), true);
-    await page.getByRole('button', { name: box.address, exact: true }).click();
+    const action = name => page.getByRole('button', { name, exact: true });
+    await action(box.address).waitFor();
+    assert.equal(await action('分配随机邮箱').isVisible(), false);
+    await action('Verify your account').waitFor();
+    assert.equal(await page.getByTestId('mail-body').count(), 0, 'A sole active mailbox opens only its cached list');
+    assert.equal(fixture.calls.length, calls);
+    await action(box.address).click();
     await page.getByRole('button', { name: 'Verify your account', exact: true }).waitFor();
+    const settings = action('邮箱设置');
+    const note = page.getByLabel('邮箱备注', { exact: true });
+    assert.equal(await note.isVisible(), false);
+    await settings.click();
+    await note.fill('保留未保存编辑');
+    await settings.click();
+    assert.equal(await note.isVisible(), false);
+    await action('添加邮箱').click();
+    await action('分配随机邮箱').waitFor();
+    await action('添加邮箱').click();
+    await settings.click();
+    assert.equal(await note.inputValue(), '保留未保存编辑');
     let release, enter, finish;
     const held = new Promise(resolve => { release = resolve; }), entered = new Promise(resolve => { enter = resolve; });
     const fulfilled = new Promise(resolve => { finish = resolve; });
@@ -50,23 +80,38 @@ test('Web workbench: real owned cache, split reading, scoped settings, retained 
       assert.equal(await page.getByLabel('邮箱名称', { exact: true }).isDisabled(), true, 'Mailbox navigation must retain the settings interlock');
     } finally { release(); await fulfilled; await page.unroute(`**/api/v1/mailboxes/${box.id}`); }
     await page.getByRole('button', { name: box.address, exact: true }).waitFor();
+    await settings.click();
+    assert.equal(await note.isVisible(), false);
+    assert.equal(await page.getByTestId('mail-body').count(), 0, 'No automatic message opening');
     await page.screenshot({ path: path.join(h.directory, 'workbench-empty-reader.png'), fullPage: true });
+    await action(samples[0][1]).click();
+    await page.getByTestId('mail-body').waitFor();
+    assert.equal(await action(samples[0][1]).getByText(samples[0][0], { exact: true }).isVisible(), true);
+    assert.equal(await page.getByLabel('添加邮件标签', { exact: true }).isVisible(), false);
+    assert.equal(await page.getByLabel('翻译目标语言').isVisible(), false);
+    await page.screenshot({ path: path.join(h.directory, 'reader-letter.png') });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('button', { name: '提取缓存邮件', exact: true }).click();
+    await page.screenshot({ path: path.join(h.directory, 'reader-letter-mobile.png') });
+    await action('返回邮件列表').click();
+    assert.equal(await page.getByTestId('mail-body').count(), 0);
+    await action('提取缓存邮件').click();
     assert.equal(await page.getByTestId('otp-code').textContent(), '724681', 'Mailbox-level extraction stays accessible without selecting a message');
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole('button', { name: 'Verify your account', exact: true }).click();
+    await page.getByRole('heading', { name: 'Verify your account', exact: true }).waitFor();
     await page.getByTestId('mail-body').waitFor();
     const list = await page.getByTestId('message-list-pane').boundingBox();
     const reading = await page.getByTestId('message-reading-pane').boundingBox();
     assert.ok(list && reading && reading.x >= list.x + list.width - 2, 'Desktop must show side-by-side reading');
+    assert.ok(reading.width >= 720, 'Keep the reading area wider than half the screen');
+    assert.ok((await page.getByTestId('mail-body').boundingBox()).y < 460, 'Body above the fold');
     assert.equal(await page.getByRole('button', { name: 'Verify your account', exact: true }).getAttribute('aria-pressed'), 'true');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(h.directory, 'workbench-desktop.png'), fullPage: true });
     await page.getByRole('button', { name: '提取缓存邮件', exact: true }).click();
     assert.equal(await page.getByTestId('otp-code').textContent(), '724681');
     assert.equal(fixture.calls.length, calls, 'Opening cached mail and extracting must not sync providers');
-    assert.equal((await h.db.prepare('SELECT is_read FROM messages WHERE mailbox_id=?').bind(box.id).first()).is_read, 0);
+    assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM messages WHERE mailbox_id=? AND is_read=1').bind(box.id).first()).n, 0);
 
     await page.getByRole('button', { name: '用此邮箱写信', exact: true }).click();
     await page.getByLabel('邮件主题', { exact: true }).fill('Retained local workbench draft');

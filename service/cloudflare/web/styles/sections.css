@@ -1,4 +1,11 @@
 .workbench-content { overflow-wrap: anywhere; }
+.workbench-content > .card, .workbench-content > div > .card, .compose-workspace .card {
+  border: 0; box-shadow: none; background: var(--n-control); padding: clamp(18px, 2vw, 32px);
+}
+.workbench-content > div > .unified-inbox { padding: 0; background: transparent; }
+.workbench-content .unified-inbox .message-reading-pane { border-radius: 8px; }
+.workbench-content .compose-editor textarea { min-height: clamp(270px, 40vh, 600px); font-size: 1rem; }
+.subscription-list li:has([data-subscription-open][aria-pressed="true"]) { box-shadow: inset 3px 0 var(--n-signal); background: var(--n-signal-soft); }
 .workbench-content :where(.n-field, .n-field > *, form, section) { min-width: 0; }
 .workbench-content :where(.card) > :where(p, form p) { color: var(--n-muted); line-height: 1.7; }
 .workbench-content :where(h3, legend) { font-size: .94rem; font-weight: 600; }

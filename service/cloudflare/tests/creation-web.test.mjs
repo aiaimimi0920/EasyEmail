@@ -9,6 +9,7 @@ test("Chrome: unknown creation survives reload, requires explicit risk confirmat
   const a = await retentionWebFixture(), { h, page, admin, f } = a;
   try {
     await a.login(page, admin.username);
+    await page.getByRole("button", { name: "分配选项", exact: true }).click();
     await page.getByRole("combobox", { name: "分配方式", exact: true }).selectOption("automatic");
     f.modes.set("/cf/admin/new_address", "invalid");
     await page.getByRole("button", { name: "自动分配邮箱", exact: true }).click();
@@ -29,6 +30,7 @@ test("Chrome: unknown creation survives reload, requires explicit risk confirmat
     const acknowledgement = page.waitForResponse((res) => res.url().endsWith(`/mailbox-creations/${original.mailbox_id}/acknowledge`));
     await next.click(); assert.equal((await acknowledgement).status(), 200);
     assert.equal(creationCalls(f).length, calls);
+    await page.getByRole("button", { name: "分配选项", exact: true }).click();
     await page.getByRole("combobox", { name: "分配方式", exact: true }).selectOption("automatic");
     const allocated = page.waitForResponse((res) => res.url().endsWith("/api/v1/mailboxes") && res.request().method() === "POST");
     await page.getByRole("button", { name: "自动分配邮箱", exact: true }).click();
@@ -36,6 +38,7 @@ test("Chrome: unknown creation survives reload, requires explicit risk confirmat
     assert.equal(newBox.providerId, "temporam"); assert.notEqual(newBox.id, original.mailbox_id);
     await page.getByRole("button", { name: newBox.address, exact: true }).waitFor();
     await page.reload();
+    await page.getByRole("button", { name: "添加邮箱", exact: true }).click();
     await page.getByRole("region", { name: "创建历史", exact: true }).getByText("已知悉不确定性：", { exact: false }).waitFor();
     const rows = (await h.db.prepare("SELECT * FROM mailbox_creations").all()).results;
     assert.equal(rows.length, 2); assert.equal(rows.find((row) => row.mailbox_id === original.mailbox_id).state, "unknown");
@@ -71,7 +74,8 @@ test("Chrome: an acknowledged pending request can finish later and history opens
     assert.equal(creationCalls(f).length, 1);
     await signOutFromMenu(page);
     await a.login(page, alice.username);
-    await page.getByRole("region", { name: "创建历史", exact: true }).getByText("暂无创建记录", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "分配随机邮箱", exact: true, disabled: false }).waitFor();
+    assert.equal(await page.getByRole("region", { name: "创建历史", exact: true }).count(), 0);
     assert.equal(await page.getByText(row.address, { exact: true }).count(), 0);
     assert.deepEqual(a.errors, []); assert.deepEqual(a.external, []);
   } catch (error) { console.error(await page.locator("body").ariaSnapshot()); throw error; }

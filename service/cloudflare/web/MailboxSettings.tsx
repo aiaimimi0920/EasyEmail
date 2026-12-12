@@ -4,7 +4,7 @@ import { api, errorMessage, type Mailbox } from "./api";
 import { MailboxLifecycle } from "./MailboxLifecycle";
 import { MailboxRemoteDeletion } from "./MailboxRemoteDeletion";
 
-export function MailboxSettings({ mailbox, onSaved }: { mailbox: Mailbox; onSaved: (box: Mailbox) => void }) {
+export function MailboxSettings({ mailbox, onSaved, onAttention }: { mailbox: Mailbox; onSaved: (box: Mailbox) => void; onAttention: () => void }) {
   const [displayName, setDisplayName] = useState(mailbox.displayName);
   const [note, setNote] = useState(mailbox.note);
   const [favorite, setFavorite] = useState(mailbox.favorite);
@@ -37,6 +37,6 @@ export function MailboxSettings({ mailbox, onSaved }: { mailbox: Mailbox; onSave
     </form>
     {status && <Notice role="status" tone="info">{status}</Notice>}{error && <Notice role="alert" tone="danger">{error}</Notice>}
     <MailboxLifecycle mailbox={mailbox} onSaved={onSaved} />
-    <MailboxRemoteDeletion mailbox={mailbox} onSaved={onSaved} />
+    <MailboxRemoteDeletion mailbox={mailbox} onSaved={onSaved} onAttention={onAttention} />
   </Panel>;
 }
