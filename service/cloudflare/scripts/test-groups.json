@@ -407,6 +407,7 @@
     "tests/normal-reply-web.test.mjs",
     "tests/normal-attachments-web.test.mjs",
     "tests/normal-queue-web.test.mjs",
+    "tests/personal-compose-web.test.mjs",
     "tests/normal-retention-web.test.mjs",
     "tests/normal-capacity-web.test.mjs",
     "tests/starttls-web.test.mjs",

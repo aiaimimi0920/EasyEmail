@@ -1,7 +1,9 @@
 import { useConfirmation } from "./Confirmation";
 import { Button, Notice, Panel } from '@neuro/ui';
 import { useLayoutEffect, useRef, useState } from "react";
-import { dateText, errorMessage, ApiError, type Compose } from "./api";
+import { dateText, errorMessage, ApiError, type Compose, type ComposeRequest } from "./api";
+import { Composer } from "./Composer";
+import { ComposeIdentity, useComposeIdentity } from "./ComposeIdentity";
 import { Mailboxes } from "./Mailboxes";
 import { ConnectMailbox, type MailConnection } from "./ConnectMailbox";
 import { NormalAccountForm } from "./NormalAccountForm";
@@ -15,11 +17,12 @@ import { GmailPasswordChange } from "./GmailPassword";
 import { NormalServerFolders } from "./NormalServerFolders";
 import { NormalConnectionDiagnostics } from "./NormalConnectionDiagnostics";
 
-export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, navigate }: {
+export function NormalAccounts({ visible, authorizedId, homeVisible, composeVisible, composeRequest, onCompose, navigate }: {
+  composeVisible: boolean; composeRequest: ComposeRequest | null;
   visible: boolean; authorizedId?: string; homeVisible: boolean; onCompose: Compose; navigate(view: string): void;
 }) {
   const action = useNormalOrganization();
-  const view = visible ? "normal" : homeVisible ? "home" : null, active = useRef(view);
+  const view = visible ? "normal" : homeVisible ? "home" : composeVisible ? "compose" : null, active = useRef(view);
   useLayoutEffect(() => { active.current = view; return () => { active.current = null; }; }, [view]);
   const state = useNormalAccounts(view, authorizedId), [mailLocked, setMailLocked] = useState(false), [smtpLocked, setSmtpLocked] = useState(false);
   const [manual, setManual] = useState(false), [inboxOnly, setInboxOnly] = useState(!!authorizedId);
@@ -37,6 +40,8 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, 
   const formKey = `${account?.id ?? state.newId}:${account?.revision ?? 0}:${state.newId}`, dirty = dirtyForm === formKey;
   const reply = useNormalReply(), smtpGuard = useRef<(() => boolean) | null>(null), consumed = useRef("");
   const [composerReply, setComposerReply] = useState<NormalReplyIntent | null>(null);
+  const identity = useComposeIdentity(state, composeVisible, locked || dirty, composeRequest?.nonce);
+  const platformVisible = composeVisible && identity.platform;
   useLayoutEffect(() => {
     const check = () => state.canChoose() && !locked && !dirty && (!account || smtpGuard.current?.() === true);
     reply.guard.current = check;
@@ -46,7 +51,7 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, 
     const next = reply.request; if (!next || consumed.current === next.nonce) return;
     consumed.current = next.nonce;
     if (!reply.guard.current?.() || !state.choose(next.account)) { reply.reject(); return; }
-    setInboxOnly(false); setComposerReply(next);
+    identity.setPlatform(false); setInboxOnly(false); setComposerReply(next);
   }, [reply.request]);
   const confirm = useConfirmation([account, locked, dirty, visible]);
   const connection: MailConnection = {
@@ -73,7 +78,11 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, 
   const reading = !!account && inboxOnly && !state.unconfirmed;
   return <>
     <div hidden={!homeVisible}><Mailboxes visible={homeVisible} onCompose={onCompose} connection={connection} /></div>
-    <Panel className="card normal-accounts" aria-label="普通邮箱" hidden={!visible}>
+    {composeVisible && <ComposeIdentity state={state} identity={identity} locked={locked || dirty}
+      canChange={() => reply.guard.current?.() === true} manage={() => navigate("mailboxes")} />}
+    <div hidden={!platformVisible}><Composer visible={platformVisible} request={composeRequest} /></div>
+    <Panel className="card normal-accounts" aria-label="普通邮箱" hidden={!visible && !identity.personal}>
+    <div hidden={!visible}>
     {reading && <div className="section-actions"><h2><bdi>{account.emailAddress}</bdi></h2>
       <Button variant="quiet" onClick={connection.manage}>管理邮箱</Button></div>}
     {state.error && <Notice role="alert" tone="danger">{state.error}</Notice>}
@@ -131,7 +140,9 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, onCompose, 
     </section>}
     {account && <NormalServerFolders key={`server-folders:${account.id}:${account.revision}`} account={account} visible={visible && !reading}
       disabled={state.pending || state.unconfirmed || dirty || mailLocked || smtpLocked || action.locked || oauthLocked} onBusy={setFolderLocked} />}
-    {account && <NormalSmtp account={account} onReady={setSmtpReady}
+    </div></div>
+    <div hidden={!identity.personal && reading}>
+    {account && <NormalSmtp account={account} onReady={setSmtpReady} focused={identity.personal} manage={connection.manage}
       disabled={state.pending || state.unconfirmed || dirty || mailLocked || action.locked || oauthLocked || folderLocked} onBusy={setSmtpLocked}
       reply={composerReply} replyGuard={smtpGuard} onReplyConsumed={() => setComposerReply(null)} />}
     </div>

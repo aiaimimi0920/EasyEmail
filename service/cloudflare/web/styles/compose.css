@@ -1,0 +1,45 @@
+.compose-identity, .compose-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.compose-identity .n-field { flex: 0 1 400px; max-width: 100%; }
+.compose-identity small, .personal-editor > small, .compose-editor > small { color: var(--n-muted); }
+.compose-setup { align-items: center; }
+[data-view="outgoing"] .workbench-content > .normal-accounts { padding: 0; background: transparent; }
+[data-view="outgoing"] .normal-accounts > div > section { margin: 0; }
+.personal-compose {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 30%);
+  gap: 24px;
+}
+.personal-editor { min-width: 0; }
+.personal-compose .personal-editor {
+  border-radius: 10px;
+  padding: clamp(16px, 2vw, 28px);
+  background: var(--n-control);
+}
+.personal-compose .compose-library > .card { margin-top: 0; padding: 18px; border: 0; box-shadow: none; background: var(--n-control); }
+.personal-compose .compose-library h2 { font-size: 1rem; }
+.personal-compose .reply-origin { font-size: .8125rem; color: var(--n-muted); }
+.personal-compose .personal-editor > .row { margin: 0 0 12px; }
+.personal-compose textarea { min-height: clamp(220px, 32vh, 480px); font-size: 1rem; line-height: 1.7; }
+.personal-compose .personal-editor > form { gap: 14px; margin-bottom: 10px; }
+.compose-actions { margin-top: 0; align-items: center; }
+.compose-actions > button:first-child { min-width: 94px; }
+.compose-extras { display: grid; gap: 16px; margin-top: 16px; }
+.compose-extras fieldset { display: grid; gap: 8px; }
+.compose-extras fieldset > legend { margin-bottom: 8px; }
+.compose-extras fieldset > small { color: var(--n-muted); }
+.compose-extras fieldset:first-child > legend { display: none; }
+@media (max-width: 1000px) {
+  .personal-compose { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+@media (max-width: 700px) {
+  .personal-compose .compose-recipients { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .personal-compose .personal-editor { padding: 12px; }
+  .personal-compose textarea { min-height: 180px; }
+}

@@ -6,7 +6,8 @@ import { jobState, type SendJob } from "./send-jobs";
 import { addressText } from "./compose-recipients";
 
 interface Operation { id: string; kind: "cancel" | "retry"; key: string; revision: number; uncertain: boolean; basePath: string }
-export function SendJobs({ revision, visible, basePath = "/send-jobs", title = "发送队列", disabled = false, onLock }: {
+export function SendJobs({ revision, visible, basePath = "/send-jobs", title = "发送队列", heading = title, disabled = false, onLock }: {
+  heading?: string;
   revision: number; visible: boolean; basePath?: string; title?: string; disabled?: boolean; onLock?: (locked: boolean) => void;
 }) {
   const [page, setPage] = useState<Page<SendJob> | null>(null), [detail, setDetail] = useState<SendJob | null>(null);
@@ -63,7 +64,7 @@ export function SendJobs({ revision, visible, basePath = "/send-jobs", title = "
     } finally { busy.current = false; report.current?.(!!operation.current); setPending(false); }
   }
   const confirm = useConfirmation([basePath, detail, disabled, unconfirmed, visible]);
-  return <Panel className="card" aria-label={title} hidden={!visible}><h2>{title}</h2>
+  return <Panel className="card" aria-label={title} hidden={!visible}><h2>{heading}</h2>
     <Button disabled={pending} onClick={() => setRefresh(old => old + 1)} variant="quiet" wrap>刷新发送队列</Button>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
     <ul>{page?.items.map(item => <li key={item.id}><div>

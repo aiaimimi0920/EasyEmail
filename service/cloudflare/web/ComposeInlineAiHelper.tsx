@@ -47,7 +47,8 @@ export function ComposeInlineAiHelper({
   }
 
   return (
-    <Disclosure title="AI 写信润色助手（仅填入草稿，绝不自动发送）">
+    <Disclosure title="AI 润色">
+      <p>仅生成建议，应用前可预览，不会自动发送邮件。</p>
       <Checkbox
         checked={consent}
         disabled={disabled || pending}

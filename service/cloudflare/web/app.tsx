@@ -5,7 +5,6 @@ import { ApiKeys } from "./ApiKeys";
 import { Authentication } from "./Authentication";
 import { api, ApiError, errorMessage, type ApiKey, type Compose, type ComposeRequest, type Page, type User } from "./api";
 import { AggregateInbox } from "./AggregateInbox";
-import { Composer } from "./Composer";
 import { Administration } from "./Administration";
 import { RetentionPanel } from "./RetentionPanel";
 import { PasswordChange } from "./PasswordChange";
@@ -147,11 +146,11 @@ function App() {
   if (!user) return <main className="auth-page">{notices}<Authentication authConfig={authConfig} onAuthenticated={(next) => { setError(""); setNotice(""); setUser(next); }} /></main>;
   return <WorkbenchShell user={user} naccount={authConfig.mode === "naccount"} view={view} onNavigate={setView} onLogout={logout}>
     {notices}<OrganizationGateProvider key={user.id}>
-      <MixedOrganizationProvider><NormalOrganizationProvider><NormalRemoteFlagsProvider><NormalRemoteMutationsProvider><NormalReplyProvider onOpen={() => setView("normal")}>
+      <MixedOrganizationProvider><NormalOrganizationProvider><NormalRemoteFlagsProvider><NormalRemoteMutationsProvider><NormalReplyProvider onOpen={() => setView("outgoing")}>
       <NormalAccounts key={`normal:${user.id}`} visible={view === "normal"} authorizedId={authorizedId}
+        composeVisible={view === "outgoing"} composeRequest={composeRequest}
         homeVisible={view === "mailboxes"} onCompose={compose} navigate={setView} />
       <div hidden={view !== "inbox"}><AggregateInbox key={user.id} onCompose={compose} visible={view === "inbox"} onMailboxes={() => setView("mailboxes")} /></div>
-      <div hidden={view !== "outgoing"}><Composer key={user.id} visible={view === "outgoing"} request={composeRequest} /></div>
       <div hidden={view !== "contacts"}><Contacts key={user.id} visible={view === "contacts"} /></div>
       <div hidden={view !== "subscriptions"}><Subscriptions key={user.id} visible={view === "subscriptions"} onCompose={compose} /></div>
       <div hidden={view !== "agents"}><AgentServices key={user.id} visible={view === "agents"} /></div>
