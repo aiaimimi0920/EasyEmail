@@ -117,7 +117,7 @@ export async function invokeChatModel(
       const endpoint = base.endsWith("/messages") ? base : `${base}/messages`;
       const resp = await fetch(endpoint, {
         method: "POST",
-        redirect: "error",
+        redirect: "manual",
         signal: controller.signal,
         headers: {
           "content-type": "application/json",
@@ -142,7 +142,7 @@ export async function invokeChatModel(
       const endpoint = `${base}/models/${encodeURIComponent(cfg.modelName)}:generateContent`;
       const resp = await fetch(endpoint, {
         method: "POST",
-        redirect: "error",
+        redirect: "manual",
         signal: controller.signal,
         headers: {
           "content-type": "application/json",
@@ -167,7 +167,7 @@ export async function invokeChatModel(
     if (cfg.apiKey.trim()) headers.authorization = `Bearer ${cfg.apiKey.trim()}`;
     const resp = await fetch(endpoint, {
       method: "POST",
-      redirect: "error",
+      redirect: "manual",
       signal: controller.signal,
       headers,
       body: JSON.stringify({
@@ -301,7 +301,7 @@ async function callFreeEndpointWithSingleRetry(endpoint: string, prompt: string)
     try {
       const resp = await fetch(endpoint, {
         method: "POST",
-        redirect: "error",
+        redirect: "manual",
         signal: controller.signal,
         headers: {
           "content-type": "application/json",

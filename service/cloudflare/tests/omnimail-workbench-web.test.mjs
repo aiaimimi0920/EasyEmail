@@ -225,6 +225,7 @@ test(
       // 4. AI Settings & WorkBuddy panels render cleanly with @neuro/ui and responsive 390px layout
       await navigateWorkbench(page, "AI 与翻译设置");
       await page.getByRole("region", { name: "AI 与翻译设置", exact: true }).waitFor();
+      await verifyAiConsent(page);
 
       await navigateWorkbench(page, "WorkBuddy 邮箱");
       await page.getByRole("region", { name: "WorkBuddy 智能体邮箱", exact: true }).waitFor();
@@ -252,3 +253,57 @@ test(
     }
   },
 );
+
+async function verifyAiConsent(page) {
+  const checks = [], saves = [];
+  await page.route("**/api/v1/ai/test", route => {
+    checks.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ok: true, latencyMs: 42, sample: "private upstream response" } });
+  });
+  page.on("request", r => {
+    if (r.method() === "PUT" && r.url().endsWith("/api/v1/ai/config")) saves.push(r.postDataJSON());
+  });
+  const save = page.getByRole("button", { name: "保存 AI 与翻译设置" });
+  const check = page.getByRole("button", { name: "测试模型连接" });
+  const apiKey = page.locator('.ai-settings input[type="password"]');
+  const target = page.getByLabel("HTTPS 模型端点 URL");
+  const destination = "https://model.example.test/v1";
+  await target.fill(destination);
+  await apiKey.fill("synthetic-key");
+  await save.click();
+  await page.getByText("AI 与翻译设置已保存", { exact: true }).waitFor();
+  assert.equal(await apiKey.inputValue(), "");
+  const dialog = page.getByRole("alertdialog");
+  await check.click();
+  await dialog.filter({ hasText: destination }).waitFor();
+  assert.match(await dialog.innerText(), /API Key/);
+  assert.doesNotMatch(await dialog.innerText(), /synthetic-key/);
+  await dialog.getByRole("button", { name: "取消" }).click();
+  assert.deepEqual(checks, []);
+  await check.click();
+  await dialog.getByRole("button", { name: "确认", exact: true }).click();
+  await page.getByText(/模型连接测试成功/).waitFor();
+  assert.deepEqual(checks, [{ consentConfirmed: true, destination, expectedRevision: 1 }]);
+  assert.doesNotMatch(await page.locator(".ai-settings").innerText(), /private upstream response/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await apiKey.fill("wrong-destination-key");
+  assert.equal(await check.isDisabled(), true);
+  await target.fill("https://new.example.test/v1");
+  assert.equal(await apiKey.inputValue(), "");
+  assert.equal(await save.isDisabled(), true);
+  assert.equal(await check.isDisabled(), true);
+  await page.getByText("清除已保存的 API Key", { exact: true }).click();
+  await save.click();
+  await dialog.filter({ hasText: /清除/ }).getByRole("button", { name: "取消" }).click();
+  assert.equal(saves.length, 1);
+  await save.click();
+  await dialog.getByRole("button", { name: "确认", exact: true }).click();
+  await page.getByText(/已清除模型 API Key/).waitFor();
+  assert.equal(saves.length, 2);
+  assert.equal(saves[1].clearApiKey, true);
+  assert.equal(saves[1].expectedRevision, 1);
+  assert.equal("apiKey" in saves[1], false);
+  assert.equal(await check.isDisabled(), true);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.setViewportSize({ width: 1360, height: 960 });
+}

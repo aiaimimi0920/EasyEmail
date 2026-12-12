@@ -2,6 +2,151 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHarness, newKey } from "./runtime-harness.mjs";
 
+const endpointUrl = "https://model.example.test/v1";
+const other = "https://second.example.test/v1";
+const model = { provider: "openai", endpointUrl, enabled: true, modelName: "mock" };
+const vault = { MAILBOX_KEYRING: JSON.stringify({ active: "k1", keys: { k1: "a3".repeat(32) } }) };
+
+async function aiFixture() {
+  const outbound = [];
+  const h = await createHarness(vault, false, null, null, {
+    async outboundService(req) {
+      outbound.push({ url: req.url, auth: req.headers.get("authorization"), body: await req.json() });
+      return Response.json({ choices: [{ message: { content: "private provider output" } }] });
+    },
+  });
+  return { h, outbound };
+}
+
+test("AI settings bind saved secrets to a single provider and normalized endpoint, with atomic revisions", async () => {
+  const { h, outbound } = await aiFixture();
+  try {
+    const { cookie } = await h.register("ai-config");
+    const save = (expectedRevision, extra) => h.request("/api/v1/ai/config", {
+      cookie, method: "PUT", body: { ...model, expectedRevision, ...extra },
+    });
+    const saved = await save(0, { apiKey: "first-key" });
+    assert.equal(saved.body.config.revision, 1);
+    for (const change of [{ endpointUrl: other }, { endpointUrl: endpointUrl + "/other" }, { provider: "custom" }]) {
+      assert.equal((await save(1, change)).body.error?.code, "ai_key_change_required");
+    }
+    assert.equal((await save(1, { clearApiKey: true, apiKey: "second-key" })).status, 400);
+    assert.equal((await save(1, { clearApiKey: "false" })).status, 400);
+    assert.equal((await save(1, { endpointUrl: "https://model.example.test/v1?key=test" })).status, 400);
+    const kept = await save(1, { endpointUrl: endpointUrl + "/", modelName: "other-model" });
+    assert.equal(kept.body.config.credentialConfigured, true);
+    const race = await Promise.all([save(2, { apiKey: "second-key", endpointUrl: other }), save(2, { clearApiKey: true })]);
+    assert.deepEqual(race.map(r => r.status).sort(), [200, 409]);
+    const after = await h.request("/api/v1/ai/config", { cookie });
+    assert.deepEqual(after.body, race.find(r => r.status === 200).body);
+    assert.equal(after.body.config.revision, 3);
+    assert.doesNotMatch(after.text, /first-key|second-key|credential_cipher/);
+    assert.deepEqual(outbound, []);
+  } finally { await h.close(); }
+});
+
+test("AI connection test requires a session and exact decision, sends only fixed text and never echoes provider output", async () => {
+  const { h, outbound } = await aiFixture();
+  try {
+    const { cookie } = await h.register("ai-check");
+    const save = (expectedRevision, extra) => h.request("/api/v1/ai/config", {
+      cookie, method: "PUT", body: { ...model, expectedRevision, ...extra },
+    });
+    await save(0, { apiKey: "first-key" });
+    const key = await newKey(h, cookie, { scopes: ["ai:execute"] });
+    const decision = { consentConfirmed: true, destination: endpointUrl, expectedRevision: 1 };
+    const check = (body, options) => h.request("/api/v1/ai/test", { cookie, method: "POST", body, ...options });
+    assert.equal((await check(decision, { cookie: undefined, token: key.token })).status, 403);
+    assert.equal((await check(decision, { origin: "https://foreign.invalid" })).status, 403);
+    assert.equal((await check({})).body.error.code, "ai_consent_required");
+    for (const change of [{ destination: other }, { expectedRevision: "1" }, { expectedRevision: 0 }]) {
+      assert.equal((await check({ ...decision, ...change })).body.error.code, "ai_config_changed");
+    }
+    assert.equal((await save(1, { apiKey: "second-key", endpointUrl: other })).status, 200);
+    assert.equal((await check(decision)).status, 409);
+    assert.deepEqual(outbound, []);
+    const current = { ...decision, destination: other, expectedRevision: 2 };
+    const result = await check(current);
+    assert.deepEqual(Object.keys(result.body).sort(), ["latencyMs", "ok"]);
+    assert.equal(result.body.ok, true);
+    assert.equal(outbound.length, 1);
+    assert.equal(outbound[0].url, other + "/chat/completions");
+    assert.equal(outbound[0].auth, "Bearer second-key");
+    assert.deepEqual(outbound[0].body.messages.map(m => m.content), ["You are a connectivity check.", "Reply with OK only."]);
+    assert.equal((await h.request("/api/v1/ai/analyze", { cookie, method: "POST",
+      body: { ...current, task: "summary", text: "Example paragraph" } })).body.error.code, "ai_destination_unavailable");
+    const cleared = await save(2, { clearApiKey: true });
+    assert.equal(cleared.body.config.credentialConfigured, false);
+    assert.equal((await check({ ...decision, expectedRevision: 3 })).body.error.code, "ai_credential_required");
+    assert.equal(outbound.length, 1);
+  } finally { await h.close(); }
+});
+
+test("a reviewed model receives only the approved redacted text, never an OTP or the disabled subject", async () => {
+  const outbound = [];
+  const h = await createHarness({ ...vault, MAIL_AI_REVIEWED_ENDPOINT: endpointUrl }, false, null, null, {
+    async outboundService(request) {
+      outbound.push(await request.json());
+      const content = JSON.stringify({ draftReply: "Thank you for the update." });
+      return Response.json({ choices: [{ message: { content } }] });
+    },
+  });
+  try {
+    const { cookie } = await h.register("ai-mail");
+    const saved = await h.request("/api/v1/ai/config", { cookie, method: "PUT",
+      body: { ...model, apiKey: "test-key", includeSubject: false } });
+    assert.equal(saved.body.config.analysisDestination, endpointUrl);
+    const request = extra => h.request("/api/v1/ai/analyze", { cookie, method: "POST", body: {
+      task: "draft", destination: endpointUrl, expectedRevision: 1, subject: "private subject",
+      text: "Contact author@example.test tomorrow", consentConfirmed: true, ...extra,
+    } });
+    assert.equal((await request({ consentConfirmed: false })).status, 409);
+    assert.equal((await request({ task: "preview" })).status, 200);
+    assert.equal((await request({ text: "Your verification code is 543210." })).status, 422);
+    assert.deepEqual(outbound, []);
+    const result = await request({});
+    assert.equal(result.body.result.draftReply, "Thank you for the update.");
+    assert.equal(outbound.length, 1);
+    assert.equal(outbound[0].messages[1].content, "Contact [REDACTED_EMAIL] tomorrow");
+    assert.doesNotMatch(JSON.stringify(outbound), /private subject|author@example|543210/);
+  } finally { await h.close(); }
+});
+
+test("the Worker never follows a redirect with credentials, prompts or translation segments", async () => {
+  const outbound = [];
+  const h = await createHarness({ ...vault, FREE_TRANSLATE_ENDPOINT: endpointUrl, MAIL_AI_REVIEWED_ENDPOINT: endpointUrl },
+    false, null, null, { async outboundService(request) {
+      outbound.push({ url: request.url, authorization: request.headers.get("authorization") });
+      return Response.redirect(other, 307);
+    } });
+  try {
+    const { cookie } = await h.register("ai-direct");
+    const decision = { consentConfirmed: true, destination: endpointUrl, expectedRevision: 1 };
+    const settings = await h.request("/api/v1/ai/config", { cookie, method: "PUT",
+      body: { ...model, apiKey: "single-destination", translationProvider: "free" } });
+    assert.equal(settings.body.config.translationDestination, endpointUrl);
+    for (const [action, input] of [["test", {}], ["translate", { segments: ["Example paragraph"] }]]) {
+      const result = await h.request("/api/v1/ai/" + action, { cookie, method: "POST", body: { ...decision, ...input } });
+      assert.equal(result.status, 502, result.text);
+    }
+    const url = endpointUrl + "/chat/completions";
+    assert.deepEqual(outbound, [{ url, authorization: "Bearer single-destination" }, { url, authorization: null }]);
+  } finally { await h.close(); }
+});
+
+test("free translation readiness requires a valid, exactly reviewed destination", async () => {
+  const h = await createHarness({ FREE_TRANSLATE_ENDPOINT: endpointUrl, MAIL_AI_REVIEWED_ENDPOINT: other });
+  try {
+    const { cookie } = await h.register("ai-free");
+    const settings = async () => (await h.request("/api/v1/ai/config", { cookie })).body.config;
+    assert.equal((await settings()).freeTranslateAvailable, false);
+    await h.restart({ MAIL_AI_REVIEWED_ENDPOINT: endpointUrl });
+    assert.equal((await settings()).freeTranslateAvailable, true);
+    await h.restart({ FREE_TRANSLATE_ENDPOINT: "https://localhost", MAIL_AI_REVIEWED_ENDPOINT: "https://localhost" });
+    assert.equal((await settings()).freeTranslateAvailable, false);
+  } finally { await h.close(); }
+});
+
 test("NeuroMail has script-free public information and exact read-only routes", async () => {
   const h = await createHarness();
   try {
