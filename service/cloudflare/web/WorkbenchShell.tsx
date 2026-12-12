@@ -55,7 +55,7 @@ function AccountMenu({ user, naccount, onSecurity, onLogout }: {
     ? `NAccount · ${user.username.slice(-4)}` : user.username;
   return <div className="workbench-account">
     <DropdownMenu label="账号菜单" trigger={
-      <Button type="button" className="account-trigger" variant="quiet" aria-label="账号菜单" title={user.username}>
+      <Button type="button" className="account-trigger" variant="quiet" aria-label="账号菜单" title={name}>
         <span className="account-avatar" aria-hidden="true">{name[0].toUpperCase()}</span>
       </Button>
     } items={[

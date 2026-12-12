@@ -16,6 +16,7 @@ export function Mailboxes({ onCompose, visible, connection }: { onCompose: Compo
   const [selected, setSelected] = useState<Mailbox | null>(null);
   const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState("");
   const [error, setError] = useState("");
   useMailboxExpiry(page.items);
   const [adding, setAdding] = useState(false);
@@ -31,7 +32,7 @@ export function Mailboxes({ onCompose, visible, connection }: { onCompose: Compo
   useEffect(() => {
     if (!visible) return;
     let active = true;
-    setLoading(true);
+    setLoading(true); setListError("");
     api<Page<Mailbox>>("/mailboxes")
       .then((mail) => { if (active) {
         setPage(mail);
@@ -39,7 +40,7 @@ export function Mailboxes({ onCompose, visible, connection }: { onCompose: Compo
         const initial = only && only.status === "active" && !only.disabled && only.releasedAt === null && !mailboxExpired(only) ? only : null;
         setSelected(old => old ? mail.items.find(item => item.id === old.id) ?? old : initial);
       } })
-      .catch((failure) => { if (active) setError(errorMessage(failure)); })
+      .catch((failure) => { if (active) setListError(errorMessage(failure)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [visible, refresh]);
@@ -67,8 +68,10 @@ export function Mailboxes({ onCompose, visible, connection }: { onCompose: Compo
   const hasMailbox = !!selected || page.items.length > 0 || connection.accounts.length > 0;
   const boxes = selected ? [selected, ...page.items.filter(item => item.id !== selected.id)] : page.items;
   const canConnect = !!connection.endpoints?.length;
-  const showTools = adding || (!hasMailbox && !loading);
-  const showAllocation = showTools && (platform || connection.endpoints?.length === 0 || !!connection.error && !connection.endpoints);
+  const empty = !hasMailbox && !loading && !listError && connection.directoryReady && !connection.hasMore;
+  const showTools = adding || empty;
+  const showAllocation = showTools && (platform || connection.endpoints?.length === 0);
+  const canChoosePlatform = canConnect || (!!connection.readError && !connection.endpoints);
   return <div className="mailbox-workspace" data-selected={!!selected} data-empty={!hasMailbox}>
     <section className="mailbox-directory" aria-label="邮箱导航">
       <div className="directory-heading">
@@ -85,12 +88,16 @@ export function Mailboxes({ onCompose, visible, connection }: { onCompose: Compo
         </div>
       </div>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
-      {connection.error && (!showTools || !connection.endpoints) && !connection.uncertain && <div>
-        <Notice role="alert" tone="danger">{connection.error}</Notice>
+      {listError && <div><Notice role="alert" tone="danger">平台邮箱读取失败：{listError}</Notice>
+        <Button variant="quiet" onClick={refreshed}>重新读取平台邮箱</Button></div>}
+      {connection.error && (!showTools || !canConnect || platform) && !connection.uncertain &&
+        <Notice role="alert" tone="danger">{connection.error}</Notice>}
+      {connection.readError && <div>
+        <Notice role="alert" tone="danger">{connection.readError}</Notice>
         <Button variant="quiet" disabled={connection.locked} onClick={connection.retry}>重新读取已接入邮箱</Button>
       </div>}
       {connection.locked && !connection.saving && !showTools && <Button onClick={connection.manage}>返回普通邮箱处理</Button>}
-      {loading && <Notice role="status" tone="info">读取邮箱…</Notice>}
+      {(loading || (!connection.directoryReady || !connection.endpoints) && !connection.readError) && <Notice role="status" tone="info">读取邮箱…</Notice>}
       {hasMailbox && <ul className="mailbox-list">{connection.accounts.map(row => <li key={`normal:${row.id}`}>
         <SenderMark sender={row.displayName || row.emailAddress} />
         <div>{row.displayName && <strong>{row.displayName}</strong>}
@@ -111,6 +118,7 @@ export function Mailboxes({ onCompose, visible, connection }: { onCompose: Compo
           <span className="box-status" data-ready={status === '可用'}>{mailbox.favorite && <Icon name="star" aria-label="已收藏" />}{status}</span>
         </li>;
       })}{page.nextCursor && <li><Button disabled={pending || loading} onClick={loadMore} wrap>加载更多邮箱</Button></li>}</ul>}
+      {connection.hasMore && <Button disabled={connection.locked} onClick={connection.more} variant="quiet">加载更多个人邮箱</Button>}
       {selected && <fieldset id="mailbox-settings" hidden={!settings} disabled={loading || pending}><MailboxSettings key={`settings-${selected.id}`} mailbox={selected} onAttention={showSettings} onSaved={(box) => {
         setPage((old) => ({ ...old, items: old.items.map((item) => item.id === box.id ? box : item) }));
         setSelected((old) => old?.id === box.id ? box : old);
@@ -119,13 +127,13 @@ export function Mailboxes({ onCompose, visible, connection }: { onCompose: Compo
     <div id="mailbox-tools" className="mailbox-tools">
       {visible && (showTools || connection.uncertain) && canConnect && (!platform || connection.uncertain) &&
         <ConnectMailbox connection={connection} home />}
-      {showTools && canConnect && !connection.uncertain && <div className="connect-switch">
+      {showTools && canChoosePlatform && !connection.uncertain && <div className="connect-switch">
         <Button variant="quiet" disabled={connection.saving} onClick={() => setPlatform(!platform)}>
-          {platform ? "接入已有邮箱" : "创建或恢复平台邮箱"}
+          {platform ? canConnect ? "接入已有邮箱" : "收起平台邮箱" : "创建或恢复平台邮箱"}
         </Button>
         {platform && <p>选择域名创建一个新地址，或恢复以前的平台邮箱。</p>}
       </div>}
-      {!hasMailbox && !loading && !error && !canConnect && showAllocation && <div className="welcome-mailbox">
+      {empty && !error && connection.endpoints?.length === 0 && showAllocation && <div className="welcome-mailbox">
         <MailArtwork /><h2>添加第一个邮箱</h2>
         <p>选择域名，获取一个随机地址。也可以在分配选项中自定义前缀。</p>
       </div>}

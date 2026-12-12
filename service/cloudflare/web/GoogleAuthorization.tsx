@@ -21,17 +21,28 @@ export function GoogleAuthorization<A extends Omit<NormalAccount, "deleted">>({ 
 }) {
   const [pending, setPending] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [status, setStatus] = useState("unknown");
+  const [statusError, setStatusError] = useState(""), [statusRead, setStatusRead] = useState(0);
   const migrating = scope === "normal" && account.authentication === "password";
   const attempt = useRef<Attempt | null>(null), busy = useRef(false), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { setError(""); setNotice(""); }, [account.id]);
   useEffect(() => {
-    const controller = new AbortController(); setStatus("unknown");
+    const controller = new AbortController(); setStatus("unknown"); setStatusError("");
     if (migrating) return;
-    void api<{ state: string }>(`/${scope}-accounts/${account.id}/oauth/google/status`, "GET", undefined, undefined, controller.signal)
-      .then(result => { if (!controller.signal.aborted) setStatus(result.state); }).catch(() => {});
+    void api<{ state: string; accountRevision: number }>(`/${scope}-accounts/${account.id}/oauth/google/status`, "GET", undefined, undefined, controller.signal)
+      .then(result => {
+        if (controller.signal.aborted) return;
+        if (result?.accountRevision !== account.revision) {
+          setStatusError("邮箱版本已变化，请刷新邮箱后再核对。"); return;
+        }
+        if (!["active", "reauthorize", "disconnected", "not_authorized"].includes(result.state)) {
+          setStatusError("授权状态无效，请重试。"); return;
+        }
+        setStatus(result.state);
+      })
+      .catch(failure => { if (!controller.signal.aborted) setStatusError(errorMessage(failure)); });
     return () => controller.abort();
-  }, [scope, account.id, account.revision, account.testError, migrating]);
+  }, [scope, account.id, account.revision, account.testError, migrating, statusRead]);
   async function run(kind: Attempt["kind"]) {
     if (busy.current || (!attempt.current && (disabled || !canAct()))) return;
     if (!attempt.current && kind === "disconnect" && !(await confirm("在 NeuroMail 断开并停用 IMAP/SMTP？已同步的副本仍可能可读。请另在 Google 账号撤销权限；如需清理副本，请到「账号安全」提交申请。"))) return;
@@ -51,7 +62,7 @@ export function GoogleAuthorization<A extends Omit<NormalAccount, "deleted">>({ 
     } catch (failure) {
       if (!alive.current) return;
       setError(errorMessage(failure));
-      if (!uncertain && failure instanceof ApiError && (failure.status < 500 || failure.message === "google_oauth_unavailable")) { attempt.current = null; setUncertain(false); }
+      if (!uncertain && failure instanceof ApiError && ((failure.status < 500 && ![408, 429].includes(failure.status)) || failure.message === "google_oauth_unavailable")) { attempt.current = null; setUncertain(false); }
       else setUncertain(true);
     } finally {
       busy.current = false; if (alive.current) { setPending(false); onBusy(!!attempt.current); }
@@ -61,6 +72,10 @@ export function GoogleAuthorization<A extends Omit<NormalAccount, "deleted">>({ 
   return <section aria-label="Google 邮箱授权"><h3>Google 授权</h3>
     {migrating ? <p>选择同一 Gmail 地址完成授权后才替换旧凭据，已同步的邮件会保留。取消不会影响原连接。确认同步正常后，请在 Google 账号中撤销旧应用密码。</p>
       : <p>{({ active: "已保存 Google 授权", reauthorize: "需要重新授权", disconnected: "已断开", not_authorized: "尚未授权" }[status] ?? "授权状态待确认")}；无需提供 Google 密码</p>}
+    {statusError && <div>
+      <Notice role="alert" tone="danger">暂时无法读取授权状态：{statusError}</Notice>
+      <Button variant="quiet" disabled={pending || uncertain} onClick={() => setStatusRead(value => value + 1)}>重试读取授权状态</Button>
+    </div>}
     <GmailPermissions />
     <Button variant={migrating ? "primary" : "quiet"} disabled={disabled || pending || uncertain} onClick={() => void run("start")} wrap>{migrating ? "改用 Google 授权" : account.credentialConfigured ? "重新授权 Google" : "授权 Google 邮箱"}</Button>
     {!migrating && <Button variant="danger" disabled={disabled || pending || uncertain} onClick={() => void run("disconnect")} wrap>断开 Google 授权（仅本地）</Button>}

@@ -63,6 +63,41 @@ test("Chrome: Gmail fallback is explicit, encrypted and SMTP is separate, no aut
   } finally { await browser?.close(); await f.close(); }
 });
 
+for (const outcome of [408, 429, "wrong-receipt"]) {
+  test(`Chrome: Gmail address committed before ${outcome} retains one save key and never opens consent on recovery`, { timeout: 90000 }, async () => {
+    const f = await googleFixture(true, true); let browser;
+    try {
+      const setup = await browserFor(f); browser = setup.browser;
+      const { page, region } = setup;
+      const button = name => region.getByRole("button", { name, exact: true });
+      const keys = [], starts = [];
+      await page.route("**/api/v1/normal-accounts/**", async route => {
+        const request = route.request();
+        if (request.method() === "POST") { starts.push(request.url()); return route.abort(); }
+        if (request.method() !== "PUT") return route.continue();
+        keys.push(request.headers()["idempotency-key"]);
+        if (keys.length > 1) return route.continue();
+        const response = await route.fetch();
+        assert.equal(response.status(), 201);
+        if (outcome === "wrong-receipt") {
+          const json = await response.json();
+          json.operation.accountId = crypto.randomUUID();
+          return route.fulfill({ json });
+        }
+        return route.fulfill({ status: outcome, json: { error: { code: "request_failed" } } });
+      });
+      await region.getByLabel("邮箱地址", { exact: true }).fill("recover@gmail.com");
+      await button("下一步").click(); await button("前往 Google 授权").click();
+      await button("核对原账号操作").click();
+      await button("授权 Google 邮箱").waitFor();
+      assert.equal(keys.length, 2); assert.ok(keys[0]); assert.equal(keys[0], keys[1]);
+      assert.deepEqual(starts, []); assert.equal(f.calls.length + f.opens.length, 0);
+      assert.equal(await f.h.db.prepare("SELECT count(*) AS n FROM normal_accounts").first("n"), 1);
+      assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+    } finally { await browser?.close(); await f.close(); }
+  });
+}
+
 test("Chrome: disabled OAuth account, exact Google cross-site return, Strict session, one finalize and local disconnect", { timeout: 90000 }, async () => {
   const f = await googleFixture(true, true); let browser, page;
   try {
@@ -165,6 +200,50 @@ test("Chrome: administrator configures the client privately, existing Gmail migr
     await page.getByText("Google 邮箱授权已保存；SMTP 发信仍须单独启用", { exact: true }).waitFor();
     assert.equal(await f.h.db.prepare("SELECT id FROM normal_accounts WHERE authentication='google-oauth2'").first("id"), f.id);
     assert.equal(await f.h.db.prepare("SELECT COUNT(*) FROM normal_accounts").first("COUNT(*)"), 1);
+    assert.equal(f.opens.length, 0);
+  } finally { await browser?.close(); await f.close(); }
+});
+
+test("Chrome: transient session check keeps Google return only in memory and retries once for the original user", { timeout: 90000 }, async () => {
+  const f = await googleFixture(true, true); let browser;
+  try {
+    assert.equal((await f.put()).status, 201);
+    const setup = await browserFor(f); browser = setup.browser;
+    const { page } = setup, completes = [];
+    page.on("request", req => { if (req.url().includes("/oauth/google/complete")) completes.push(req.method()); });
+    await page.route("**/api/v1/me", route => route.fulfill({ status: 503, json: { error: { code: "temporarily_unavailable" } } }));
+    await page.route("https://accounts.google.com/o/oauth2/v2/auth?**", async route => {
+      const url = new URL(route.request().url()), callback = new URL(url.searchParams.get("redirect_uri"));
+      callback.search = new URLSearchParams({ state: url.searchParams.get("state"), code: "synthetic-temporary-code" }).toString();
+      await route.fulfill({ status: 302, headers: { location: callback.href } });
+    });
+    await setup.region.getByRole("button", { name: f.input.displayName, exact: true }).click();
+    await setup.region.getByRole("button", { name: "授权 Google 邮箱", exact: true }).click();
+    const retry = page.getByRole("button", { name: "重新核对登录状态" });
+    await retry.waitFor();
+    assert.equal(page.url(), f.h.appOrigin + "/");
+    assert.equal(await page.getByLabel("密码", { exact: true }).count(), 0);
+    assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+    assert.equal(f.calls.length, 0); assert.deepEqual(completes, []);
+    await page.unroute("**/api/v1/me");
+    const statusPath = `**${f.path}/oauth/google/status`;
+    await page.route(statusPath, route => route.fulfill({ status: 503, json: { error: { code: "temporarily_unavailable" } } }));
+    await retry.click();
+    await page.getByText("Google 邮箱授权已保存；SMTP 发信仍须单独启用").waitFor();
+    await page.getByRole("button", { name: "打开聚合收件箱" }).waitFor();
+    const check = page.getByRole("button", { name: "重试读取授权状态" });
+    await check.waitFor(); await page.unroute(statusPath);
+    await page.route(statusPath, route => route.fulfill({ json: { state: "active", accountRevision: 1 } }), { times: 1 });
+    await check.click();
+    await page.getByRole("alert").filter({ hasText: "邮箱版本已变化" }).waitFor();
+    assert.equal(await page.getByText(/已保存 Google 授权；无需提供 Google 密码/).count(), 0);
+    await check.click();
+    await page.getByText(/已保存 Google 授权；无需提供 Google 密码/).waitFor();
+    await page.getByRole("button", { name: "用此邮箱写信", exact: true }).click();
+    await page.getByRole("button", { name: "设置发信" }).waitFor();
+    assert.equal(await page.getByLabel("发件身份", { exact: true }).inputValue(), f.id);
+    assert.equal(await page.getByRole("button", { name: "发送普通邮件", exact: true }).isDisabled(), true);
+    assert.deepEqual(completes, ["POST"]); assert.equal(f.calls.filter(call => call.url.endsWith("/token")).length, 1);
     assert.equal(f.opens.length, 0);
   } finally { await browser?.close(); await f.close(); }
 });
