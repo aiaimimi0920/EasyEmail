@@ -62,11 +62,16 @@ for (const target of ["same-revision", "other-account"]) test(`Chrome: delayed $
     const source = await t.seed(undefined, accountId); ui = await open(t, false); const { page, send } = ui, posts = [];
     await send.getByLabel("普通邮件正文", { exact: true }).waitFor();
     let entered; const entering = new Promise(resolve => { entered = resolve; }), gate = new Promise(resolve => { release = resolve; });
-    await page.route(`**${source.path}/reply`, async route => { entered(); await gate; await route.continue(); });
+    const finished = Promise.withResolvers();
+    await page.route(`**${source.path}/reply`, async route => {
+      const response = await route.fetch(); entered(); await gate;
+      try { await route.fulfill({ response }); } finally { finished.resolve(); }
+    });
     await page.getByRole("navigation").getByRole("button", { name: "聚合收件箱", exact: true }).click();
     const inbox = page.getByRole("region", { name: "聚合邮件", exact: true }); await button(inbox, "Reply acceptance").click();
     await button(inbox.getByRole("region", { name: "普通邮件详情", exact: true }), "回复").click(); await entering;
     await navigateWorkbench(page, "普通邮箱");
+    await page.getByText("正在读取回复来源…", { exact: true }).waitFor({ state: "hidden" });
     await send.getByLabel("收件地址", { exact: true }).fill("receiver@example.test"); await send.getByLabel("普通邮件主题", { exact: true }).fill("原始未决邮件");
     await send.getByLabel("普通邮件正文", { exact: true }).fill("不得被回复预填覆盖");
     await page.route(`**/api/v1/normal-accounts/${t.id}/send`, async route => {
@@ -74,7 +79,8 @@ for (const target of ["same-revision", "other-account"]) test(`Chrome: delayed $
     });
     await button(send, "发送普通邮件").click(); await button(send, "核对原普通邮件发送").waitFor();
     if (target === "same-revision") await t.h.db.prepare("UPDATE normal_accounts SET revision=2 WHERE id=?").bind(t.id).run();
-    release(); await page.getByRole("alert").filter({ hasText: "请先处理普通邮箱的未决操作或未保存内容" }).waitFor();
+    release(); await finished.promise;
+    assert.equal(await button(page, "写信与发送记录").getAttribute("aria-current"), null);
     assert.equal(await send.getByLabel("普通邮件主题", { exact: true }).inputValue(), "原始未决邮件");
     assert.equal(await send.locator("code").first().textContent(), posts[0].key); await button(send, "核对原普通邮件发送").click();
     await send.getByRole("status").filter({ hasText: "服务器已接受" }).waitFor(); assert.equal(posts.length, 1); assert.equal(t.opens.length, 1);

@@ -71,11 +71,22 @@ test("Chrome: aggregate folder reply rejects mismatched preview identity and can
     assert.equal(await send.getByText(/^回复原邮件 /).count(), 0); assert.equal(await send.getByLabel("收件地址", { exact: true }).inputValue(), "");
     await page.unroute(`**${source.path}/reply`);
     let entered; const entering = new Promise(resolve => { entered = resolve; }), gate = new Promise(resolve => { release = resolve; });
-    await page.route(`**${source.path}/reply`, async route => { const response = await route.fetch(); entered(); await gate; await route.fulfill({ response }); });
+    const finished = Promise.withResolvers(), requests = [];
+    await page.route(`**${source.path}/reply`, async route => {
+      requests.push(route.request().method());
+      const response = await route.fetch(); entered(); await gate;
+      try { await route.fulfill({ response }); } finally { finished.resolve(); }
+    });
     await button(page.getByRole("navigation"), "聚合收件箱").click();
     await button(detail, "回复").click(); await entering; await navigateWorkbench(page, "普通邮箱");
-    await send.getByLabel("普通邮件主题", { exact: true }).fill("必须保留的未保存主题"); release();
+    await page.getByText("正在读取回复来源…", { exact: true }).waitFor({ state: "hidden" });
+    await send.getByLabel("普通邮件主题", { exact: true }).fill("必须保留的未保存主题"); release(); await finished.promise;
+    assert.equal(await send.getByLabel("普通邮件主题", { exact: true }).inputValue(), "必须保留的未保存主题");
+    await button(page.getByRole("navigation"), "聚合收件箱").click();
+    await button(detail, "回复").click();
     await page.getByRole("alert").filter({ hasText: "请先处理普通邮箱的未决操作或未保存内容" }).waitFor();
+    assert.deepEqual(requests, ["GET"]);
+    await navigateWorkbench(page, "普通邮箱");
     assert.equal(await send.getByLabel("普通邮件主题", { exact: true }).inputValue(), "必须保留的未保存主题");
     assert.equal(await send.getByText(/^回复原邮件 /).count(), 0); assert.equal(t.opens.length, 0);
   } finally { release?.(); await ui?.browser.close(); await t.close(); }

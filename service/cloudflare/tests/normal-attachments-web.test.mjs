@@ -24,10 +24,18 @@ test("Chrome ordinary upload loss recovery locks navigation and preserves refs t
     page.on("pageerror", error => errors.push(error.message));
     await send.getByLabel("收件地址", { exact: true }).fill(mailInput.to); await send.getByLabel("普通邮件主题", { exact: true }).fill("普通附件浏览器");
     await send.getByLabel("普通邮件正文", { exact: true }).fill(mailInput.text);
+    const original = await send.getByLabel("普通邮件正文", { exact: true }).inputValue();
+    assert.equal(original, mailInput.text.replaceAll("\r\n", "\n"));
     await page.route("**/api/v1/outbox-attachments", route => { if (route.request().method() === "POST") reserves.push(route.request().headers()["idempotency-key"]); return route.continue(); });
     await page.route("**/api/v1/outbox-attachments/*/content", async route => { await route.fetch(); await route.abort("failed"); });
     await send.getByLabel("添加发送附件", { exact: true }).setInputFiles({ name: "浏览器附件.bin", mimeType: "application/octet-stream", buffer: Buffer.from(assetBytes) });
     await send.getByRole("status").filter({ hasText: "上传待确认" }).waitFor();
+    const [dialogType] = await Promise.all([
+      page.waitForEvent("dialog").then(async dialog => { await dialog.dismiss(); return dialog.type(); }),
+      page.evaluate(() => location.reload()),
+    ]);
+    assert.equal(dialogType, "beforeunload");
+    assert.equal(await send.getByLabel("普通邮件正文", { exact: true }).inputValue(), original);
     assert.equal(await send.getByRole("button", { name: "保存普通邮箱云端草稿", exact: true }).isDisabled(), true);
     assert.equal(await send.getByRole("button", { name: "发送普通邮件", exact: true }).isDisabled(), true);
     assert.equal(await send.getByRole("button", { name: "新建普通邮件", exact: true }).isDisabled(), true);
@@ -35,6 +43,7 @@ test("Chrome ordinary upload loss recovery locks navigation and preserves refs t
     await send.getByRole("button", { name: "核对原上传", exact: true }).click(); await send.getByText("浏览器附件.bin", { exact: true }).waitFor();
     assert.equal(new Set(reserves).size, 1);
     await send.getByRole("button", { name: "保存普通邮箱云端草稿", exact: true }).click(); await send.getByRole("status").filter({ hasText: "已保存到云端 · 版本 1" }).waitFor();
+    assert.equal(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), true);
     assert.equal(await send.getByRole("button", { name: "发送普通邮件", exact: true }).isEnabled(), true);
     await send.getByRole("button", { name: "新建普通邮件", exact: true }).click(); await drafts.getByRole("button", { name: "普通附件浏览器", exact: true }).click();
     await send.getByText("浏览器附件.bin", { exact: true }).waitFor();

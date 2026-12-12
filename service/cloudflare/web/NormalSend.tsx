@@ -49,7 +49,8 @@ export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, 
     if (JSON.stringify(outboxRefs(next.attachments)) !== JSON.stringify(outboxRefs(draft.attachments))) setAssetsReady(!next.attachments?.length);
     if (reason !== "save") { resetSchedule(); setJob(null); setNotice(""); setError(""); }
     setDraft(next);
-  }, pending || !!attempt || uploadLocked || queueLocked, { basePath, createEmpty, replacementIdentity: `${account.id}:${account.revision}` });
+  }, pending || !!attempt || uploadLocked || queueLocked, { basePath, createEmpty, replacementIdentity: `${account.id}:${account.revision}`,
+    dispatched: !!attempt && (receipt?.state === "accepted" || !!job && job.state !== "cancelled") });
   const baseLocked = pending || !!attempt || cloud.pending || cloud.saved?.state === "submitted" || queueLocked;
   const locked = baseLocked || uploadLocked;
   const staleSource = draft.accountRevision !== account.revision;

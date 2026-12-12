@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "./api";
 import { composeDraft, draftFields, draftKey, emptyDraft, type CloudDraft, type ComposeDraft } from "./cloud-drafts";
 import { composeIssue } from "./compose-preflight";
+import { useDraftWarning } from "./draft-exit";
 
 export function useCloudDraft(value: ComposeDraft, replace: (draft: ComposeDraft, reason: "open" | "save" | "remove") => void, locked: boolean,
-  options: { basePath?: string; createEmpty?: () => ComposeDraft; replacementIdentity?: unknown } = {}) {
+  options: { basePath?: string; createEmpty?: () => ComposeDraft; replacementIdentity?: unknown; dispatched?: boolean } = {}) {
   const base = options.basePath ?? "/drafts", createEmpty = options.createEmpty ?? emptyDraft;
   const [saved, setSaved] = useState<CloudDraft | null>(null);
   const [issue, setIssue] = useState("");
@@ -18,12 +19,7 @@ export function useCloudDraft(value: ComposeDraft, replace: (draft: ComposeDraft
   const [pending, setPending] = useState(false), [error, setError] = useState(""), [revision, setRevision] = useState(0);
   const id = useRef<string>(crypto.randomUUID()), busy = useRef(false), active = useRef(false);
   const dirty = draftKey(value) !== draftKey(saved ? composeDraft(saved) : createEmpty());
-  useEffect(() => {
-    if (!dirty || locked) return;
-    function warn(event: BeforeUnloadEvent) { event.preventDefault(); event.returnValue = true; }
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty, locked]);
+  useDraftWarning(value, dirty && !options.dispatched);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const canReplace = async () => !dirty || (await confirm("当前内容尚未保存到云端，是否放弃这些修改？"));
 
