@@ -36,7 +36,11 @@ export async function normalSendFixture(browser = false, resources = {}, testEnt
         return reply([s.mode === "auth-reject" ? "535 secret-auth-text\r\n" : "235 authenticated\r\n"]);
       }
       if (text.startsWith("MAIL FROM:")) return reply(["250 sender ok\r\n"]);
-      if (text.startsWith("RCPT TO:")) return reply([s.mode === "rcpt-reject" ? "550 secret-rcpt-text\r\n" : "250 recipient ok\r\n"]);
+      if (text.startsWith("RCPT TO:")) {
+        s.recipients = (s.recipients ?? 0) + 1;
+        const rejected = s.mode === "rcpt-reject" || (s.mode === "second-rcpt-reject" && s.recipients === 2);
+        return reply([rejected ? "550 secret-rcpt-text\r\n" : "250 recipient ok\r\n"]);
+      }
       if (text === "DATA\r\n") { s.data = true; return reply(["354 continue\r\n"]); }
       throw new Error(`Unexpected synthetic SMTP write ${text.slice(0, 20)}`);
     } catch (error) { res.writeHead(500); res.end("synthetic fixture failure"); console.error(error); }

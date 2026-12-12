@@ -28,6 +28,22 @@ test("ordinary SMTP: encrypted independent credentials, TLS, private Bcc MIME, d
   } finally { await t.close(); }
 });
 
+test("a later rejected recipient prevents DATA even for accepted addresses and survives a restart", async () => {
+  const t = await normalSendFixture();
+  try {
+    await t.configure(); t.mode("second-rcpt-reject");
+    const key = crypto.randomUUID(), input = { ...mailInput, cc: ["invalid@example.test"], bcc: ["private@example.test"] };
+    const { outgoing } = (await t.send(input, key)).body;
+    assert.equal(outgoing.state, "rejected"); assert.equal(outgoing.error, "smtp_recipient_rejected");
+    assert.deepEqual(t.writes.filter(line => line.startsWith("RCPT TO:")), [
+      "RCPT TO:<receiver@example.test>\r\n", "RCPT TO:<invalid@example.test>\r\n",
+    ]);
+    await t.h.restart();
+    assert.equal((await t.send(input, key)).body.outgoing.id, outgoing.id);
+    assert.equal(t.opens.length, 1); assert.equal(t.writes.includes("DATA\r\n"), false); assert.equal(t.messages.length, 0);
+  } finally { await t.close(); }
+});
+
 test("SMTP stage-aware failures never automatically repeat accepted or ambiguous DATA", async () => {
   for (const [mode, state, code, dataCount] of [["auth-reject", "rejected", "smtp_auth_failed", 0], ["rcpt-reject", "rejected", "smtp_recipient_rejected", 0],
     ["no-auth", "rejected", "smtp_auth_method_unavailable", 0], ["oversized-greeting", "rejected", "smtp_response_limit", 0],
