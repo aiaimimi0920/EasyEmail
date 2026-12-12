@@ -10,7 +10,8 @@ import type { NormalReplyIntent, ReplyGuard } from "./NormalReply";
 interface Config { revision: number; accountRevision: number; endpointId: string; username: string; credentialConfigured: boolean; enabled: boolean; current: boolean }
 interface Endpoint { id: string; label: string; hostname: string; port: number; security?: "tls" | "starttls"; authentication?: "password" | "google-oauth2" }
 interface Write { accountId: string; key: string; body: Record<string, unknown> }
-export function NormalSmtp({ account, disabled, onBusy, onReady, reply, replyGuard, onReplyConsumed }: {
+export function NormalSmtp({ account, disabled, onBusy, onReady, focused, manage, reply, replyGuard, onReplyConsumed }: {
+  focused: boolean; manage(): void;
   account: NormalAccount; disabled: boolean; onBusy: (busy: boolean) => void;
   onReady: (ready: boolean) => void;
   reply: NormalReplyIntent | null; replyGuard: ReplyGuard; onReplyConsumed: () => void;
@@ -21,6 +22,7 @@ export function NormalSmtp({ account, disabled, onBusy, onReady, reply, replyGua
   const [attempt, setAttempt] = useState<Write | null>(null), [pending, setPending] = useState(false), [sendLocked, setSendLocked] = useState(false);
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [refreshRevision, setRefreshRevision] = useState(0);
+  const [sendDirty, setSendDirty] = useState(false), [expanded, setExpanded] = useState(false);
   const busy = useRef(false);
   const oauth = account.authentication === "google-oauth2";
   const gmailPassword = !oauth && endpoints.some(row => row.id === endpointId && row.hostname === "smtp.gmail.com");
@@ -30,9 +32,12 @@ export function NormalSmtp({ account, disabled, onBusy, onReady, reply, replyGua
     replyGuard.current = check;
     return () => { if (replyGuard.current === check) replyGuard.current = null; };
   });
-  const locked = pending || !!attempt || sendLocked;
+  const ready = !!config?.enabled && config.current && config.credentialConfigured && account.enabled;
+  // A prefilled reply must not prevent the owner from enabling SMTP for this same account.
+  const locked = pending || !!attempt || sendLocked || (sendDirty && ready);
   const reportSend = useCallback((value: boolean) => setSendLocked(value), []);
-  useEffect(() => { onBusy(locked || dirty); }, [locked, dirty, onBusy]);
+  useLayoutEffect(() => { onBusy(locked || dirty || sendDirty); }, [locked, dirty, sendDirty, onBusy]);
+  useEffect(() => { setExpanded(false); }, [account.id, account.revision]);
   // Match the send guard before the new account's credential actions become clickable.
   useLayoutEffect(() => {
     onReady(false);
@@ -55,13 +60,23 @@ export function NormalSmtp({ account, disabled, onBusy, onReady, reply, replyGua
     try {
       const response = await api<{ smtp: Config }>(`/normal-accounts/${current.accountId}/smtp`, "PUT", current.body, { "idempotency-key": current.key });
       setConfig(response.smtp); setAttempt(null); setDirty(false); setForget(false); setNotice("SMTP 配置已保存");
+      if (response.smtp.enabled && response.smtp.current && response.smtp.credentialConfigured) setExpanded(false);
     } catch (failure) {
       setError(errorMessage(failure));
       if (!attempt && failure instanceof ApiError && failure.status < 500) setAttempt(null);
     } finally { busy.current = false; setPending(false); }
   }
   const confirm = useConfirmation([account.id, account.revision, config, endpointId, username, password, enabled, forget, disabled, locked]);
-  return <section aria-label="普通邮箱 SMTP"><h3>SMTP 配置</h3>
+  const showSettings = !focused || expanded || dirty || !!attempt || !!error;
+  return <section aria-label="普通邮箱 SMTP">
+    {focused && !config && !error && <small role="status">正在核对发信设置…</small>}
+    {focused && config && !ready && !showSettings && <div className="compose-setup">
+      {!account.enabled || !account.credentialConfigured
+        ? <>请先完成邮箱连接，再设置发信。<Button onClick={manage}>管理邮箱</Button></>
+        : endpoints.length > 0 && <>此邮箱尚未开启发信。{oauth ? "可使用已连接的 Google 授权。" : "你仍可以先写信、保存草稿。"}
+          <Button onClick={() => setExpanded(true)}>设置发信</Button></>}
+    </div>}
+    <div hidden={!showSettings}><h3>SMTP 配置</h3>
     <Button disabled={disabled || locked} onClick={async () => {
       if (!dirty || (await confirm("刷新将丢弃未保存的 SMTP 配置，确认刷新？"))) setRefreshRevision(value => value + 1);
     }} variant="quiet" wrap>刷新 SMTP 配置</Button>
@@ -81,10 +96,12 @@ export function NormalSmtp({ account, disabled, onBusy, onReady, reply, replyGua
       </form>
       {attempt && <Button disabled={pending} onClick={() => void save()} wrap>核对原 SMTP 配置</Button>}
     </>}
-    <NormalSend key={`${account.id}:${account.revision}`} account={account} smtp={config ?? { revision: 0, enabled: false, current: false, credentialConfigured: false }}
-      disabled={disabled || !config || pending || !!attempt || dirty} onBusy={reportSend}
-      reply={reply} replyGuard={sendGuard} onReplyConsumed={onReplyConsumed} />
+    </div>
     {endpoints.length === 0 && config && <Notice role="status" tone="info">尚未配置 SMTP 服务器</Notice>}
     {error && <Notice role="alert" tone="danger">{error}</Notice>}{notice && <Notice role="status" tone="info">{notice}</Notice>}
+    <NormalSend key={`${account.id}:${account.revision}`} account={account} focused={focused} onDirty={setSendDirty}
+      smtp={config ?? { revision: 0, enabled: false, current: false, credentialConfigured: false }}
+      disabled={disabled || !config || pending || !!attempt || dirty} onBusy={reportSend}
+      reply={reply} replyGuard={sendGuard} onReplyConsumed={onReplyConsumed} />
   </section>;
 }

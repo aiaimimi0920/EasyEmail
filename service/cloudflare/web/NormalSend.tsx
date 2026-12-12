@@ -11,7 +11,7 @@ import { CloudDrafts } from "./CloudDrafts";
 import { useNormalReply, type NormalReplyIntent, type ReplyGuard } from "./NormalReply";
 import { OutboxAttachments } from "./OutboxAttachments";
 import { outboxRefs } from "./outbox-attachments";
-import { SendSchedule, scheduledValue, type SendMode } from "./SendSchedule";
+import { SendSchedule, scheduledValue, preventImplicitSend, type SendMode } from "./SendSchedule";
 import { SendJobs } from "./SendJobs";
 import { jobState, type SendJob } from "./send-jobs";
 import { UndoSendBanner } from "./UndoSendBanner";
@@ -22,7 +22,8 @@ interface Outgoing {
   id: string; accountId: string; requestKey: string; from: string; subject: string; state: string; error: string | null; createdAt: number;
 }
 interface Attempt { accountId: string; from: string; key: string; body: Record<string, unknown>; maySubmit: boolean; kind: "direct" | "job" }
-export function NormalSend({ account, smtp, disabled, onBusy, reply, replyGuard, onReplyConsumed }: {
+export function NormalSend({ account, smtp, disabled, onBusy, onDirty, focused, reply, replyGuard, onReplyConsumed }: {
+  focused: boolean; onDirty(dirty: boolean): void;
   account: NormalAccount; smtp: { revision: number; enabled: boolean; current: boolean; credentialConfigured: boolean };
   disabled: boolean; onBusy: (busy: boolean) => void;
   reply: NormalReplyIntent | null; replyGuard: ReplyGuard; onReplyConsumed: () => void;
@@ -34,7 +35,7 @@ export function NormalSend({ account, smtp, disabled, onBusy, reply, replyGuard,
   const [history, setHistory] = useState<Page<Outgoing> | null>(null);
   const [mode, setMode] = useState<SendMode>("direct"), [time, setTime] = useState("");
   const [job, setJob] = useState<SendJob | null>(null), [queueRevision, setQueueRevision] = useState(0), [queueLocked, setQueueLocked] = useState(false);
-  const queueBusy = useRef(false), openingDraft = useRef(false);
+  const queueBusy = useRef(false);
   const reportQueue = useCallback((value: boolean) => { queueBusy.current = value; setQueueLocked(value); }, []);
   const resetSchedule = () => { setMode("direct"); setTime(""); };
   const [uploadLocked, setUploadLocked] = useState(false), [assetsReady, setAssetsReady] = useState(true);
@@ -44,15 +45,15 @@ export function NormalSend({ account, smtp, disabled, onBusy, reply, replyGuard,
   latestAttempt.current = attempt;
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const basePath = `/normal-accounts/${account.id}/drafts`;
-  const cloud = useCloudDraft(draft, next => {
+  const cloud = useCloudDraft(draft, (next, reason) => {
     if (JSON.stringify(outboxRefs(next.attachments)) !== JSON.stringify(outboxRefs(draft.attachments))) setAssetsReady(!next.attachments?.length);
-    if (openingDraft.current) resetSchedule();
+    if (reason !== "save") { resetSchedule(); setJob(null); setNotice(""); setError(""); }
     setDraft(next);
   }, pending || !!attempt || uploadLocked || queueLocked, { basePath, createEmpty, replacementIdentity: `${account.id}:${account.revision}` });
   const baseLocked = pending || !!attempt || cloud.pending || cloud.saved?.state === "submitted" || queueLocked;
   const locked = baseLocked || uploadLocked;
   const staleSource = draft.accountRevision !== account.revision;
-  const navigationLocked = pending || !!attempt || cloud.pending || cloud.dirty || uploadLocked || queueLocked;
+  const navigationLocked = pending || !!attempt || cloud.pending || uploadLocked || queueLocked;
   const intents = useNormalReply(), consumed = useRef("");
   useLayoutEffect(() => {
     const check = () => !disabled && !busy.current && !cloud.busy.current && !uploadBusy.current && !queueBusy.current && !pending && !attempt && !cloud.dirty;
@@ -67,12 +68,13 @@ export function NormalSend({ account, smtp, disabled, onBusy, reply, replyGuard,
     cloud.reset(); resetSchedule(); setJob(null); setAssetsReady(true); setDraft({ ...createEmpty(), to: reply.reply.to, subject: reply.reply.subject, replyToMessageId: reply.reply.messageId });
     setReceipt(null); setError(""); setNotice(reply.reply.threading === "unavailable" ? "原信缺少有效 Message-ID，本次回复不附线程头" : "");
   }, [reply]);
-  useEffect(() => { onBusy(navigationLocked); }, [navigationLocked, onBusy]);
+  useLayoutEffect(() => { onBusy(navigationLocked); onDirty(cloud.dirty); }, [navigationLocked, cloud.dirty, onBusy, onDirty]);
   const update = (fields: Partial<ComposeDraft>) => setDraft(old => ({ ...old, ...fields }));
   async function startNew() {
     const held = latestAttempt.current;
     if (busy.current || cloud.busy.current || uploadBusy.current || queueBusy.current) return;
-    if (held ? !(await confirm("原邮件可能已发送或排队。另起邮件不会撤销原操作，重复提交可能产生重复邮件。确认另起？")) : !await cloud.canReplace()) return;
+    const accepted = held && receipt?.state === "accepted" && receipt.requestKey === held.key && receipt.accountId === held.accountId;
+    if (held ? !accepted && !(await confirm("原邮件可能已发送或排队。另起邮件不会撤销原操作，重复提交可能产生重复邮件。确认另起？")) : !await cloud.canReplace()) return;
     if (!active.current || busy.current || cloud.busy.current || uploadBusy.current || queueBusy.current || latestAttempt.current !== held) return;
     cloud.reset(); resetSchedule(); setJob(null); setAssetsReady(true); setDraft(createEmpty()); setAttempt(null); setReceipt(null); setNotice(""); setError("");
   }
@@ -103,10 +105,12 @@ export function NormalSend({ account, smtp, disabled, onBusy, reply, replyGuard,
     if (!attempt || busy.current) return; busy.current = true; setPending(true); setError(""); setNotice("");
     try {
       const result = await api<{ outgoing: Outgoing; job: SendJob }>(`/normal-accounts/${attempt.accountId}/${attempt.kind === "direct" ? "outgoing" : "send-jobs"}?requestKey=${encodeURIComponent(attempt.key)}`);
+      if (latestAttempt.current?.key !== attempt.key) return;
       if (attempt.kind === "job") { setJob(result.job); setQueueRevision(old => old + 1); if (attempt.body.draftId) cloud.submitted(null); }
       else { setReceipt(result.outgoing); if (attempt.body.draftId) cloud.submitted(result.outgoing.id); }
     }
     catch (failure) {
+      if (latestAttempt.current?.key !== attempt.key) return;
       if (failure instanceof Error && failure.message === "not_found") {
         setAttempt({ ...attempt, maySubmit: true }); setNotice(attempt.kind === "job" ? "暂未找到入队记录，可显式提交原入队；原安排和操作键保持不变" : "暂未找到发送预约，可显式提交原发送；原操作键保持不变");
       } else setError(errorMessage(failure));
@@ -121,9 +125,12 @@ export function NormalSend({ account, smtp, disabled, onBusy, reply, replyGuard,
   }
   const stateText = (state: string) => ({ accepted: "服务器已接受，投递未确认", rejected: "服务器未接受", pending: "处理中，禁止重复提交", unknown: "结果未知，禁止自动重发" }[state] ?? state);
   const confirm = useConfirmation([account.id, account.revision, account.emailAddress, disabled, locked, draft, attempt, mode, time]);
-  return <section aria-label="普通邮箱发信"><h3>普通邮箱发信</h3>
-    <p>{attempt?.from ?? account.emailAddress}</p>
-    {draft.replyToMessageId && <div className="row"><p>回复原邮件 {draft.replyToMessageId}</p>
+  const sendLabel = mode === "direct" ? "发送普通邮件" : mode === "scheduled" ? "普通邮件定时发送" : "普通邮件加入队列";
+  const action = mode === "direct" ? "发送" : mode === "scheduled" ? "定时发送" : mode === "queued" ? "加入队列" : "延时发送";
+  return <section aria-label="普通邮箱发信" className={focused ? "personal-compose" : undefined}>
+    <div className="personal-editor">
+    {!focused && <><h3>普通邮箱发信</h3><p>{attempt?.from ?? account.emailAddress}</p></>}
+    {draft.replyToMessageId && <div className="row"><p className="reply-origin">回复原邮件 <span className="n-sr-only">{draft.replyToMessageId}</span></p>
       <Button disabled={disabled || locked} onClick={async () => {
         if (await confirm("解除与原邮件的回复关联将不再附带原线程头，确认改为独立新邮件？")) update({ replyToMessageId: undefined });
       }} variant="quiet" wrap>改为新邮件</Button></div>}
@@ -132,41 +139,53 @@ export function NormalSend({ account, smtp, disabled, onBusy, reply, replyGuard,
         if ((await confirm(`账号身份或配置可能已变化。确认以当前发件地址 ${account.emailAddress} 继续编辑并重新保存此草稿？`))) update({ accountRevision: account.revision });
       }} wrap>关联到当前账号版本</Button>
     </div>}
-    <form onSubmit={event => void submit(event)}>
+    <form onSubmit={event => void submit(event)} onKeyDown={preventImplicitSend}>
       <ComposeRecipients ids="normal-send" value={draft} disabled={disabled || locked} onChange={update} />
-      <Field label="普通邮件主题"><Input id="normal-send-subject" value={draft.subject} maxLength={200} required disabled={disabled || locked} onChange={event => update({ subject: event.target.value })} /></Field>
-      <Field label="普通邮件正文"><Textarea id="normal-send-text" value={draft.text} maxLength={6000} required disabled={disabled || locked} onChange={event => update({ text: event.target.value })} /></Field>
-      <RichComposeToolbar text={draft.text} disabled={disabled || locked} onUpdateText={nextText => update({ text: nextText })} />
-      <ComposeInlineAiHelper text={draft.text} disabled={disabled || locked} onApplyPolished={nextText => update({ text: nextText })} />
-      <OutboxAttachments value={draft.attachments ?? []} disabled={disabled || baseLocked} supported
-        onChange={attachments => { setAssetsReady(!attachments.length); update({ attachments }); }} onReady={setAssetsReady}
-        onLock={value => { uploadBusy.current = value; setUploadLocked(value); }} />
-      <SendSchedule mode={mode} time={time} disabled={disabled || locked} onChange={(next, value) => { setMode(next); setTime(value); }} />
-      <Button disabled={disabled || locked || !assetsReady || staleSource || !!cloud.saved && cloud.dirty || !account.enabled || !smtp.enabled || !smtp.current || !smtp.credentialConfigured} type="submit" wrap>{mode === "direct" ? "发送普通邮件" : mode === "queued" ? "普通邮件加入队列" : "普通邮件定时发送"}</Button>
+      <Field label="主题"><Input id="normal-send-subject" aria-label="普通邮件主题" value={draft.subject} maxLength={200} required disabled={disabled || locked} onChange={event => update({ subject: event.target.value })} /></Field>
+      <Field label="正文"><Textarea id="normal-send-text" aria-label="普通邮件正文" value={draft.text} maxLength={6000} required disabled={disabled || locked} onChange={event => update({ text: event.target.value })} /></Field>
+      {!!draft.attachments?.length && <small>随信发送：{draft.attachments.map(file => file.filename).join("、")}</small>}
+      <div className="row compose-actions">
+        <Button disabled={disabled || locked || !assetsReady || staleSource || !!cloud.saved && cloud.dirty || !account.enabled || !smtp.enabled || !smtp.current || !smtp.credentialConfigured}
+          type="submit" variant="primary" aria-label={sendLabel} wrap>{action}</Button>
+        <Button disabled={disabled || locked || staleSource} type="button" onClick={() => void cloud.save()} aria-label="保存普通邮箱云端草稿" variant="quiet" wrap>存草稿</Button>
+        {!attempt && <Button type="button" disabled={pending || cloud.pending || uploadLocked || queueLocked} onClick={startNew} aria-label="新建普通邮件" variant="quiet" wrap>新建</Button>}
+      </div>
     </form>
-    <Button disabled={disabled || locked || staleSource} onClick={() => void cloud.save()} variant="quiet" wrap>保存普通邮箱云端草稿</Button>
     {(cloud.saved || cloud.error) && <Button disabled={pending || cloud.pending || !!attempt || uploadLocked || queueLocked} onClick={() => void cloud.check()} variant="quiet" wrap>核对普通草稿云端版本</Button>}
     {cloud.saved && <Notice role="status" tone="info">{cloud.saved.state === "submitted" ? "此普通草稿已提交发送，请查看发送记录" : cloud.dirty ? "有未保存的修改" : `已保存到云端 · 版本 ${cloud.saved.revision}`}</Notice>}
+    {!cloud.saved && cloud.dirty && !locked && <small>尚未保存到云端</small>}
     {cloud.error && <Notice role="alert" tone="danger">{cloud.error}</Notice>}
-    {!attempt && <Button disabled={pending || cloud.pending || uploadLocked || queueLocked} onClick={startNew} variant="quiet" wrap>新建普通邮件</Button>}
-    {attempt && <div><code>{attempt.key}</code>
+    {attempt && <div className="row"><code>{attempt.key}</code>
       <Button disabled={pending || queueLocked} onClick={() => void check()} wrap>{attempt.kind === "job" ? "核对原普通邮件入队" : "核对原普通邮件发送"}</Button>
       {attempt.maySubmit && <Button disabled={disabled || pending || queueLocked} onClick={() => void submit()} wrap>{attempt.kind === "job" ? "提交原普通邮件入队" : "提交原普通邮件发送"}</Button>}
-      <Button disabled={pending || queueLocked} onClick={startNew} variant="quiet" wrap>另起普通邮件</Button>
+      <Button disabled={pending || queueLocked} onClick={startNew} aria-label="另起普通邮件" variant="quiet" wrap>写下一封</Button>
     </div>}
     {receipt && <Notice role="status" tone="info">{stateText(receipt.state)}{receipt.error ? ` · ${receipt.error}` : ""}</Notice>}
     {job && <Notice role="status" tone="info">{jobState(job.state)} · {dateText(job.dueAt)}</Notice>}
-    <UndoSendBanner job={job} basePath={`/normal-accounts/${account.id}/send-jobs`} onUndone={cancelled => {
-      setAttempt(null); setJob(cancelled); setQueueRevision(old => old + 1); setNotice("已撤回发送并保留当前草稿编辑内容");
+    <UndoSendBanner key={job?.id} job={job} basePath={`/normal-accounts/${account.id}/send-jobs`} onUndone={cancelled => {
+      if (latestAttempt.current?.key !== cancelled.requestKey || account.id !== cancelled.accountId) return;
+      latestAttempt.current = null;
+      cloud.reset(); setError(""); setAttempt(null); setJob(cancelled); setQueueRevision(old => old + 1); setNotice("已撤回，内容保留在编辑器中，请另存草稿。");
     }} onStatusError={setError} />
     {notice && <Notice role="status" tone="info">{notice}</Notice>}{error && <Notice role="alert" tone="danger">{error}</Notice>}
-    <Button disabled={pending || queueLocked} onClick={() => void loadHistory()} variant="quiet" wrap>刷新普通发送记录</Button>
+    <div className="compose-extras">
+      <SendSchedule mode={mode} time={time} disabled={disabled || locked} onChange={(next, value) => { setMode(next); setTime(value); }} />
+      <OutboxAttachments value={draft.attachments ?? []} disabled={disabled || baseLocked} supported
+        onChange={attachments => { setAssetsReady(!attachments.length); update({ attachments }); }} onReady={setAssetsReady}
+        onLock={value => { uploadBusy.current = value; setUploadLocked(value); }} />
+      <RichComposeToolbar text={draft.text} disabled={disabled || locked} onUpdateText={nextText => update({ text: nextText })} />
+      <ComposeInlineAiHelper text={draft.text} disabled={disabled || locked} onApplyPolished={nextText => update({ text: nextText })} />
+    </div>
+    </div>
+    <aside className="compose-library" aria-label="个人草稿与发送记录">
+    <CloudDrafts visible revision={cloud.revision} disabled={disabled || pending || cloud.pending || !!attempt || uploadLocked || queueLocked}
+      basePath={basePath} title="普通邮箱云端草稿" heading="云端草稿" onOpen={id => void cloud.open(id)} onDelete={(id, revision) => void cloud.remove(id, revision)} />
+    <Button disabled={pending || queueLocked} onClick={() => void loadHistory()} variant="quiet" aria-label="刷新普通发送记录" wrap>{history ? "刷新发送记录" : "查看发送记录"}</Button>
     <ul>{history?.items.map(row => <li key={row.id}><div><strong>{row.subject || "内容已清理"}</strong>
       <small>{stateText(row.state)} · {dateText(row.createdAt)}</small><code>{row.requestKey}</code></div></li>)}</ul>
     {history?.nextCursor && <Button disabled={pending || queueLocked} onClick={() => void loadHistory(true)} wrap>更多普通发送记录</Button>}
-    <CloudDrafts visible revision={cloud.revision} disabled={disabled || pending || cloud.pending || !!attempt || uploadLocked || queueLocked}
-      basePath={basePath} title="普通邮箱云端草稿" onOpen={id => { openingDraft.current = true; void cloud.open(id).finally(() => { openingDraft.current = false; }); }} onDelete={(id, revision) => void cloud.remove(id, revision)} />
-    <SendJobs visible revision={queueRevision} basePath={`/normal-accounts/${account.id}/send-jobs`} title="普通邮箱发送队列"
+    <SendJobs visible revision={queueRevision} basePath={`/normal-accounts/${account.id}/send-jobs`} title="普通邮箱发送队列" heading="发送队列"
       disabled={disabled || pending || cloud.pending || uploadLocked || !!attempt} onLock={reportQueue} />
+    </aside>
   </section>;
 }

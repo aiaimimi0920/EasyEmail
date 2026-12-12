@@ -3,30 +3,38 @@ import { api, ApiError, errorMessage, type Page } from "./api";
 import type { ImapEndpoint, NormalAccount, NormalWrite } from "./normal-accounts";
 import { openGoogleConsent } from "./google-oauth-return";
 
-export function useNormalAccounts(view: "home" | "normal" | null, authorizedId?: string) {
+export function useNormalAccounts(view: "home" | "normal" | "compose" | null, authorizedId?: string) {
   const [page, setPage] = useState<Page<NormalAccount> | null>(null), [endpoints, setEndpoints] = useState<ImapEndpoint[] | null>(null);
   const [selected, setSelected] = useState<NormalAccount | null>(null), [newId, setNewId] = useState(() => crypto.randomUUID());
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [pending, setPending] = useState(false), [unconfirmed, setUnconfirmed] = useState(false);
   const operation = useRef<NormalWrite | null>(null), busy = useRef(false), generation = useRef(0);
   const consumedAuthorization = useRef<string | undefined>(undefined);
+  const [directoryError, setDirectoryError] = useState(""), [reload, setReload] = useState(0);
   useEffect(() => {
     if (!view || busy.current) return;
     const current = ++generation.current;
-    Promise.all([api<Page<NormalAccount>>("/normal-accounts"), api<{ items: ImapEndpoint[] }>("/normal-accounts/endpoints"),
-      authorizedId && consumedAuthorization.current !== authorizedId ? api<{ account: NormalAccount }>(`/normal-accounts/${authorizedId}`) : Promise.resolve(null)])
-      .then(([accounts, servers, authorized]) => { if (current === generation.current) {
-        setPage(accounts); setEndpoints(servers.items);
-        if (authorized && consumedAuthorization.current !== authorizedId && !busy.current && !operation.current) {
+    setDirectoryError("");
+    void api<Page<NormalAccount>>("/normal-accounts")
+      .then(accounts => { if (current === generation.current) setPage(accounts); })
+      .catch(failure => { if (current === generation.current) setDirectoryError(errorMessage(failure)); });
+    if (view !== "compose") {
+      void api<{ items: ImapEndpoint[] }>("/normal-accounts/endpoints")
+        .then(servers => { if (current === generation.current) setEndpoints(servers.items); })
+        .catch(failure => { if (current === generation.current) setError(errorMessage(failure)); });
+    }
+    if (view === "normal" && authorizedId && consumedAuthorization.current !== authorizedId) {
+      void api<{ account: NormalAccount }>(`/normal-accounts/${authorizedId}`)
+        .then(authorized => {
+          if (current !== generation.current || consumedAuthorization.current === authorizedId || busy.current || operation.current) return;
           consumedAuthorization.current = authorizedId; setSelected(authorized.account);
-        }
-      } })
-      .catch(failure => { if (current === generation.current) setError(errorMessage(failure)); });
+        }).catch(failure => { if (current === generation.current) setError(errorMessage(failure)); });
+    }
     return () => { generation.current++; };
-  }, [view, authorizedId]);
+  }, [view, authorizedId, reload]);
   useEffect(() => () => { operation.current = null; }, []);
   async function refresh() {
     if (busy.current || operation.current) return;
-    generation.current++; busy.current = true; setPending(true); setError("");
+    generation.current++; busy.current = true; setPending(true); setError(""); setDirectoryError("");
     try {
       const [accounts, servers] = await Promise.all([api<Page<NormalAccount>>("/normal-accounts"), api<{ items: ImapEndpoint[] }>("/normal-accounts/endpoints")]);
       setPage(accounts); setEndpoints(servers.items);
@@ -88,21 +96,23 @@ export function useNormalAccounts(view: "home" | "normal" | null, authorizedId?:
   }
   async function more() {
     if (busy.current || operation.current || !page?.nextCursor) return;
-    busy.current = true; setPending(true);
+    busy.current = true; setPending(true); setDirectoryError("");
     try { const next = await api<Page<NormalAccount>>(`/normal-accounts?cursor=${page.nextCursor}`); setPage({ ...next, items: [...page.items, ...next.items] }); }
-    catch (failure) { setError(errorMessage(failure)); }
+    catch (failure) { setDirectoryError(errorMessage(failure)); }
     finally { busy.current = false; setPending(false); }
   }
   function choose(account: NormalAccount | null) {
     if (busy.current || operation.current) return false;
     setSelected(account); setNewId(crypto.randomUUID()); setError(""); setNotice("");
+    if (authorizedId) consumedAuthorization.current = authorizedId;
     return true;
   }
   function replaceAccount(account: NormalAccount) {
     if (busy.current || operation.current) return;
     setSelected(account); setPage(previous => previous ? { ...previous, items: previous.items.map(row => row.id === account.id ? account : row) } : null);
   }
-  return { page, endpoints, selected, newId, error, notice, pending, unconfirmed, refresh, write, more, testConnection, choose,
+  return { page, endpoints, selected, newId, error: error || directoryError, directoryError, retryDirectory: () => setReload(n => n + 1),
+    notice, pending, unconfirmed, refresh, write, more, testConnection, choose,
     replaceAccount, connecting,
     canChoose: () => !busy.current && !operation.current };
 }

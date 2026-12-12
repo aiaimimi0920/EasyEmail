@@ -1,5 +1,5 @@
 import { Button, Notice } from '@neuro/ui';
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, errorMessage } from "./api";
 import type { SendJob } from "./send-jobs";
 
@@ -12,6 +12,11 @@ export function UndoSendBanner({ job, basePath = "/send-jobs", onUndone, onStatu
   const [remainingSec, setRemainingSec] = useState<number>(0);
   const [cancelling, setCancelling] = useState(false);
   const cancelKeyRef = useRef<string>("");
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
 
   useEffect(() => {
     if (!job || !job.cancellable || job.state !== "queued") {
@@ -28,7 +33,7 @@ export function UndoSendBanner({ job, basePath = "/send-jobs", onUndone, onStatu
     return () => window.clearInterval(timer);
   }, [job]);
 
-  if (!job || !job.cancellable || job.state !== "queued" || remainingSec <= 0 || remainingSec > 60) {
+  if (!job || !job.cancellable || job.state !== "queued" || (!cancelKeyRef.current && (remainingSec <= 0 || remainingSec > 60))) {
     return null;
   }
 
@@ -43,10 +48,15 @@ export function UndoSendBanner({ job, basePath = "/send-jobs", onUndone, onStatu
         { expectedRevision: job.revision },
         { "idempotency-key": cancelKeyRef.current },
       );
-      cancelKeyRef.current = "";
-      onUndone(res.job);
+      if (!active.current) return;
+      const next = res.job;
+      if (!next || next.id !== job.id || next.requestKey !== job.requestKey || next.state !== "cancelled"
+        || next.accountId !== job.accountId || next.mailboxId !== job.mailboxId || !(next.revision > job.revision)) {
+        onStatusError?.("未确认撤回，请核对原任务，勿重复发送。"); return;
+      }
+      cancelKeyRef.current = ""; onUndone(next);
     } catch (err) {
-      onStatusError?.(errorMessage(err));
+      if (active.current) onStatusError?.("未确认撤回：" + errorMessage(err));
     } finally {
       setCancelling(false);
     }
@@ -54,10 +64,10 @@ export function UndoSendBanner({ job, basePath = "/send-jobs", onUndone, onStatu
 
   return <div className="row" role="region" aria-label="撤回发送缓冲">
     <Notice role="status" tone="info">
-      邮件将在 <strong>{remainingSec} 秒</strong>后进入派发队列（当前尚未向收件方发起任何网络投递）
+      {remainingSec > 0 ? <>距计划发送约 <strong>{remainingSec} 秒</strong>，撤回以服务器确认为准。</> : "已到计划时间，请核对撤回结果。"}
     </Notice>
     <Button type="button" variant="primary" disabled={cancelling} onClick={() => void undoNow()} wrap>
-      {cancelling ? "正在撤回…" : `撤回发送 (${remainingSec}s)`}
+      {cancelling ? "正在撤回…" : remainingSec > 0 ? `撤回发送 (${remainingSec}s)` : "核对撤回结果"}
     </Button>
   </div>;
 }

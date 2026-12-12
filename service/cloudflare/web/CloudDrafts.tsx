@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, dateText, errorMessage, type Page } from "./api";
 import type { DraftSummary } from "./cloud-drafts";
 
-export function CloudDrafts({ visible, revision, disabled, onOpen, onDelete, basePath = "/drafts", title = "云端草稿" }: {
+export function CloudDrafts({ visible, revision, disabled, onOpen, onDelete, basePath = "/drafts", title = "云端草稿", heading = title }: {
+  heading?: string;
   visible: boolean; revision: number; disabled: boolean; onOpen: (id: string) => void; onDelete: (id: string, revision: number) => void;
   basePath?: string; title?: string;
 }) {
@@ -23,7 +24,7 @@ export function CloudDrafts({ visible, revision, disabled, onOpen, onDelete, bas
     if (visible) void load();
     return () => { generation.current++; };
   }, [visible, revision, basePath]);
-  return <Panel className="card" aria-label={title}><h2>{title}</h2>
+  return <Panel className="card" aria-label={title}><h2>{heading}</h2>
     <Button disabled={pending || disabled} onClick={() => void load()} variant="quiet" wrap>刷新草稿</Button>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
     <ul>{page.items.map(draft => <li key={draft.id}><div>

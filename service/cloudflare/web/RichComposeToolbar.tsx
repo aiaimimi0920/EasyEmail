@@ -14,7 +14,7 @@ export function RichComposeToolbar({ text, disabled, onUpdateText }: {
     onUpdateText(next.slice(0, 6000));
   }
 
-  return <Disclosure title="排版快捷辅助（列表 / 引用 / 代码块 / 预览）">
+  return <Disclosure title="排版与预览">
     <div className="rich-compose-toolbar">
       <div className="row">
         <Button type="button" variant="quiet" disabled={disabled} onClick={() => appendSnippet("- 要点项")} wrap>项目列表</Button>

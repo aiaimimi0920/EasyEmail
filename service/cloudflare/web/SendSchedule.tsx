@@ -1,5 +1,9 @@
 import { Field, Input, Select } from '@neuro/ui';
-import { useId } from "react";
+import { useId, type KeyboardEvent } from "react";
+
+export function preventImplicitSend(event: KeyboardEvent<HTMLFormElement>) {
+  if (event.key === "Enter" && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) event.preventDefault();
+}
 
 export type SendMode = "direct" | "undo-5s" | "undo-10s" | "undo-20s" | "queued" | "scheduled";
 
@@ -37,7 +41,7 @@ export function SendSchedule({ mode, time, disabled, onChange }: {
     {mode === "scheduled" && <><Field label="计划发送时间">
       <Input id={`${id}-time`} type="datetime-local" value={time} required onChange={e => onChange(mode, e.target.value)} /></Field>
       {Number.isFinite(date.getTime()) && <small>{date.toLocaleString()} · UTC {date.toISOString()}</small>}</>}
-    {grace !== null && <p>已开启 {grace} 秒零网络真撤回缓冲：倒计时结束前可随时一键撤回并恢复草稿编辑，不产生外部发信请求。</p>}
+    {grace !== null && <p>延后约 {grace} 秒发送。仅在服务器开始派发前可撤回，以服务器确认为准。</p>}
     {mode !== "direct" && grace === null && <p>页面关闭后任务继续。到期后由后台处理，不保证准点；仅预约前可取消，附件有效期不会延长。</p>}
   </fieldset>;
 }

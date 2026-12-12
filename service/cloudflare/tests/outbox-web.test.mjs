@@ -34,6 +34,9 @@ test("Chrome: actual binary upload, original-resource recovery, cross-device dra
     await p.screenshot({ path: path.join(t.h.directory, "outbox-mobile.png"), fullPage: true });
     await button(p, "保存云端草稿").click(); await p.getByRole("status").filter({ hasText: "已保存到云端 · 版本 1" }).waitFor();
     assert.equal(await t.h.db.prepare("SELECT COUNT(*) n FROM outbox_assets").first("n"), 1);
+    await field(p, "我已核对收件地址和内容，确认提交一次发送").check();
+    assert.equal(await button(p, "确认发送").isEnabled(), true);
+    assert.equal(sendCalls(t.f).length, 0);
     const other = await browser.newPage(); await login(other, t);
     await other.getByRole("region", { name: "云端草稿", exact: true }).getByRole("button", { name: "跨设备二进制附件", exact: true }).click();
     await other.getByText("binary-proof.bin", { exact: true }).waitFor();

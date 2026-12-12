@@ -11,7 +11,8 @@ import { ContactPicker } from "./ContactPicker";
 import { ComposeRecipients } from "./ComposeRecipients";
 import { hasMultipleRecipients } from "./compose-recipients";
 import { OutboxAttachments } from "./OutboxAttachments";
-import { SendSchedule, scheduledValue, type SendMode } from "./SendSchedule";
+import { outboxRefs } from "./outbox-attachments";
+import { SendSchedule, scheduledValue, preventImplicitSend, type SendMode } from "./SendSchedule";
 import { SendJobs } from "./SendJobs";
 import { jobState, type SendJob } from "./send-jobs";
 import { useConfirmation } from "./Confirmation";
@@ -43,7 +44,11 @@ export function Composer({ visible, request }: { visible: boolean; request: Comp
   const active = useRef(false);
   const consumedRequest = useRef("");
   const ids = useId();
-  const cloud = useCloudDraft(draft, (next) => { setDraft(next); setAssetsReady(!next.attachments?.length); setConfirmed(false); setResult(null); setError(""); }, !!attempt.current || uploadLocked,
+  const cloud = useCloudDraft(draft, (next, reason) => {
+    if (reason !== "save") { setReplyIdentityUnlocked(false); setMode("direct"); setScheduleTime(""); setJob(null); }
+    if (JSON.stringify(outboxRefs(next.attachments)) !== JSON.stringify(outboxRefs(draft.attachments))) setAssetsReady(!next.attachments?.length);
+    setDraft(next); setConfirmed(false); setResult(null); setError("");
+  }, !!attempt.current || uploadLocked,
     { replacementIdentity: request?.nonce });
   useMailboxExpiry(boxes);
 
@@ -93,7 +98,7 @@ export function Composer({ visible, request }: { visible: boolean; request: Comp
     if (!active.current || busy.current || cloud.busy.current || uploadBusy.current || attempt.current !== held) return;
     cloud.reset();
     attempt.current = null; setDraft(emptyDraft()); setAssetsReady(true); setResult(null); setUncertain(false);
-    setJob(null); setMode("direct"); setScheduleTime("");
+    setJob(null); setMode("direct"); setScheduleTime(""); setReplyIdentityUnlocked(false);
     setConfirmed(false); setNewConfirmed(false); setError("");
   }
 
@@ -142,7 +147,7 @@ export function Composer({ visible, request }: { visible: boolean; request: Comp
         if (busy.current || cloud.busy.current || uploadBusy.current || attempt.current || cloud.saved?.state === "submitted") return;
         update({ [target]: append && draft[target] ? `${draft[target]}, ${address}` : address });
       }} />
-      <form onSubmit={send}>
+      <form onSubmit={send} onKeyDown={preventImplicitSend}>
         <Field label="发件邮箱"><Select id={`${ids}-from`} value={draft.mailboxId} disabled={editingLocked || (!!draft.replyToMessageId && !replyIdentityUnlocked)} onChange={(event) => update({ mailboxId: event.target.value, replyToMessageId: undefined })} required>
           <option value="">选择发件邮箱</option>{boxes.filter((box) => box.status === "active" && !mailboxExpired(box) && !box.disabled && box.releasedAt === null).map((box) => <option key={box.id} value={box.id}>{box.address}</option>)}
         </Select></Field>
@@ -172,18 +177,21 @@ export function Composer({ visible, request }: { visible: boolean; request: Comp
       </form>
       <div className="row"><Button disabled={editingLocked} onClick={() => void cloud.save()} variant="quiet" wrap>保存云端草稿</Button>
         {(cloud.saved || cloud.error) && <Button disabled={pending || cloud.pending || uploadLocked || !!attempt.current} onClick={() => void cloud.check()} variant="quiet" wrap>核对云端版本</Button>}</div>
+      {!cloud.saved && cloud.dirty && !locked && <small>尚未保存到云端</small>}
       {cloud.saved && <Notice role="status" tone="info">{cloud.saved.state === "submitted" ? "此草稿已提交发送，请查看发送记录" : cloud.dirty ? "有未保存的修改" : `已保存到云端 · 版本 ${cloud.saved.revision}`}</Notice>}
       {cloud.error && <Notice role="alert" tone="danger">{cloud.error}</Notice>}
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       {result && <Notice role="status" tone="info">{sendState(result.state)}</Notice>}
-      {job && <Notice role="status" tone="info">{jobState(job.state)}</Notice>}
-      <UndoSendBanner job={job} basePath="/send-jobs" onUndone={(cancelled) => {
-        const savedDraft = attempt.current?.draft;
+      {job && <Notice role="status" tone="info">{job.state === "cancelled" ? "已撤回，内容保留在编辑器中，请另存草稿。" : jobState(job.state)}</Notice>}
+      <UndoSendBanner key={job?.id} job={job} basePath="/send-jobs" onUndone={(cancelled) => {
+        const held = attempt.current;
+        if (!held || held.key !== cancelled.requestKey || held.draft.mailboxId !== cancelled.mailboxId) return;
+        cloud.reset(); setError(""); setNewConfirmed(false);
         attempt.current = null;
         setJob(cancelled);
         setUncertain(false);
         setConfirmed(false);
-        if (savedDraft) setDraft(savedDraft);
+        setDraft(held.draft);
         setRevision((old) => old + 1);
       }} onStatusError={setError} />
       {uncertain && !result && <Notice role="status" tone="info">发送结果待确认，请勿重复发送</Notice>}
