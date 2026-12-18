@@ -7,6 +7,7 @@ import { ComposeIdentity, useComposeIdentity } from "./ComposeIdentity";
 import { Mailboxes } from "./Mailboxes";
 import { ConnectMailbox, type MailConnection } from "./ConnectMailbox";
 import { NormalAccountForm } from "./NormalAccountForm";
+import { NormalAccountDirectory } from "./NormalAccountDirectory";
 import { useNormalAccounts } from "./useNormalAccounts";
 import { NormalInbox } from "./NormalInbox";
 import { useNormalOrganization } from "./NormalOrganization";
@@ -92,20 +93,10 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, composeVisi
     {!reading && <h2>邮箱连接与配置</h2>}
     <div hidden={reading}>
     <div className="account-workspace">
-    <div className="account-directory">
-    <div className="row"><Button disabled={locked || dirty} onClick={() => {
-      if (state.choose(null)) setManual(false);
-    }} variant="quiet" wrap>添加普通邮箱</Button>
-      <Button disabled={locked || dirty} onClick={() => void state.refresh()} variant="quiet" wrap>刷新普通邮箱</Button></div>
-    <ul>{state.page?.items.map(row => <li key={row.id}><div>
-      <Button aria-pressed={account?.id === row.id} disabled={locked || dirty} onClick={() => {
-        if (state.choose(row)) setManual(false);
-      }} variant="quiet" wrap>{row.displayName || row.emailAddress}</Button>
-      <small>{row.emailAddress} · {row.enabled ? "允许连接" : "已停用"}</small>
-    </div></li>)}</ul>
-    {state.page?.items.length === 0 && <p>暂无普通邮箱</p>}
-    {state.page?.nextCursor && <Button disabled={locked} onClick={() => void state.more()} wrap>加载更多普通邮箱</Button>}
-    </div>
+    <NormalAccountDirectory page={state.page} selectedId={account?.id} disabled={locked || dirty}
+      readError={Boolean(state.directoryError)} onRefresh={() => void state.refresh()} onMore={() => void state.more()}
+      onAdd={() => { if (state.choose(null)) setManual(false); }}
+      onChoose={row => { if (state.choose(row)) setManual(false); }} />
     <div className="account-editor">
     {dirty && <Notice role="status" tone="info">配置有未保存修改</Notice>}
     {guided ? visible && <ConnectMailbox key={formKey} connection={connection} /> : legacy

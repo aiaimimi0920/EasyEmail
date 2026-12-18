@@ -3,6 +3,7 @@
 @import "./styles/mail-directory.css";
 @import "./styles/mail-workspace.css";
 @import "./styles/sections.css";
+@import "./styles/account-workspace.css";
 @import "./styles/inbox.css";
 @import "./styles/connect-mailbox.css";
 @import "./styles/compose.css";

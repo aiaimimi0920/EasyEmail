@@ -211,3 +211,62 @@ test("Chrome: normal account configuration, read-only connection test, private c
     throw error;
   } finally { await browser?.close(); await t.close(); }
 });
+
+
+test("Chrome: Loom-style account workspace keeps identity, status, search and connect flow distinct", { timeout: 90000 }, async () => {
+  const t = await normalFixture(true); let browser;
+  try {
+    for (let i = 0; i < 5; i++) {
+      const response = await t.h.request("/api/v1/normal-accounts/" + crypto.randomUUID(), {
+        method: "PUT", cookie: t.alice.cookie, headers: { "idempotency-key": crypto.randomUUID() },
+        body: { expectedRevision: 0, emailAddress: `vault-${i}@example.test`, displayName: `归档账户 ${i}`,
+          endpointId: "example", username: `vault-${i}`, password: IMAP_PASSWORD, enabled: false },
+      });
+      assert.equal(response.status, 201, response.text);
+    }
+    browser = await chromium.launch({ executablePath: process.env.EASYEMAIL_CHROME_PATH
+      ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    page.setDefaultTimeout(10000);
+    const errors = [], writes = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("request", r => { if (r.url().includes("/normal-accounts") && r.method() !== "GET") writes.push(r.method()); });
+    const button = (scope, name) => scope.getByRole("button", { name, exact: true });
+    await page.goto(t.h.baseUrl.href);
+    await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
+    await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
+    await button(page, "登录").click();
+    await button(page, "账号菜单").press("Enter");
+    const accountEntry = page.getByRole("menuitem", { name: "账户与邮箱", exact: true });
+    await accountEntry.focus(); await accountEntry.press("Enter");
+    const identity = page.getByRole("region", { name: "当前登录身份" });
+    const vault = page.getByRole("region", { name: "已接入邮箱" });
+    await identity.getByText(t.alice.username, { exact: true }).waitFor();
+    assert.equal(await button(identity, "账号安全").isEnabled(), true);
+    const search = vault.getByRole("searchbox", { name: "筛选已加载的邮箱" });
+    await search.fill("vault-2");
+    assert.equal(await vault.locator("li").count(), 1);
+    const row = button(vault, "归档账户 2");
+    await row.press("Enter");
+    assert.equal(await row.getAttribute("aria-pressed"), "true");
+    assert.equal(await row.getByText("已停用").isVisible(), true);
+    assert.ok(await row.locator("strong").evaluate(el => el.clientWidth > 30), "Mailbox title must remain visible inside the standard button");
+    await search.fill("not-present");
+    await vault.getByText("没有匹配的已加载邮箱").waitFor();
+    await search.clear();
+    assert.equal(await vault.locator("li").count(), 6);
+    await button(vault, "添加普通邮箱").press("Enter");
+    await page.getByRole("region", { name: "接入已有邮箱" }).waitFor();
+    assert.equal(await vault.locator('[aria-pressed="true"]').count(), 0);
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+      assert.equal(await vault.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+      if (process.env.EASYEMAIL_ACCOUNT_SHOT_DIR) await page.screenshot({
+        path: path.join(process.env.EASYEMAIL_ACCOUNT_SHOT_DIR, "account-" + width + ".png"), fullPage: true,
+      });
+    }
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+  } finally { await browser?.close(); await t.close(); }
+});

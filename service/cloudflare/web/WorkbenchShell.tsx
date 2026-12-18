@@ -2,6 +2,7 @@ import { Button, ButtonLink, Dialog, DropdownMenu, Icon, NavigationItem } from '
 import { useState, type ReactNode } from 'react';
 import { RailIcon } from '../../../apps/desktop/src/components/AppIcons';
 import { BrandIcon } from './BrandIcon';
+import { AccountIdentityBar, accountDisplayName } from './AccountIdentityBar';
 import type { User } from './api';
 
 const mailViews = [
@@ -48,11 +49,10 @@ function EntryIcon({ item }: { item: Entry }) {
     : <RailIcon kind={item.icon} />;
 }
 
-function AccountMenu({ user, naccount, onSecurity, onLogout }: {
-  user: User; naccount: boolean; onSecurity: () => void; onLogout: () => void;
+function AccountMenu({ user, naccount, onAccounts, onSecurity, onLogout }: {
+  user: User; naccount: boolean; onAccounts: () => void; onSecurity: () => void; onLogout: () => void;
 }) {
-  const name = naccount && /^na_[a-f0-9]{32}$/.test(user.username)
-    ? `NAccount · ${user.username.slice(-4)}` : user.username;
+  const name = accountDisplayName(user, naccount);
   return <div className="workbench-account">
     <DropdownMenu label="账号菜单" trigger={
       <Button type="button" className="account-trigger" variant="quiet" aria-label="账号菜单" title={name}>
@@ -60,6 +60,7 @@ function AccountMenu({ user, naccount, onSecurity, onLogout }: {
       </Button>
     } items={[
       { id: 'security', label: <span className="account-profile">账号安全<small>{user.username}</small></span>, onSelect: onSecurity },
+      { id: 'accounts', label: '账户与邮箱', onSelect: onAccounts },
       { id: 'logout', label: '退出登录', onSelect: onLogout },
     ]} />
   </div>;
@@ -104,13 +105,16 @@ export function WorkbenchShell({ user, naccount, view, onNavigate, onLogout, lea
           </div>
         </Dialog>
       </nav>
-      <AccountMenu key={user.id} user={user} naccount={naccount} onSecurity={() => navigate('security')} onLogout={onLogout} />
+      <AccountMenu key={user.id} user={user} naccount={naccount} onAccounts={() => navigate('normal')} onSecurity={() => navigate('security')} onLogout={onLogout} />
     </aside>
     <section className="workbench-board">
       {view !== 'mailboxes' && view !== 'inbox' && <header className="workbench-heading">
         <h1 aria-label={`${title}工作区`}>{title}</h1>
       </header>}
-      <div id="workspace-content" className="workbench-content" tabIndex={-1}>{children}</div>
+      <div id="workspace-content" className="workbench-content" tabIndex={-1}>
+        {view === 'normal' && <AccountIdentityBar user={user} naccount={naccount} onSecurity={() => navigate('security')} onLogout={onLogout} />}
+        {children}
+      </div>
     </section>
   </main>;
 }

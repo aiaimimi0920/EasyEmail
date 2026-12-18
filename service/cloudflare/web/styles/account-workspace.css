@@ -1,0 +1,103 @@
+.account-identity-bar,
+.account-vault {
+  min-width: 0;
+  border: 1px solid var(--n-line);
+  background: var(--n-surface);
+  border-radius: var(--n-radius-panel, 8px);
+}
+.account-identity-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+}
+.account-identity-person {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 12rem;
+  align-items: center;
+  gap: 8px;
+}
+.account-vault {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  gap: 8px;
+  padding: 10px;
+}
+.account-vault-header,
+.account-vault-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.account-vault-header { justify-content: space-between; }
+.account-vault-header h3 { margin: 0; }
+.account-vault-header small,
+.account-vault-text small,
+.account-vault-empty,
+.account-vault-status { color: var(--n-muted); }
+.account-vault-list {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-height: min(52vh, 34rem);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 2px;
+  margin: 0;
+  list-style: none;
+}
+.account-vault-list li { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ee-ui .account-vault-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  justify-items: stretch;
+  width: 100%;
+  min-height: 42px;
+  min-width: 0;
+  padding: 5px 7px;
+  gap: 7px;
+  text-align: start;
+  border: 1px solid transparent;
+}
+.account-vault-row-body {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  gap: 7px;
+}
+.account-vault-header h3 small { display: inline; margin: 0 0 0 4px; }
+.ee-ui .account-vault-row[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--n-yellow) 60%, transparent);
+  background: color-mix(in srgb, var(--n-yellow) 9%, var(--n-control));
+}
+.account-vault-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  color: var(--n-text);
+  border: 1px solid var(--n-line);
+  background: var(--n-control);
+  border-radius: 50%;
+}
+.account-vault-text { display: grid; gap: 2px; min-width: 0; }
+.account-vault-text strong,
+.account-vault-text small {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.account-vault-status { white-space: nowrap; }
+.account-vault-status[data-enabled="true"] { color: var(--n-success, #22c55e); }
+.account-vault-empty { margin: 0; padding: 6px 2px; }
