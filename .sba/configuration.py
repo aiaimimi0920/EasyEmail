@@ -20,11 +20,31 @@ GMAIL_SMTP = dict(id='gmail-oauth', label='Gmail OAuth', hostname='smtp.gmail.co
                   authentication='google-oauth2', recipients=['*'])
 GMAIL_APP_SMTP = dict(id='gmail', label='Gmail', hostname='smtp.gmail.com', port=465, security='tls',
                       authentication='password', recipients=['*'])
+MAIN_EXTRA_PROVIDERS = [
+    dict(id='duckmail', type='duckmail', baseUrl='https://api.duckmail.sbs', domains=[], enabled=True, authentication='anonymous'),
+    dict(id='guerrillamail', type='guerrillamail', baseUrl='https://api.guerrillamail.com/ajax.php',
+         domains=['guerrillamailblock.com'], enabled=True, authentication='anonymous'),
+]
+MAIN_EXTRA_PROVIDER_ORIGINS = [
+    'https://api.duckmail.sbs',
+    'https://api.guerrillamail.com',
+    'https://sall.cc',
+    'https://mail.chatgpt.org.uk',
+    'https://maliapi.215.im',
+]
 
 
 def gmail_receive_policy(value):
     return (not isolated(value) and value['settings']['imapEndpoints'] == [] and value['settings']['smtpEndpoints'] == []
             and digest(value) == GMAIL_INSTANCE_DIGEST)
+
+
+def release_providers(value):
+    base = copy.deepcopy(value['settings']['providers'])
+    if not gmail_receive_policy(value):
+        return base
+    existing = {row.get('id') for row in base if isinstance(row, dict)}
+    return base + [copy.deepcopy(row) for row in MAIN_EXTRA_PROVIDERS if row['id'] not in existing]
 
 
 def isolated(value):
@@ -107,6 +127,11 @@ def descriptor(value):
         result['platform']['imapEndpoints'] = [GMAIL_OAUTH.copy(), GMAIL_IMAP.copy()]
         result['platform']['smtpEndpoints'] = copy.deepcopy([GMAIL_SMTP, GMAIL_APP_SMTP])
         result['platform']['enableBuiltinMailEndpoints'] = True
+        origins = list(result['platform']['providerEndpointOrigins'])
+        for item in MAIN_EXTRA_PROVIDER_ORIGINS:
+            if item not in origins:
+                origins.append(item)
+        result['platform']['providerEndpointOrigins'] = origins
     return result
 
 

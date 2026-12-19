@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from boundary import DeploymentError, digest
-from configuration import descriptor
+from configuration import MAIN_EXTRA_PROVIDERS, MAIN_EXTRA_PROVIDER_ORIGINS, descriptor, release_providers
 from published_settings import verify_settings
 from fixtures import configuration
 from test_production_targets import production_configuration
@@ -108,15 +108,20 @@ class PublishedSettingsTests(unittest.TestCase):
                 dict(id='gmail', label='Gmail', hostname='smtp.gmail.com', port=465, security='tls',
                      authentication='password', recipients=['*'])])
             self.assertIs(platform['enableBuiltinMailEndpoints'], True)
+            self.assertEqual(platform['providerEndpointOrigins'], MAIN_EXTRA_PROVIDER_ORIGINS)
+            self.assertEqual(release_providers(config), MAIN_EXTRA_PROVIDERS)
             self.assertEqual(config['settings']['smtpEndpoints'], [])
             self.assertEqual(config['settings']['imapEndpoints'], [])
             config['platform']['name'] = 'another-platform'
             self.assertEqual(descriptor(config)['platform']['imapEndpoints'], [])
+            self.assertEqual(descriptor(config)['platform']['providerEndpointOrigins'], [])
+            self.assertEqual(release_providers(config), [])
             self.assertNotIn('enableBuiltinMailEndpoints', descriptor(config)['platform'])
             config['settings']['imapEndpoints'] = [{'id': 'existing'}]
             self.assertEqual(descriptor(config)['platform']['imapEndpoints'], [{'id': 'existing'}])
         with patch('configuration.GMAIL_INSTANCE_DIGEST', digest(configuration())):
             self.assertEqual(descriptor(configuration())['platform']['imapEndpoints'], [])
+            self.assertEqual(release_providers(configuration()), [])
 
     def test_gmail_rollout_checks_old_and_new_bindings_independently(self):
         fixture = self.fixture(production=True)
@@ -124,19 +129,29 @@ class PublishedSettingsTests(unittest.TestCase):
         args = self.arguments(fixture)
         previous = {'applicationVersion': '1.0.25', 'sourceSha': '1ac706437434e9b298a6de1a07b8737e473877dd'}
         release_1045 = {'applicationVersion': '1.0.45', 'sourceSha': 'c55deda20341a214778d63ea553ef85bd1ca8f53'}
+        release_1049 = {'applicationVersion': '1.0.49', 'sourceSha': '9ef09c798eac485bddfb91a70a1f0036af39f45b'}
         path = root / 'publish/platform/wrangler.json'
         expected = json.loads(path.read_text(encoding='utf8'))
         rows = api.rows['/workers/scripts/' + config['platform']['name'] + '/settings']['bindings']
         old = '[{"id":"gmail","label":"Gmail","hostname":"imap.gmail.com","port":993,"security":"tls","authentication":"password"}]'
+        self_provider = dict(id='self', type='cloudflare', baseUrl=config['email']['origin'], domains=[config['mailDomain']], enabled=True)
+        old_providers = json.dumps([self_provider], separators=(',', ':'))
+        new_providers = json.dumps([self_provider, *MAIN_EXTRA_PROVIDERS], separators=(',', ':'))
+        old_origins = json.dumps([config['email']['origin']], separators=(',', ':'))
+        new_origins = json.dumps([config['email']['origin'], *MAIN_EXTRA_PROVIDER_ORIGINS], separators=(',', ':'))
         binding = dict(name='IMAP_ENDPOINTS', type='plain_text', text=old)
         smtp = dict(name='SMTP_ENDPOINTS', type='plain_text', text='[]')
-        rows.extend([binding, smtp])
+        providers_binding = dict(name='PROVIDER_CONFIG', type='plain_text', text=old_providers)
+        origins_binding = dict(name='PROVIDER_ENDPOINT_ORIGINS', type='plain_text', text=old_origins)
+        rows.extend([binding, smtp, providers_binding, origins_binding])
         with patch('configuration.GMAIL_INSTANCE_DIGEST', digest(config)):
             target = json.dumps(descriptor(config)['platform']['imapEndpoints'], separators=(',', ':'))
             expected['vars']['IMAP_ENDPOINTS'] = target
             sending = json.dumps(descriptor(config)['platform']['smtpEndpoints'], separators=(',', ':'))
             expected['vars']['SMTP_ENDPOINTS'] = sending
             expected['vars']['ENABLE_BUILTIN_MAIL_ENDPOINTS'] = 'true'
+            expected['vars']['PROVIDER_CONFIG'] = new_providers
+            expected['vars']['PROVIDER_ENDPOINT_ORIGINS'] = new_origins
             path.write_text(json.dumps(expected), encoding='utf8')
             verify_settings(*args, previous=previous)
             for other in (None, {**previous, 'sourceSha': 'a' * 40}, {**previous, 'applicationVersion': '1.0.26'}):
@@ -157,14 +172,20 @@ class PublishedSettingsTests(unittest.TestCase):
             with self.assertRaises(DeploymentError):
                 verify_settings(*args)
             rows.append(dict(name='ENABLE_BUILTIN_MAIL_ENDPOINTS', type='plain_text', text='true'))
+            verify_settings(*args, previous=release_1049)
+            with self.assertRaises(DeploymentError):
+                verify_settings(*args, previous={**release_1049, 'sourceSha': '0' * 40})
+            with self.assertRaises(DeploymentError):
+                verify_settings(*args)
+            providers_binding['text'] = new_providers
+            origins_binding['text'] = new_origins
             verify_settings(*args)
-            with self.assertRaises(DeploymentError):
-                verify_settings(*args, previous=release_1045)
-            with self.assertRaises(DeploymentError):
-                verify_settings(*args, previous=oauth_release)
-            with self.assertRaises(DeploymentError):
-                verify_settings(*args, previous=previous)
+            for old_release in (release_1049, release_1045, oauth_release, previous):
+                with self.assertRaises(DeploymentError):
+                    verify_settings(*args, previous=old_release)
             rows.pop()
+            providers_binding['text'] = old_providers
+            origins_binding['text'] = old_origins
             binding['text'] = '[{"id":"unexpected"}]'
             for old in (None, previous):
                 with self.assertRaises(DeploymentError):

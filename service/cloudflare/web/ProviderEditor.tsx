@@ -4,6 +4,16 @@ import { useState, type FormEvent } from "react";
 import { api, errorMessage } from "./api";
 import { emptyProvider, type ProviderConfig, type ProviderState } from "./admin-api";
 
+const DEFAULT_BASE_URLS: Partial<Record<ProviderConfig["type"], string>> = {
+  temporam: "https://api.temporam.com/v3",
+  moemail: "https://sall.cc",
+  gptmail: "https://mail.chatgpt.org.uk",
+  duckmail: "https://api.duckmail.sbs",
+  guerrillamail: "https://api.guerrillamail.com/ajax.php",
+  im215: "https://maliapi.215.im/v1",
+};
+const PRESET_URLS = new Set(["", "https://", ...Object.values(DEFAULT_BASE_URLS)]);
+
 export function ProviderEditor({ initial, onSaved, onCancel }: {
   initial: ProviderState | null; onSaved: () => void; onCancel: () => void;
 }) {
@@ -42,7 +52,9 @@ export function ProviderEditor({ initial, onSaved, onCancel }: {
         <Field label="实例 ID"><Input value={config.id} required pattern="[a-z][a-z0-9-]{0,47}" maxLength={48} disabled={!!initial} onChange={(event) => update({ id: event.target.value })} /></Field>
         <Field label="供应商类型"><Select value={config.type} disabled={!!initial} onChange={(event) => {
           const type = event.target.value as ProviderConfig["type"];
-          update({ type, authentication: type === "guerrillamail" ? "anonymous" : undefined, sendTransport: undefined, sendRecipients: [] }); setRecipients("");
+          const presetUrl = !initial && PRESET_URLS.has(config.baseUrl.trim()) ? (DEFAULT_BASE_URLS[type] ?? "https://") : config.baseUrl;
+          update({ type, baseUrl: presetUrl, authentication: type === "guerrillamail" ? "anonymous" : undefined, sendTransport: undefined, sendRecipients: [] }); setRecipients("");
+          if (!initial && type === "guerrillamail" && !domains.trim()) setDomains("guerrillamailblock.com");
           setSecretAction("keep"); setApiKey(""); setSitePassword("");
         }}><option value="cloudflare">Cloudflare Email</option><option value="temporam">Temporam</option><option value="moemail">MoEmail</option><option value="gptmail">GPTMail</option><option value="duckmail">DuckMail</option><option value="guerrillamail">GuerrillaMail</option><option value="im215">215.im</option></Select></Field>
         <Field label="API 地址"><Input type="url" value={config.baseUrl} required maxLength={2048} disabled={!!initial} onChange={(event) => update({ baseUrl: event.target.value })} /></Field>

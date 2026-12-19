@@ -6,7 +6,7 @@ from pathlib import Path
 
 from boundary import digest, exact, matches, require
 from build_environment import BuildRunner
-from configuration import descriptor, preview_configuration
+from configuration import descriptor, preview_configuration, release_providers
 from contract import validated_request
 
 
@@ -58,7 +58,7 @@ def prepare_release(request, output, *, fetch_source=False):
     runner.run([node, pnpm, 'install', '--frozen-lockfile'], email, 'email-install')
     preview = request['action'] == 'preview' or request['action'] == 'repair' and 'preview' in request['context']
     runtime_config = preview_configuration(request['configuration']) if preview else request['configuration']
-    public_input = {'descriptor': descriptor(runtime_config), 'providers': runtime_config['settings']['providers'],
+    public_input = {'descriptor': descriptor(runtime_config), 'providers': release_providers(runtime_config),
                     'metadata': {**{key: request[key] for key in ('applicationId', 'applicationVersion', 'sourceSha')},
                                  'configurationDigest': digest(request['configuration'])}}
     if preview: public_input['preview'] = True
