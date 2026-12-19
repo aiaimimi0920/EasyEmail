@@ -139,7 +139,7 @@ test("Chrome: unknown default writes keep the original body and key; replay cann
     await confirmAction(page, async () => { await button(page, "保存服务修改").click(); }, dialog => dialog.accept()); await button(page, "核对原服务操作").waitFor();
     assert.equal(await select(page, "服务默认发件邮箱").isDisabled(), true); assert.equal(writes[0].body.defaultSenderAccountId, t.accountId);
     expect(await serviceWrite(t.h, t.alice, "PATCH", t.serviceId, { expectedVersion: 2, defaultSenderAccountId: null }));
-    await page.getByRole("navigation").getByRole("button", { name: "邮箱管理", exact: true }).click();
+    await page.getByRole("navigation").getByRole("button", { name: "聚合收件箱", exact: true }).click();
     await navigateWorkbench(page, "Agent 服务");
     assert.equal(await page.getByTestId("agent-service-operation-key").textContent(), writes[0].key);
     await button(page, "核对原服务操作").click();

@@ -1,5 +1,5 @@
 import { useConfirmation } from "./Confirmation";
-import { Button, Icon, Notice } from '@neuro/ui';
+import { Button, Notice } from '@neuro/ui';
 import { MailArtwork } from './MailArtwork';
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage, type Compose, type Page } from "./api";
@@ -44,8 +44,8 @@ async function refreshWindow(path: string, depth: number, reading: string | null
   return { items, nextCursor };
 }
 
-export function UnifiedInboxResults({ query, onCompose, labels, folders, action, revision, refresh, onEmpty }: {
-  onEmpty?: () => void;
+export function UnifiedInboxResults({ query, onCompose, labels, folders, action, revision, refresh, defaultView }: {
+  defaultView?: boolean;
   query: string; onCompose: Compose; labels: Label[]; folders: Folder[]; action: OrganizationController; revision: number; refresh: () => void;
 }) {
   const [page, setPage] = useState<InboxPage | null>(null), [selected, setSelected] = useState<UnifiedMessageSummary | null>(null);
@@ -112,9 +112,8 @@ export function UnifiedInboxResults({ query, onCompose, labels, folders, action,
         <small role="status">{pending ? "读取缓存…" : page && <><span className="n-sr-only">已加载 </span>{page.items.length}<span className="n-sr-only"> 封</span></>}</small>
         <Button aria-label="刷新缓存列表" title="刷新" disabled={pending || locked} onClick={refresh} variant="quiet" compact className="inbox-icon-btn"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-15-3m-1 5a8 8 0 0 0 15 3" /></svg></Button>
       </div>} />
-    {page && !page.items.length && onEmpty ? <div className="inbox-empty">
+    {page && !page.items.length && defaultView ? <div className="inbox-empty">
       <MailArtwork /><h2>暂无邮件</h2>
-      <Button onClick={onEmpty} variant="secondary"><Icon name="plus" />添加或同步邮箱</Button>
     </div> : page && <MessageList singleSource={!!singleSource} items={page.items} pending={pending || locked} onOpen={setSelected} selection={selection} selectionKey={messageSelectionKey} selectedKey={selected ? messageSelectionKey(selected) : undefined}
       onSelect={(id, checked) => setSelection(old => checked ? [...new Set([...old, id])].slice(0, 50) : old.filter(value => value !== id))} />}
     {page?.nextCursor && <div className="inbox-load-more"><Button disabled={pending || locked} onClick={() => void more()} variant="quiet" compact wrap>加载更多聚合邮件</Button></div>}

@@ -16,43 +16,43 @@ async function setup(remoteOptions = {}) {
     await page.goto(t.h.baseUrl.href);
     await page.getByLabel('用户名', { exact: true }).fill(t.alice.username); await page.getByLabel('密码', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: '登录', exact: true }).click();
-    await page.getByRole('button', { name: '邮箱管理', exact: true }).click();
-    await page.getByRole("button", { name: "分配选项", exact: true }).click();
-    await page.getByRole('combobox', { name: '命名方式', exact: true }).selectOption('custom');
-    return { ...t, page, errors, external,
+    await page.getByRole('button', { name: '创建邮箱', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '创建邮箱', exact: true });
+    await dialog.getByRole('button', { name: '自定义前缀', exact: true }).click();
+    return { ...t, page, dialog, errors, external,
       writes: () => t.f.calls.filter((call) => call.path === '/cf/admin/custom_address' && call.method === 'POST'),
       async create() {
         const pending = page.waitForResponse((res) => res.url().endsWith('/api/v1/mailboxes') && res.request().method() === 'POST');
-        await page.getByRole('button', { name: '创建自定义邮箱', exact: true }).click(); return pending;
+        await dialog.getByRole('button', { name: '创建邮箱', exact: true }).click(); return pending;
       },
       async close() { await browser.close(); await t.close(); } };
   } catch (error) { await browser?.close(); await t.close(); throw error; }
 }
 
 test('Chrome: exact custom address, invalid input, persistent unknown and read-only recovery reuse the existing creation guard', { timeout: 90000 }, async () => {
-  const t = await setup(), { page } = t;
+  const t = await setup(), { page, dialog } = t;
   try {
-    await page.getByRole('combobox', { name: '域名', exact: true }).selectOption('cf.example.test');
-    await page.getByLabel('邮箱前缀', { exact: true }).fill('Upper');
-    assert.equal(await page.getByRole('button', { name: '创建自定义邮箱', exact: true }).isDisabled(), true);
+    await dialog.getByRole('combobox', { name: '域名', exact: true }).selectOption('cf.example.test');
+    await dialog.getByLabel('邮箱前缀', { exact: true }).fill('Upper');
+    assert.equal(await dialog.getByRole('button', { name: '创建邮箱', exact: true }).isDisabled(), true);
     assert.equal(t.writes().length, 0);
-    await page.getByLabel('邮箱前缀', { exact: true }).fill('webchosen');
+    await dialog.getByLabel('邮箱前缀', { exact: true }).fill('webchosen');
     const response = await t.create(); assert.equal(response.status(), 201);
     const box = (await response.json()).mailbox; assert.equal(box.address, 'webchosen@cf.example.test');
-    await page.getByRole('heading', { name: '收件箱', exact: true }).waitFor();
-    await page.getByRole('button', { name: '邮箱管理', exact: true }).click();
-    await page.getByRole("button", { name: "添加邮箱", exact: true }).click();
-    await page.getByLabel('邮箱前缀', { exact: true }).fill('weblost');
+    await dialog.getByText('webchosen@cf.example.test', { exact: true }).waitFor();
+    await dialog.getByLabel('邮箱前缀', { exact: true }).fill('weblost');
     t.f.modes.set('/cf/admin/custom_address', 'lose-response');
     assert.equal((await t.create()).status(), 202);
-    await page.getByRole('status').filter({ hasText: '创建结果待确认：unknown' }).waitFor();
-    assert.equal(await page.getByRole('combobox', { name: '命名方式', exact: true }).isDisabled(), true);
-    assert.equal(await page.getByLabel('邮箱前缀', { exact: true }).isDisabled(), true);
+    await dialog.getByRole('status').filter({ hasText: '创建结果待确认：unknown' }).waitFor();
+    assert.equal(await dialog.getByRole('button', { name: '自定义前缀', exact: true }).isDisabled(), true);
+    assert.equal(await dialog.getByLabel('邮箱前缀', { exact: true }).isDisabled(), true);
     const row = await t.h.db.prepare("SELECT * FROM mailbox_creations WHERE state='unknown'").first();
-    await page.reload(); await page.getByRole('button', { name: '邮箱管理', exact: true }).click();
-    await page.getByRole('status').filter({ hasText: 'weblost@cf.example.test' }).waitFor();
+    await page.reload();
+    await page.getByRole('button', { name: '创建邮箱', exact: true }).click();
+    const reopened = page.getByRole('dialog', { name: '创建邮箱', exact: true });
+    await reopened.getByRole('status').filter({ hasText: 'weblost@cf.example.test' }).waitFor();
     const checked = page.waitForResponse((res) => res.url().endsWith(`/mailbox-creations/${row.mailbox_id}`) && res.request().method() === 'GET');
-    await page.getByRole('button', { name: '检查创建结果', exact: true }).click(); assert.equal((await checked).status(), 200);
+    await reopened.getByRole('button', { name: '检查创建结果', exact: true }).click(); assert.equal((await checked).status(), 200);
     assert.equal(t.writes().length, 2); assert.equal(t.f.calls.some((call) => call.path === '/cf/admin/new_address'), false);
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -65,11 +65,11 @@ test('Chrome: exact custom address, invalid input, persistent unknown and read-o
 });
 
 test('Chrome: automatic selection supports custom names without silently choosing random allocation', { timeout: 90000 }, async () => {
-  const t = await setup(), { page } = t;
+  const t = await setup(), { dialog } = t;
   try {
-    await page.getByRole('combobox', { name: '分配方式', exact: true }).selectOption('automatic');
-    await page.getByLabel('邮箱前缀', { exact: true }).fill('autoemail');
-    await page.getByLabel('自动分配域名（可选）', { exact: true }).fill('cf.example.test');
+    await dialog.getByRole('button', { name: /自动分配/ }).click();
+    await dialog.getByLabel('邮箱前缀', { exact: true }).fill('autoemail');
+    await dialog.getByLabel('指定域名', { exact: true }).fill('cf.example.test');
     const response = await t.create(); assert.equal(response.status(), 201);
     assert.equal((await response.json()).mailbox.address, 'autoemail@cf.example.test'); assert.equal(t.writes().length, 1);
     assert.deepEqual(t.errors, []); assert.deepEqual(t.external, []);
@@ -77,16 +77,16 @@ test('Chrome: automatic selection supports custom names without silently choosin
 });
 
 test('Chrome: real disabled capability blocks custom creation while random allocation remains available', { timeout: 90000 }, async () => {
-  const t = await setup({ customBindings: { DISABLE_CUSTOM_ADDRESS_NAME: 'true' } }), { page } = t;
+  const t = await setup({ customBindings: { DISABLE_CUSTOM_ADDRESS_NAME: 'true' } }), { page, dialog } = t;
   try {
-    await page.getByRole('status').filter({ hasText: '此供应商已关闭自定义前缀' }).waitFor();
-    await page.getByLabel('邮箱前缀', { exact: true }).fill('notallowed');
-    assert.equal(await page.getByRole('button', { name: '创建自定义邮箱', exact: true }).isDisabled(), true);
+    await dialog.getByRole('status').filter({ hasText: '此供应商已关闭自定义前缀' }).waitFor();
+    await dialog.getByLabel('邮箱前缀', { exact: true }).fill('notallowed');
+    assert.equal(await dialog.getByRole('button', { name: '创建邮箱', exact: true }).isDisabled(), true);
     assert.equal(t.writes().length, 0);
-    await page.getByRole('combobox', { name: '命名方式', exact: true }).selectOption('random');
-    await page.getByRole('combobox', { name: '域名', exact: true }).selectOption('cf.example.test');
+    await dialog.getByRole('button', { name: '随机前缀', exact: true }).click();
+    await dialog.getByRole('combobox', { name: '域名', exact: true }).selectOption('cf.example.test');
     const response = page.waitForResponse((res) => res.url().endsWith('/api/v1/mailboxes') && res.request().method() === 'POST');
-    await page.getByRole('button', { name: '分配随机邮箱', exact: true }).click(); assert.equal((await response).status(), 201);
+    await dialog.getByRole('button', { name: '创建邮箱', exact: true }).click(); assert.equal((await response).status(), 201);
     assert.equal(t.writes().length, 0); assert.deepEqual(t.errors, []); assert.deepEqual(t.external, []);
   } finally { await t.close(); }
 });

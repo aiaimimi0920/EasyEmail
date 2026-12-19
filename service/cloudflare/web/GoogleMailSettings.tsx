@@ -35,7 +35,7 @@ export function GoogleMailSettings() {
       if (!result.configured || result.revision !== settings.revision + 1) throw new Error("invalid_google_mail_client_result");
       if (!alive.current) return;
       setSettings({ ...settings, revision: result.revision, configured: true }); setEditing(false);
-      setNotice("客户端已加密保存。请在「我的邮箱」发起 Google 授权以验证连接。");
+      setNotice("客户端已加密保存。请在「账户」发起 Google 授权以验证连接。");
     } catch (failure) {
       if (alive.current) setError(errorMessage(failure) + "。若保存结果不确定，请刷新页面核对版本。");
     } finally { busy.current = false; if (alive.current) setPending(false); }

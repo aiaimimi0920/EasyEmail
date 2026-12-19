@@ -3,7 +3,7 @@ import { api, ApiError, errorMessage, type Page } from "./api";
 import type { ImapEndpoint, NormalAccount, NormalWrite } from "./normal-accounts";
 import { openGoogleConsent } from "./google-oauth-return";
 
-export function useNormalAccounts(view: "home" | "normal" | "compose" | null, authorizedId?: string) {
+export function useNormalAccounts(view: "normal" | "compose" | null, authorizedId?: string) {
   const [page, setPage] = useState<Page<NormalAccount> | null>(null), [endpoints, setEndpoints] = useState<ImapEndpoint[] | null>(null);
   const [selected, setSelected] = useState<NormalAccount | null>(null), [newId, setNewId] = useState(() => crypto.randomUUID());
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [pending, setPending] = useState(false), [unconfirmed, setUnconfirmed] = useState(false);

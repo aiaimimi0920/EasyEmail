@@ -37,7 +37,7 @@ test("Chrome: service CRUD, explicit trust confirmation, conflict preservation, 
     const key = await page.getByTestId("agent-service-operation-key").textContent(); assert.equal(await field(page, "服务名称").isDisabled(), true);
     const id = await h.db.prepare("SELECT id FROM agent_services WHERE user_id=? AND email_address='research@example.test'").bind(alice.id).first("id");
     expect(await serviceWrite(h, alice, "PATCH", id, { expectedVersion: 1, description: "另一设备的最新说明", trustLevel: "blocked", status: "disabled" }));
-    await button(page, "邮箱管理").click(); await navigateWorkbench(page, "Agent 服务");
+    await button(page, "聚合收件箱").click(); await navigateWorkbench(page, "Agent 服务");
     assert.equal(await page.getByTestId("agent-service-operation-key").textContent(), key);
     await button(page, "核对原服务操作").click(); await button(page, "编辑服务 研究服务").waitFor();
     assert.equal(posts.length, 1, "Committed lost response is reconciled with GET, not another mutation");
@@ -109,7 +109,7 @@ test("Chrome: uncommitted lost requests retain the original key, and late pagina
       const response = await route.fetch(); entered(); await gate; await route.fulfill({ response });
     });
     await button(page, "加载更多远程服务").click(); await enteredPromise;
-    await button(page, "邮箱管理").click(); await navigateWorkbench(page, "Agent 服务"); await loaded(page, 25); release();
+    await button(page, "聚合收件箱").click(); await navigateWorkbench(page, "Agent 服务"); await loaded(page, 25); release();
     await page.waitForResponse(response => new URL(response.url()).searchParams.has("cursor"));
     await loaded(page, 25); await page.unroute("**/api/v1/agent-services?**");
     await button(page, "加载更多远程服务").click(); await loaded(page, 28);

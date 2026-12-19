@@ -7,7 +7,6 @@ import type { User } from './api';
 
 const mailViews = [
   { id: 'inbox', label: '聚合收件箱', short: '收件箱', icon: 'inbox' },
-  { id: 'mailboxes', label: '邮箱管理', short: '邮箱', icon: 'mail' },
 ] as const;
 
 const menus = [
@@ -89,7 +88,7 @@ export function WorkbenchShell({ user, naccount, view, onNavigate, onLogout, lea
           <RailIcon kind="compose" /><span>写信</span>
         </Button>
         {mailViews.map(item => <NavigationItem key={item.id} className="navigation-item" aria-label={item.label}
-          title={item.id === 'mailboxes' ? '切换、同步或添加邮箱' : '所有邮箱已同步的来信'}
+          title="所有邮箱已同步的来信"
           active={view === item.id} aria-pressed={view === item.id} onClick={() => navigate(item.id)}>
           <EntryIcon item={item} /><span>{item.short}</span>
         </NavigationItem>)}
@@ -112,7 +111,7 @@ export function WorkbenchShell({ user, naccount, view, onNavigate, onLogout, lea
       <AccountButton key={user.id} user={user} naccount={naccount} active={view === 'security'} onOpen={() => navigate('security')} />
     </aside>
     <section className="workbench-board">
-      {view !== 'mailboxes' && view !== 'inbox' && <header className="workbench-heading">
+      {view !== 'inbox' && <header className="workbench-heading">
         <h1 aria-label={`${title}工作区`}>{title}</h1>
       </header>}
       <div id="workspace-content" className="workbench-content" tabIndex={-1}>

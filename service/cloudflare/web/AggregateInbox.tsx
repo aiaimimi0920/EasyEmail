@@ -1,6 +1,7 @@
 import { Button, Checkbox, Field, Icon, IconButton, Input, Notice, Panel, Select } from '@neuro/ui';
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, errorMessage, type Compose } from "./api";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { api, errorMessage, type Compose, type Mailbox } from "./api";
+import { CreateMailboxDialog } from "./CreateMailboxDialog";
 import { loadLabels, type Label } from "./labels-api";
 import { LabelManager } from "./LabelManager";
 import { useOrganization } from "./useOrganization";
@@ -9,13 +10,16 @@ import { FolderManager } from "./FolderManager";
 import { ConversationResults } from "./ConversationResults";
 import { UnifiedInboxResults } from "./UnifiedInboxResults";
 import { useNormalOrganization } from "./NormalOrganization";
+import { useMailboxCreation } from "./useMailboxCreation";
 
 const initialQuery = "sources=all&folder=inbox";
 
-export function AggregateInbox({ onCompose, visible, onMailboxes }: { onCompose: Compose; visible: boolean; onMailboxes: () => void }) {
+export function AggregateInbox({ onCompose, visible }: { onCompose: Compose; visible: boolean }) {
   const [query, setQuery] = useState(initialQuery), [sources, setSources] = useState("all"), [folder, setFolder] = useState("inbox");
   const [mode, setMode] = useState("messages");
   const [expanded, setExpanded] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [lastCreated, setLastCreated] = useState<Mailbox | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const criteria = new URLSearchParams(query);
   const filterCount = [...criteria].filter(([key, value]) => key !== 'q' && !(key === 'sources' && value === 'all')
@@ -23,7 +27,12 @@ export function AggregateInbox({ onCompose, visible, onMailboxes }: { onCompose:
   const [providers, setProviders] = useState<{ id: string }[]>([]);
   const [labels, setLabels] = useState<Label[]>([]), [labelRevision, setLabelRevision] = useState(0), [revision, setRevision] = useState(0);
   const [folders, setFolders] = useState<Folder[]>([]);
-  const refresh = () => setRevision(value => value + 1);
+  const refresh = useCallback(() => setRevision(value => value + 1), []);
+  const handleMailboxCreated = useCallback((mailbox: Mailbox) => {
+    setLastCreated(mailbox);
+    refresh();
+  }, [refresh]);
+  const creation = useMailboxCreation(handleMailboxCreated);
   const action = useOrganization(refresh);
   const normal = useNormalOrganization(), locked = action.locked || normal.locked;
   const [opened, setOpened] = useState(visible);
@@ -117,6 +126,18 @@ export function AggregateInbox({ onCompose, visible, onMailboxes }: { onCompose:
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
             {filterCount > 0 && <span className="inbox-filter-badge">{filterCount}</span>}
           </Button>
+          <span className="inbox-header-divider" aria-hidden="true" />
+          <Button
+            type="button"
+            variant="secondary"
+            compact
+            className="inbox-create-btn"
+            aria-label="创建邮箱"
+            onClick={() => setCreateOpen(true)}
+          >
+            <Icon name="plus" />创建邮箱
+            {creation.unresolved && <span className="inbox-unread-dot" aria-hidden="true" />}
+          </Button>
         </div>
       </div>
       <div id="advanced-filters" hidden={!expanded}>
@@ -147,7 +168,13 @@ export function AggregateInbox({ onCompose, visible, onMailboxes }: { onCompose:
     </div>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
     {mode === "messages" ? <UnifiedInboxResults key={query} query={query} onCompose={onCompose} labels={labels} folders={folders} action={action}
-      onEmpty={query === initialQuery ? onMailboxes : undefined} revision={revision + normal.revision} refresh={refresh} />
+      defaultView={query === initialQuery} revision={revision + normal.revision} refresh={refresh} />
       : <ConversationResults key={query} query={query} onCompose={onCompose} revision={revision + normal.revision} refresh={refresh} />}
+    {createOpen && <CreateMailboxDialog
+      creation={creation}
+      lastCreated={lastCreated}
+      onCompose={onCompose}
+      onClose={() => { setCreateOpen(false); setLastCreated(null); }}
+    />}
   </Panel>;
 }

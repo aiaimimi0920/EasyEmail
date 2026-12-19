@@ -9,20 +9,20 @@ test("Chrome: automatic allocation is explicit, supports a domain filter, shows 
   const a = await retentionWebFixture(), { h, page, admin, alice, f } = a;
   try {
     await a.login(page, admin.username);
-    await page.getByRole("button", { name: "分配选项", exact: true }).click();
-    await page.getByRole("combobox", { name: "分配方式", exact: true }).selectOption("automatic");
+    await page.getByRole("button", { name: "创建邮箱", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "创建邮箱", exact: true });
+    await dialog.getByRole("button", { name: /自动分配/ }).click();
     assert.equal(f.calls.length, 0, "Selecting automatic mode does not probe or allocate");
     const make = async () => {
       const response = page.waitForResponse((res) => res.url().endsWith("/api/v1/mailboxes") && res.request().method() === "POST");
-      await page.getByRole("button", { name: "自动分配邮箱", exact: true }).click();
+      await dialog.getByRole("button", { name: "创建邮箱", exact: true }).click();
       const result = await response; assert.equal(result.status(), 201); return result.json();
     };
     const first = (await make()).mailbox; assert.equal(first.providerId, "self");
-    await page.getByRole("button", { name: first.address, exact: true }).waitFor();
-    await page.getByRole("button", { name: "添加邮箱", exact: true }).click();
-    await page.getByLabel("自动分配域名（可选）", { exact: true }).fill("temp.example.test");
+    await dialog.getByText(first.address, { exact: true }).waitFor();
+    await dialog.getByLabel("指定域名", { exact: true }).fill("temp.example.test");
     const second = (await make()).mailbox; assert.equal(second.providerId, "temporam");
-    await page.getByRole("button", { name: second.address, exact: true }).waitFor();
+    await dialog.getByText(second.address, { exact: true }).waitFor();
     assert.equal(creationCalls(f).length, 1);
     assert.equal((await h.request("/api/v1/mailboxes", { cookie: alice.cookie })).body.items.length, 0);
     await page.setViewportSize({ width: 390, height: 844 });
@@ -39,8 +39,9 @@ test("Chrome: lost automatic success keeps one key and checks the same mailbox a
   const a = await retentionWebFixture(), { h, page, admin, f } = a;
   try {
     await a.login(page, admin.username);
-    await page.getByRole("button", { name: "分配选项", exact: true }).click();
-    await page.getByRole("combobox", { name: "分配方式", exact: true }).selectOption("automatic");
+    await page.getByRole("button", { name: "创建邮箱", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "创建邮箱", exact: true });
+    await dialog.getByRole("button", { name: /自动分配/ }).click();
     const keys = [];
     await page.route("**/api/v1/mailboxes", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
@@ -48,17 +49,21 @@ test("Chrome: lost automatic success keeps one key and checks the same mailbox a
       const response = await route.fetch();
       if (keys.length === 1) await route.abort("failed"); else await route.fulfill({ response });
     });
-    await page.getByRole("button", { name: "自动分配邮箱", exact: true }).click();
-    await page.getByRole("status").filter({ hasText: "请检查本次创建结果" }).waitFor();
-    assert.equal(await page.getByRole("combobox", { name: "分配方式", exact: true }).isDisabled(), true);
+    await dialog.getByRole("button", { name: "创建邮箱", exact: true }).click();
+    await dialog.getByRole("status").filter({ hasText: "请检查本次创建结果" }).waitFor();
+    assert.equal(await dialog.getByRole("button", { name: /自动分配/ }).isDisabled(), true);
     const rows = (await h.request("/api/v1/admin/providers", { cookie: admin.cookie })).body.items;
     for (const row of rows) assert.equal((await h.request(`/api/v1/admin/providers/${row.config.id}`, {
       cookie: admin.cookie, method: "PUT", body: { expectedRevision: row.revision, config: { ...row.config, enabled: false }, secretAction: "keep" },
     })).status, 200);
+    await dialog.getByRole("button", { name: "取消", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await navigateWorkbench(page, "API Key");
     await page.getByRole("button", { name: "聚合收件箱", exact: true }).click();
-    await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
+    await page.getByRole("button", { name: "创建邮箱", exact: true }).click();
+    const reopened = page.getByRole("dialog", { name: "创建邮箱", exact: true });
     const response = page.waitForResponse((res) => res.url().endsWith("/api/v1/mailboxes") && res.request().method() === "POST");
-    await page.getByRole("button", { name: "检查创建结果", exact: true }).click();
+    await reopened.getByRole("button", { name: "检查创建结果", exact: true }).click();
     const checked = await response; assert.equal(checked.status(), 200);
     assert.equal((await checked.json()).mailbox.providerId, "self");
     assert.deepEqual(keys, [keys[0], keys[0]]); assert.ok(keys[0]);
@@ -74,20 +79,25 @@ test("Chrome: cooling is visible to users and administrators, explicit probe rec
   try {
     await a.login(page, admin.username);
     f.modes.set("/cf/admin/new_address", "invalid");
-    await page.getByRole("button", { name: "分配选项", exact: true }).click();
-    await page.getByRole("combobox", { name: "分配方式", exact: true }).selectOption("automatic");
-    await page.getByRole("button", { name: "自动分配邮箱", exact: true }).click();
-    await page.getByRole("status").filter({ hasText: "创建结果待确认：unknown · self" }).waitFor();
+    await page.getByRole("button", { name: "创建邮箱", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "创建邮箱", exact: true });
+    await dialog.getByRole("button", { name: /自动分配/ }).click();
+    await dialog.getByRole("button", { name: "创建邮箱", exact: true }).click();
+    await dialog.getByRole("status").filter({ hasText: "创建结果待确认：unknown · self" }).waitFor();
     const unknown = (await h.db.prepare("SELECT * FROM mailbox_creations").all()).results[0];
+    await dialog.getByRole("button", { name: "取消", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
     await navigateWorkbench(page, "平台管理");
     await page.getByText(/新分配：冷却至/).waitFor();
     await page.getByText(/分配错误：provider_invalid_response/).waitFor();
     f.modes.clear(); await page.getByRole("button", { name: "探测 self", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "self：接口探测通过" }).waitFor();
     assert.equal((await h.db.prepare("SELECT cooldown_until FROM provider_allocation_state WHERE provider_id='self'").first()).cooldown_until, null);
-    await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
-    await page.getByRole("button", { name: "检查创建结果", exact: true }).click();
-    await page.getByRole("status").filter({ hasText: "创建结果待确认：unknown · self" }).waitFor();
+    await page.getByRole("button", { name: "聚合收件箱", exact: true }).click();
+    await page.getByRole("button", { name: "创建邮箱", exact: true }).click();
+    const reopened = page.getByRole("dialog", { name: "创建邮箱", exact: true });
+    await reopened.getByRole("button", { name: "检查创建结果", exact: true }).click();
+    await reopened.getByRole("status").filter({ hasText: "创建结果待确认：unknown · self" }).waitFor();
     assert.equal(creationCalls(f).length, 1);
     assert.equal((await h.db.prepare("SELECT request_key FROM mailbox_creations").first()).request_key, unknown.request_key);
     assert.deepEqual(a.errors, []); assert.deepEqual(a.external, []);

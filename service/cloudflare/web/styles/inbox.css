@@ -49,13 +49,21 @@
   font: 700 .625rem/1 var(--n-mono); font-variant-numeric: tabular-nums;
 }
 .inbox-quick { gap: 4px; margin-left: auto; flex-shrink: 0; }
-.ee-ui .inbox-quick > button:not(.inbox-icon-btn) {
+.ee-ui .inbox-quick > button:not(.inbox-icon-btn):not(.inbox-create-btn) {
   min-height: 28px; padding-inline: 9px; font-size: .8125rem; color: var(--n-muted);
   border: 1px solid transparent; border-radius: 5px; background: transparent;
 }
-.ee-ui .inbox-quick > button:not(.inbox-icon-btn):hover:not(:disabled) { color: var(--n-text); background: var(--n-control); }
+.ee-ui .inbox-quick > button:not(.inbox-icon-btn):not(.inbox-create-btn):hover:not(:disabled) { color: var(--n-text); background: var(--n-control); }
 .ee-ui .inbox-quick > button[aria-pressed="true"] {
   color: var(--n-text); background: var(--n-signal-soft); border-color: var(--n-signal-line);
+}
+.ee-ui .inbox-create-btn {
+  min-height: 28px; height: 28px; padding-inline: 10px; border-radius: 6px;
+  font-size: .75rem; font-weight: 600; white-space: nowrap;
+}
+.ee-ui .inbox-create-btn:hover:not(:disabled) {
+  border-color: var(--n-signal-line);
+  color: var(--n-text);
 }
 .inbox-quick .n-icon { width: 14px; height: 14px; }
 .inbox-unread-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--n-signal); flex-shrink: 0; }
@@ -208,12 +216,14 @@
 @media (max-width: 920px) {
   .inbox-search { flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
   .inbox-query { order: -1; flex-basis: 100%; max-width: none; }
-  .inbox-quick { margin-left: 0; width: 100%; justify-content: flex-end; }
+  .inbox-quick { margin-left: 0; width: 100%; justify-content: flex-end; flex-wrap: wrap; row-gap: 6px; }
   .inbox-quick > button:first-child { margin-right: auto; }
 }
 @media (max-width: 700px) {
   .inbox-controls h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .inbox-header-divider { display: none; }
   .unified-inbox:has([data-list-first="true"][data-open="true"]) > :is(.inbox-controls, .inbox-tools) { display: none; }
+  .unified-inbox [data-list-first="true"][data-open="true"] .message-list-pane { display: none; }
   .unified-inbox [data-list-first="true"] :is(.message-list-pane, .message-reading-pane) { max-height: none; height: auto; }
   .unified-inbox [data-list-first="true"] .message-list-pane { border-right: 0; }
   .unified-inbox [data-list-first="true"] .message-list li { padding: 0 10px; }

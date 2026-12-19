@@ -33,7 +33,7 @@ test("Chrome: private contact CRUD, conflicts, lost writes, original-key recover
     const key = await page.getByTestId("contact-operation-key").textContent(); assert.equal(await field(page, "联系人姓名").isDisabled(), true);
     const id = await h.db.prepare("SELECT id FROM contacts WHERE user_id=? AND email_address='person@example.test'").bind(alice.id).first("id");
     expect(await contactWrite(h, alice, "PATCH", id, { expectedVersion: 1, note: "另一设备的新备注" }));
-    await button(page, "邮箱管理").click(); await navigateWorkbench(page, "联系人"); assert.equal(await page.getByTestId("contact-operation-key").textContent(), key);
+    await button(page, "聚合收件箱").click(); await navigateWorkbench(page, "联系人"); assert.equal(await page.getByTestId("contact-operation-key").textContent(), key);
     await button(page, "核对并完成原联系人操作").click(); await button(page, "编辑联系人 客户甲").waitFor();
     assert.deepEqual(writes[0], writes[1]); assert.equal(expect(await getContact(h, alice, id)).contact.version, 2);
     assert.equal(expect(await getContact(h, alice, id)).contact.note, "另一设备的新备注"); await page.unroute("**/api/v1/contacts");

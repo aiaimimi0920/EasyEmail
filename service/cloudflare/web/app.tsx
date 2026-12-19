@@ -179,9 +179,9 @@ function App() {
       <DraftExitContext.Provider value={exit.edits}>
       <NormalAccounts key={`normal:${user.id}`} visible={view === "normal"} authorizedId={authorizedId}
         composeVisible={view === "outgoing"} composeRequest={composeRequest}
-        homeVisible={view === "mailboxes"} onCompose={compose} navigate={setView} />
+        navigate={setView} />
       </DraftExitContext.Provider>
-      <div hidden={view !== "inbox"}><AggregateInbox key={user.id} onCompose={compose} visible={view === "inbox"} onMailboxes={() => setView("mailboxes")} /></div>
+      <div hidden={view !== "inbox"}><AggregateInbox key={user.id} onCompose={compose} visible={view === "inbox"} /></div>
       <div hidden={view !== "contacts"}><Contacts key={user.id} visible={view === "contacts"} /></div>
       <div hidden={view !== "subscriptions"}><Subscriptions key={user.id} visible={view === "subscriptions"} onCompose={compose} /></div>
       <div hidden={view !== "agents"}><AgentServices key={user.id} visible={view === "agents"} /></div>

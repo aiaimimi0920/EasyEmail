@@ -155,19 +155,19 @@ test("Chrome: leaving subscriptions cancels group/member first pages and paginat
     }
     let received = delay("groups-first");
     await navigateWorkbench(page, "订阅邮件"); await received;
-    await button(page, "邮箱管理").click(); await record("groups-first");
+    await button(page, "聚合收件箱").click(); await record("groups-first");
     await navigateWorkbench(page, "订阅邮件"); const list = region(page, "订阅管理"), members = region(page, "订阅成员");
     await list.getByText("已加载 25 个订阅", { exact: true }).waitFor();
     received = delay("groups-more");
     await button(list, "加载更多订阅").evaluate(el => { el.click(); el.click(); }); await received;
-    await button(page, "邮箱管理").click(); await record("groups-more");
+    await button(page, "聚合收件箱").click(); await record("groups-more");
     assert.equal(await page.evaluate(() => window.subscriptionReads.filter(r => /\/subscriptions\?/.test(r.url) && r.url.includes("cursor=")).length), 1);
     await navigateWorkbench(page, "订阅邮件"); await button(list, "加载更多订阅").click();
     received = delay("members-first"); await button(list, "查看订阅 Updates").click(); await received;
     await button(members, "关闭订阅").click(); await record("members-first");
     await button(list, "查看订阅 Updates").click(); await button(members, "加载更多订阅邮件").waitFor();
     received = delay("members-more"); await button(members, "加载更多订阅邮件").click(); await received;
-    await button(page, "邮箱管理").click(); await record("members-more");
+    await button(page, "聚合收件箱").click(); await record("members-more");
     await writeFile(path.join(f.h.directory, "subscription-cancellation.json"), JSON.stringify(observed, null, 2));
     console.log(`Subscription cancellation evidence: ${f.h.directory}; ${JSON.stringify(observed)}`);
     assert.deepEqual(observed, { "groups-first": true, "groups-more": true, "members-first": true, "members-more": true });

@@ -107,7 +107,7 @@ test("Chrome: lost subscription preference response retains original key/body ac
     await button(list, "隐藏订阅 Updates").click(); await button(list, "核对原订阅操作").waitFor();
     const key = await list.getByTestId("subscription-operation-key").textContent(); assert.equal(await button(list, "隐藏订阅 Updates").isDisabled(), true);
     const hidden = expect(await subscriptions(h, alice, "visibility=hidden")).items[0]; expect(await hideSubscription(h, alice, hidden, false));
-    await button(page, "邮箱管理").click(); await navigateWorkbench(page, "订阅邮件");
+    await button(page, "聚合收件箱").click(); await navigateWorkbench(page, "订阅邮件");
     assert.equal(await list.getByTestId("subscription-operation-key").textContent(), key);
     await button(list, "核对原订阅操作").click(); await list.getByText("1 封 · 1 封未读 · 版本 2", { exact: true }).waitFor();
     assert.deepEqual(writes[0], writes[1]); assert.equal(expect(await subscriptions(h, alice)).items[0].hidden, false);

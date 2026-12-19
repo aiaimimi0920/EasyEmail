@@ -55,9 +55,7 @@
 }
 .workbench-heading h1 { font-size: 1.25rem; letter-spacing: -.015em; }
 .workbench-content { flex: 1; min-height: 0; overflow: auto; padding: 20px 32px 28px; scrollbar-width: thin; }
-[data-view="mailboxes"] .workbench-content,
-[data-view="inbox"] .workbench-content { padding: 0; }
-[data-view="inbox"] .workbench-content { overflow: hidden; display: flex; flex-direction: column; }
+[data-view="inbox"] .workbench-content { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 [data-view="inbox"] .workbench-content > div:not([hidden]) {
   flex: 1; min-height: 0; display: flex; flex-direction: column;
 }

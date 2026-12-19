@@ -7,7 +7,7 @@ import { providerFixture } from './provider-fixture.mjs';
 import { navigateWorkbench, openTools } from './workbench-navigation-driver.mjs';
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-const views = ['邮箱管理', '聚合收件箱', '写信与发送记录', '联系人', '订阅邮件', '收件规则', '普通邮箱',
+const views = ['聚合收件箱', '写信与发送记录', '联系人', '订阅邮件', '收件规则', '普通邮箱',
   'Agent 服务', 'Agent 邮箱', 'Agent 任务', 'Agent 线程', 'WorkBuddy 邮箱', 'AI 与翻译设置', 'API Key', '账户', '平台管理'];
 
 test('Workbench: responsive sections and keyboard accessible account menu for long identities', { timeout: 180000 }, async () => {
@@ -34,12 +34,16 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
     const nav = page.getByRole('navigation', { name: '邮件工作台' });
     await nav.waitFor();
     const trigger = button(page.locator('.workbench-account'), '账户');
-    const primary = ['写信与发送记录', '聚合收件箱', '邮箱管理'];
+    const primary = ['写信与发送记录', '聚合收件箱'];
     const entries = [...primary, '更多'];
     assert.deepEqual(await nav.getByRole('button').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))), entries);
     assert.equal(await button(nav, '聚合收件箱').getAttribute('aria-current'), 'page');
-    await button(page, '添加或同步邮箱').click();
-    await button(page, '分配随机邮箱').waitFor();
+    await button(page, '创建邮箱').click();
+    const createDialog = page.getByRole('dialog', { name: '创建邮箱', exact: true });
+    await createDialog.waitFor();
+    await button(createDialog, '创建邮箱').waitFor();
+    await page.keyboard.press('Escape');
+    await createDialog.waitFor({ state: 'hidden' });
     await button(nav, '更多').press('Enter');
     const tools = page.getByRole('dialog', { name: '更多功能' });
     await tools.waitFor();
@@ -65,16 +69,6 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
         await page.locator('#workspace-content h2:visible').first().waitFor();
         const admin = page.getByRole('region', { name: '平台管理', exact: true });
         assert.equal(await admin.count(), name === '平台管理' ? 1 : 0, name + ' must not retain an orphan admin panel');
-        if (name === '邮箱管理') {
-          await button(page, '分配随机邮箱').waitFor();
-          const options = button(page, '分配选项');
-          await options.click();
-          await page.getByLabel('命名方式', { exact: true }).waitFor();
-          await options.click();
-          assert.equal(await page.getByLabel('命名方式', { exact: true }).isVisible(), false);
-          assert.equal(await page.locator('.empty-directory').count(), 0);
-          assert.equal(await page.getByLabel('已有邮箱地址', { exact: true }).isVisible(), false);
-        }
         if (name === '写信与发送记录') {
           const entry = button(nav, name);
           await entry.hover();
@@ -124,7 +118,7 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
     await shot('mobile-navigation');
     await page.keyboard.press('Escape');
     await tools.waitFor({ state: 'hidden' });
-    await button(nav, '邮箱管理').click();
+    await button(nav, '聚合收件箱').click();
     assert.equal(await page.getByRole('button', { name: '新增供应商', exact: true }).count(), 0);
     assert.equal(await button(nav, '更多').getAttribute('aria-expanded'), 'false');
     assert.equal(await page.getByText('退出登录', { exact: true }).count(), 0);
