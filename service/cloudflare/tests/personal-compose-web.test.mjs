@@ -352,6 +352,7 @@ for (const normal of [true, false]) test(`sign out protects unsaved ${normal ? "
     await confirmAction(page, () => signOutFromMenu(page), d => d.accept());
     await page.getByRole("alert").filter({ hasText: "未确认退出登录" }).waitFor();
     assert.deepEqual(logouts, ["POST"]);
+    await compose(page);
     assert.equal(await field(editor, "普通邮件正文").inputValue(), "下午三点，老地方见。");
     await confirmAction(page, () => signOutFromMenu(page), d => d.accept());
   } else {

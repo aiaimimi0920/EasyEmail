@@ -24,7 +24,7 @@ test("Chrome: admin-only configuration, write-only secrets, explicit probes, CAS
       await target.getByLabel("用户名", { exact: true }).fill(username);
       await target.getByLabel("密码", { exact: true }).fill(PASSWORD);
       await target.getByRole("button", { name: "登录", exact: true }).click();
-      await target.getByRole("button", { name: "账号菜单", exact: true }).waitFor();
+      await target.getByRole("button", { name: "账户", exact: true }).waitFor();
     };
     await login(page, "admin-web-operator");
     await navigateWorkbench(page, "平台管理");

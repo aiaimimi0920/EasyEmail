@@ -34,7 +34,7 @@ async function login(page, actor) {
   await page.getByLabel("用户名", { exact: true }).fill(actor.username);
   await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
   await button(page, "登录").click();
-  await button(page, "账号菜单").waitFor();
+  await button(page, "账户").waitFor();
 }
 
 test("Chrome: an unannounced Cookie switch rejects a stale form before it writes to the other account", { timeout: 60000 }, async t => {
@@ -52,7 +52,7 @@ test("Chrome: an unannounced Cookie switch rejects a stale form before it writes
   assert.equal(result.status(), 409);
   assert.equal(result.request().headers()["x-expected-user"], alice.id);
   await page.getByText(/登录账号已变化/).waitFor();
-  assert.equal(await button(page, "账号菜单").count(), 0);
+  assert.equal(await button(page, "账户").count(), 0);
   assert.equal(await page.getByTestId("new-key").count(), 0);
   await button(page, "重新加载页面").click();
   await page.getByTitle(bob.username, { exact: true }).waitFor();
@@ -63,7 +63,7 @@ test("Chrome: login in another tab dismisses private views and confirmations; lo
   const a = await open(), b = await open();
   await button(b, "登录").waitFor();
   await login(a, alice);
-  await navigateWorkbench(a, "账号安全");
+  await navigateWorkbench(a, "账户");
   await button(a, "数据与隐私").click();
   await button(a, "申请清理 Google 邮件数据").click();
   await a.getByRole("alertdialog").waitFor();

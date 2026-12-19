@@ -128,7 +128,7 @@ export function NormalAccounts({ visible, authorizedId, homeVisible, composeVisi
       <Button disabled={locked || dirty || !account.enabled || !account.credentialConfigured} onClick={() => void state.testConnection()} wrap>测试 IMAP 连接</Button>
       <NormalConnectionDiagnostics account={account} disabled={locked || dirty || !account.enabled || !account.credentialConfigured} onAccount={state.replaceAccount} />
       <Button variant="danger" disabled={locked || dirty} onClick={async () => {
-        if ((await confirm("移除本站的邮箱连接和凭据？不会删除远端邮件，也不是清除全部缓存。请另在服务商撤销授权或应用密码；需要清理副本可在「账号安全」提交申请。")) && state.canChoose() && !locked && !dirty) void state.write({ path: `/normal-accounts/${account.id}`,
+        if ((await confirm("移除本站的邮箱连接和凭据？不会删除远端邮件，也不是清除全部缓存。请另在服务商撤销授权或应用密码；需要清理副本可在「账户」提交申请。")) && state.canChoose() && !locked && !dirty) void state.write({ path: `/normal-accounts/${account.id}`,
           method: "DELETE", key: crypto.randomUUID(), body: { expectedRevision: account.revision } });
       }} wrap>移除普通邮箱</Button>
     </section>}

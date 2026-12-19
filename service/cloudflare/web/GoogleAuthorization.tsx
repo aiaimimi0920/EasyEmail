@@ -44,7 +44,7 @@ export function GoogleAuthorization<A extends Omit<NormalAccount, "deleted">>({ 
   }, [scope, account.id, account.revision, account.testError, migrating, statusRead]);
   async function run(kind: Attempt["kind"]) {
     if (busy.current || (!attempt.current && (disabled || !canAct()))) return;
-    if (!attempt.current && kind === "disconnect" && !(await confirm("在 NeuroMail 断开并停用 IMAP/SMTP？已同步的副本仍可能可读。请另在 Google 账号撤销权限；如需清理副本，请到「账号安全」提交申请。"))) return;
+    if (!attempt.current && kind === "disconnect" && !(await confirm("在 NeuroMail 断开并停用 IMAP/SMTP？已同步的副本仍可能可读。请另在 Google 账号撤销权限；如需清理副本，请到「账户」提交申请。"))) return;
     if (!alive.current || busy.current || !attempt.current && (disabled || !canAct())) return;
     const current = attempt.current ?? { kind, accountId: account.id, revision: account.revision, key: crypto.randomUUID() };
     attempt.current = current; busy.current = true; setPending(true); setError(""); setNotice(""); onBusy(true);

@@ -1,5 +1,5 @@
 export async function signOutFromMenu(page) {
-  await page.getByRole('button', { name: '账号菜单', exact: true }).click();
-  await page.getByRole('menu', { name: '账号菜单', exact: true })
-    .getByRole('menuitem', { name: '退出登录', exact: true }).click();
+  await page.locator('.workbench-account').getByRole('button', { name: '账户', exact: true }).click();
+  await page.getByRole('region', { name: '当前登录身份', exact: true })
+    .getByRole('button', { name: '退出登录', exact: true }).click();
 }

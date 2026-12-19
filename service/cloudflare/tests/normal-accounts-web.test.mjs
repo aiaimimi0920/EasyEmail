@@ -236,13 +236,11 @@ test("Chrome: Loom-style account workspace keeps identity, status, search and co
     await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await button(page, "登录").click();
-    await button(page, "账号菜单").press("Enter");
-    const accountEntry = page.getByRole("menuitem", { name: "账户与邮箱", exact: true });
-    await accountEntry.focus(); await accountEntry.press("Enter");
+    await navigateWorkbench(page, "普通邮箱");
     const identity = page.getByRole("region", { name: "当前登录身份" });
     const vault = page.getByRole("region", { name: "已接入邮箱" });
     await identity.getByText(t.alice.username, { exact: true }).waitFor();
-    assert.equal(await button(identity, "账号安全").isEnabled(), true);
+    assert.equal(await button(identity, "账户").isEnabled(), true);
     const search = vault.getByRole("searchbox", { name: "筛选已加载的邮箱" });
     await search.fill("vault-2");
     assert.equal(await vault.locator("li").count(), 1);

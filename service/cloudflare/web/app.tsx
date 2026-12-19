@@ -195,7 +195,7 @@ function App() {
       {view === "admin" && user.isAdmin && <AccountAdministration key={`accounts:${user.id}`} userId={user.id} onSignedOut={signedOut} />}
       {user.isAdmin && <div hidden={view !== "admin"}><RetentionPanel key={user.id} visible={view === "admin"} /></div>}
       {view === "security" && (
-        <section className="security-workspace" aria-label="账号安全">
+        <section className="security-workspace" aria-label="账户">
           <AccountIdentityBar
             user={user}
             naccount={authConfig.mode === "naccount"}

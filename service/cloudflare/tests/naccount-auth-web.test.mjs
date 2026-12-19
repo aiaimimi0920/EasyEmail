@@ -113,8 +113,8 @@ test("Chrome: NAccount-only login, PKCE callback, simplified account bar and log
     assert.equal(session.httpOnly, true);
     assert.equal(session.sameSite, "Strict");
 
-    await navigateWorkbench(page, "账号安全");
-    const securityPanel = page.getByRole("region", { name: "账号安全", exact: true });
+    await navigateWorkbench(page, "账户");
+    const securityPanel = page.getByRole("region", { name: "账户", exact: true });
     const identityBar = securityPanel.getByRole("region", { name: "当前登录身份", exact: true });
     await identityBar.getByText(/NAccount · /).waitFor();
     await identityBar.getByText("通过 NAccount 登录", { exact: true }).waitFor();
@@ -170,20 +170,20 @@ test("Chrome: first NAccount login reaches the workspace, survives reload and re
     const currentUser = () => page.evaluate(async () => (await (await fetch("/api/v1/me")).json()).user);
     const user = await currentUser();
     assert.match(user.username, /^na_[a-f0-9]{32}$/);
-    const account = page.getByRole("button", { name: "账号菜单", exact: true });
+    const account = page.locator(".workbench-account").getByRole("button", { name: "账户", exact: true });
     assert.equal(await account.innerText(), "N");
     assert.equal(await account.getAttribute("title"), `NAccount · ${user.username.slice(-4)}`);
     assert.ok(!(await account.innerText()).includes(user.username));
     await account.click();
-    const menu = page.getByRole("menu", { name: "账号菜单" });
-    assert.ok((await menu.innerText()).includes(user.username));
+    assert.equal(await page.getByRole("menu").count(), 0);
+    const identityRegion = page.getByRole("region", { name: "账户", exact: true }).getByRole("region", { name: "当前登录身份", exact: true });
+    await identityRegion.waitFor();
+    assert.ok((await identityRegion.innerText()).includes(user.username));
     if (process.env.EASYEMAIL_LAYOUT_SHOTS === "1") {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.screenshot({ path: path.join(f.h.directory, "naccount-menu.png") });
+      await page.screenshot({ path: path.join(f.h.directory, "naccount-account.png") });
       await page.setViewportSize({ width: 390, height: 844 });
     }
-    await page.keyboard.press("Escape");
-    await menu.waitFor({ state: "hidden" });
     assert.equal(user.isAdmin, false);
     assert.equal(page.url(), `${f.h.appOrigin}/`);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);

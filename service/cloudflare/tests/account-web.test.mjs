@@ -11,7 +11,7 @@ async function signIn(page, h, username, password = PASSWORD) {
   await page.getByLabel("用户名", { exact: true }).fill(username);
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page.getByRole("button", { name: "账号菜单", exact: true }).waitFor();
+  await page.getByRole("button", { name: "账户", exact: true }).waitFor();
 }
 
 test("Chrome: account administration confirms/cancels, refreshes conflicts, blocks duplicate submission and self-revokes", { timeout: 60000 }, async () => {
@@ -70,14 +70,15 @@ test("Chrome: Account page shows platform identity bar and logout clears account
     await signIn(page, h, user.username);
     const browserCookie = (await page.context().cookies()).find((cookie) => cookie.name === "__Host-ee_session");
     assert.ok(browserCookie);
-    await navigateWorkbench(page, "账号安全");
-    const panel = page.getByRole("region", { name: "账号安全", exact: true });
+    await page.locator(".workbench-account").getByRole("button", { name: "账户", exact: true }).click();
+    assert.equal(await page.getByRole("menu").count(), 0);
+    const panel = page.getByRole("region", { name: "账户", exact: true });
     const identity = panel.getByRole("region", { name: "当前登录身份", exact: true });
     await identity.getByText(user.username, { exact: true }).waitFor();
     assert.equal(await panel.getByLabel("当前密码", { exact: true }).count(), 0);
     await identity.getByRole("button", { name: "退出登录", exact: true }).click();
     await page.getByRole("button", { name: "登录", exact: true }).waitFor();
-    assert.equal(await page.getByRole("region", { name: "账号安全" }).count(), 0);
+    assert.equal(await page.getByRole("region", { name: "账户" }).count(), 0);
     assert.equal((await page.context().cookies()).some((cookie) => cookie.name === "__Host-ee_session"), false);
     assert.equal((await h.request("/api/v1/me", { cookie: `${browserCookie.name}=${browserCookie.value}` })).status, 401);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);

@@ -18,7 +18,7 @@ async function webFixture() {
       async login() {
         await page.goto(h.baseUrl.href); await page.getByLabel("用户名", { exact: true }).fill(user.username);
         await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "登录", exact: true }).click();
-        await page.getByRole("button", { name: "账号菜单", exact: true }).waitFor();
+        await page.getByRole("button", { name: "账户", exact: true }).waitFor();
         await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
       },
       async audit() {

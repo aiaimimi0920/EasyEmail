@@ -55,7 +55,7 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
   }
 
   if (authConfig.mode === "naccount") {
-    return <Panel className="card security-settings" aria-label="账号安全">
+    return <Panel className="card security-settings" aria-label="账户">
       <h2>登录与访问管理</h2>
       <h3>NAccount 身份绑定</h3>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
@@ -101,7 +101,7 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
     finally { busy.current = false; setPending(false); }
   }
 
-  return <Panel className="card password-settings" aria-label="账号安全">
+  return <Panel className="card password-settings" aria-label="账户">
     <h2>修改密码</h2>
     <form onSubmit={submit}>
       <fieldset disabled={pending}>

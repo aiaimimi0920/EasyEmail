@@ -1,4 +1,4 @@
-import { Button, ButtonLink, Dialog, DropdownMenu, Icon, NavigationItem } from '@neuro/ui';
+import { Button, ButtonLink, Dialog, Icon, NavigationItem } from '@neuro/ui';
 import { useState, type ReactNode } from 'react';
 import { RailIcon } from '../../../apps/desktop/src/components/AppIcons';
 import { BrandIcon } from './BrandIcon';
@@ -20,7 +20,7 @@ const menus = [
     { id: 'normal', label: '普通邮箱', icon: 'all-mail' },
     { id: 'ai-settings', label: 'AI 与翻译设置', icon: 'setup' },
     { id: 'keys', label: 'API Key', icon: 'setup' },
-    { id: 'security', label: '账号安全', icon: 'setup' },
+    { id: 'security', label: '账户', icon: 'setup' },
     { id: 'admin', label: '平台管理', icon: 'grid' },
   ] },
   { title: '自动化', items: [
@@ -49,20 +49,23 @@ function EntryIcon({ item }: { item: Entry }) {
     : <RailIcon kind={item.icon} />;
 }
 
-function AccountMenu({ user, naccount, onAccounts, onSecurity, onLogout }: {
-  user: User; naccount: boolean; onAccounts: () => void; onSecurity: () => void; onLogout: () => void;
+function AccountButton({ user, naccount, active, onOpen }: {
+  user: User; naccount: boolean; active: boolean; onOpen: () => void;
 }) {
   const name = accountDisplayName(user, naccount);
   return <div className="workbench-account">
-    <DropdownMenu label="账号菜单" trigger={
-      <Button type="button" className="account-trigger" variant="quiet" aria-label="账号菜单" title={name}>
-        <span className="account-avatar" aria-hidden="true">{name[0].toUpperCase()}</span>
-      </Button>
-    } items={[
-      { id: 'security', label: <span className="account-profile">账号安全<small>{user.username}</small></span>, onSelect: onSecurity },
-      { id: 'accounts', label: '账户与邮箱', onSelect: onAccounts },
-      { id: 'logout', label: '退出登录', onSelect: onLogout },
-    ]} />
+    <Button
+      type="button"
+      className="account-trigger"
+      variant="quiet"
+      aria-label="账户"
+      title={name}
+      aria-current={active ? 'page' : undefined}
+      aria-pressed={active}
+      onClick={onOpen}
+    >
+      <span className="account-avatar" aria-hidden="true">{Array.from(name)[0]?.toUpperCase() || '@'}</span>
+    </Button>
   </div>;
 }
 
@@ -72,6 +75,7 @@ export function WorkbenchShell({ user, naccount, view, onNavigate, onLogout, lea
 }) {
   const [more, setMore] = useState(false);
   const group = menus.find(menu => menu.items.some(item => item.id === view));
+  const moreActive = !!group && view !== 'security';
   const current = group?.items.find(item => item.id === view) ?? mailViews.find(item => item.id === view);
   const title = view === 'outgoing' ? '写信与发送记录' : current?.label ?? 'NeuroMail';
   function navigate(id: string) { setMore(false); onNavigate(id); }
@@ -90,7 +94,7 @@ export function WorkbenchShell({ user, naccount, view, onNavigate, onLogout, lea
           <EntryIcon item={item} /><span>{item.short}</span>
         </NavigationItem>)}
         <Dialog title="更多功能" open={more} onOpenChange={setMore} className="mail-tools-dialog" trigger={
-          <NavigationItem className="navigation-item rail-more" active={!!group} aria-label="更多" title={group ? title : '更多功能'}>
+          <NavigationItem className="navigation-item rail-more" active={moreActive} aria-label="更多" title={moreActive ? title : '更多功能'}>
             <Icon name="more" /><span>更多</span>
           </NavigationItem>
         }>
@@ -105,7 +109,7 @@ export function WorkbenchShell({ user, naccount, view, onNavigate, onLogout, lea
           </div>
         </Dialog>
       </nav>
-      <AccountMenu key={user.id} user={user} naccount={naccount} onAccounts={() => navigate('normal')} onSecurity={() => navigate('security')} onLogout={onLogout} />
+      <AccountButton key={user.id} user={user} naccount={naccount} active={view === 'security'} onOpen={() => navigate('security')} />
     </aside>
     <section className="workbench-board">
       {view !== 'mailboxes' && view !== 'inbox' && <header className="workbench-heading">

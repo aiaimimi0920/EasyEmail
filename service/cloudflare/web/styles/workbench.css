@@ -32,15 +32,22 @@
 .mail-tools .rail-option { gap: 10px; padding-inline: 10px; min-height: 40px; }
 .rail-option svg { width: 17px; height: 17px; }
 .workbench-account { min-width: 0; padding: 10px; border-top: 1px solid var(--quiet-line); }
-.workbench-account .account-trigger { width: 100%; padding: 6px; }
+.workbench-account .account-trigger { width: 100%; padding: 6px; border: 1px solid transparent; }
+.workbench-account .account-trigger[aria-current="page"] {
+  background: color-mix(in srgb, var(--n-accent) 12%, var(--n-panel));
+  border-color: color-mix(in srgb, var(--n-accent) 34%, var(--n-line));
+}
 .account-avatar {
   display: grid; place-items: center; flex: 0 0 32px; height: 32px;
   background: color-mix(in srgb, var(--n-success) 12%, var(--n-panel));
   border: 1px solid color-mix(in srgb, var(--n-success) 32%, var(--n-line));
   color: var(--n-success); border-radius: 6px; font-weight: 700;
 }
-.account-profile { display: grid; gap: 2px; min-width: 0; max-width: min(284px, 74vw); padding-block: 4px; }
-.account-profile small { font: .75rem/1.5 var(--n-mono); color: var(--n-muted); overflow-wrap: anywhere; }
+.workbench-account .account-trigger[aria-current="page"] .account-avatar {
+  background: color-mix(in srgb, var(--n-accent) 20%, var(--n-panel));
+  border-color: color-mix(in srgb, var(--n-accent) 52%, var(--n-line));
+  color: var(--n-accent);
+}
 .workbench-board { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--n-surface); }
 .workbench-heading {
   display: flex; align-items: center; min-height: var(--bar-height); padding: 14px 32px;

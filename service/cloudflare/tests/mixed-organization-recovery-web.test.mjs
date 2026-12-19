@@ -122,7 +122,7 @@ test("Chrome: logout discards the old user's batch controller and a late reply c
     await signOutFromMenu(page); await page.getByLabel("用户名", { exact: true }).waitFor();
     await page.getByLabel("用户名", { exact: true }).fill(bob.username);
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD); await button(page, "登录").click();
-    await button(page, "账号菜单").waitFor();
+    await button(page, "账户").waitFor();
     const replied = page.waitForResponse(response => /\/api\/v1\/messages\/organize$/.test(response.url())); release(); await replied;
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(writes.length, 1); assert.equal(await result(page).count(), 0);

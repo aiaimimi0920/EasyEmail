@@ -26,7 +26,7 @@ async function openSecurity(f, viewport = { width: 1440, height: 960 }) {
   await page.getByLabel("用户名", { exact: true }).fill(f.alice.username);
   await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "登录", exact: true }).click();
-  await navigateWorkbench(page, "账号安全");
+  await page.locator(".workbench-account").getByRole("button", { name: "账户", exact: true }).click();
   const panel = page.getByRole("region", { name: "外部邮箱认证", exact: true });
   await panel.waitFor();
   return { browser, page, panel };
@@ -184,7 +184,7 @@ test("Chrome: Account page modal removes category tabs and adapts every provider
     await page.getByRole("link", { name: "Synthetic Google consent" }).click();
     await page.getByText("Google 邮箱授权已保存；SMTP 发信仍须单独启用", { exact: true }).waitFor();
 
-    await navigateWorkbench(page, "账号安全");
+    await page.locator(".workbench-account").getByRole("button", { name: "账户", exact: true }).click();
     const googleItem = panel.getByRole("list", { name: "已绑定外部邮箱列表", exact: true }).locator("li", { hasText: EMAIL });
     await googleItem.getByRole("button", { name: "断开授权", exact: true }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "确认", exact: true }).click();

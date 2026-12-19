@@ -15,11 +15,12 @@ export function AccountIdentityBar({ user, naccount, onSecurity, onLogout }: {
       <span className="account-vault-text">
         <strong><bdi>{name}</bdi></strong>
         <small>{naccount ? "通过 NAccount 登录" : "NeuroMail 平台账号"}</small>
+        {naccount && name !== user.username && <small className="account-vault-id"><bdi>{user.username}</bdi></small>}
       </span>
       {user.isAdmin && <Badge tone="info">管理员</Badge>}
     </div>
     <div className="account-vault-actions">
-      {onSecurity && <Button variant="quiet" compact onClick={onSecurity}>账号安全</Button>}
+      {onSecurity && <Button variant="quiet" compact onClick={onSecurity}>账户</Button>}
       <Button variant="quiet" compact onClick={onLogout}>退出登录</Button>
     </div>
   </section>;

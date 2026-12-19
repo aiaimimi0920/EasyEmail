@@ -23,7 +23,7 @@ test("Chrome: register, cookie login, owned mailbox, one-time API key, revoke, r
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByLabel("邀请口令", { exact: true }).fill(INVITE);
     await page.getByRole("button", { name: "注册", exact: true }).click();
-    await page.getByRole("button", { name: "账号菜单", exact: true }).waitFor();
+    await page.getByRole("button", { name: "账户", exact: true }).waitFor();
     const user = await h.db.prepare("SELECT id FROM users WHERE username = 'web-alice'").first();
     await seedMailbox(h, user.id, "web-alice@example.test");
     const other = await h.register("web-bob");
