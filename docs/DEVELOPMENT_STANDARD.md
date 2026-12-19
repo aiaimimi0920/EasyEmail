@@ -167,3 +167,28 @@ A structural change is complete only when:
 - the completion report states the checker mode and does not misrepresent ratchet success as strict compliance.
 
 The rollback point immediately before this policy migration is `stable-20260903-pre-effective-lines-migration`.
+
+## 13. UI conciseness: no explanatory UI
+
+EasyEmail interfaces must communicate through clear structure, standard `@neuro/ui` controls, concise labels, meaningful placeholders, and live state badges rather than explanatory prose.
+
+### Prohibited patterns (explanatory UI)
+
+Do not introduce or keep:
+
+- **Section intro paragraphs**: descriptive `<p>` blocks under card/panel headings (`<h2>`, `<h3>`) or dialog titles (`description`) that repeat what the heading and actions already convey.
+- **Resting caveats & disclaimers**: multi-sentence notes permanently attached to idle forms, buttons, or toggles explaining what happens if you click, what will *not* happen, or reminding users not to enter the wrong password when a concise field label or placeholder suffices.
+- **Tutorial empty states**: instructional paragraphs such as "click an item on the left to read it here" or "choose a domain to generate a random address".
+- **Verbose subtitles & internal jargon**: full-sentence card descriptions or internal implementation details surfaced to end users (for example, protocol handshakes, queue isolation architecture, or RFC numbers).
+
+### Preferred replacements
+
+- Replace prose instructions with direct, unambiguous control labels and short `placeholder` hints.
+- Show status, counts, endpoints, and verification results with compact badges, key-value facts, or concise `Notice` elements only when state is active.
+- Present side effects and irreversible consequences at the moment of action inside `ConfirmDialog` (via `useConfirmation`) or an explicitly opened high-risk confirmation step.
+
+### Narrow allowed exceptions
+
+1. **Active state, error, and recovery facts**: error alerts, uncertain-write recovery instructions with idempotency keys, sync counts, timestamps, and blocking validation prompts when an action is currently prevented.
+2. **Mandatory third-party OAuth / legal disclosures**: minimal, accurate scope and data-handling disclosures required immediately before redirecting to an external OAuth provider (such as Google Gmail authorization).
+3. **Explicit high-risk confirmation steps**: one concise factual sentence inside an active confirmation dialog or address-typed destructive confirmation form.

@@ -3,6 +3,29 @@ import { test } from "node:test";
 import { accountFixture, accountAction, accountSnapshot, ok } from "./account-fixture.mjs";
 import { newKey } from "./runtime-harness.mjs";
 
+test("a stale Web session cannot read, write or sign out a different Cookie owner", async () => {
+  const a = await accountFixture(), { h, admin, alice } = a;
+  try {
+    const headers = { "x-expected-user": alice.id };
+    const key = await newKey(h, admin.cookie);
+    for (const [path, method, body] of [
+      ["/me", "GET"], ["/api-keys", "GET"], ["/admin/users", "GET"],
+      ["/api-keys", "POST", { name: "stale", scopes: ["mailboxes:read"] }],
+      ["/account/revoke-credentials", "POST", {}], ["/auth/logout", "POST"],
+    ]) {
+      const result = await h.request("/api/v1" + path, { cookie: admin.cookie, headers, method, body });
+      assert.equal(result.status, 409, path);
+      assert.equal(result.body.error.code, "session_user_changed");
+      assert.equal(result.headers.has("set-cookie"), false);
+      assert.equal(result.text.includes(admin.id) || result.text.includes(admin.username), false);
+    }
+    assert.equal(ok(await h.request("/api/v1/api-keys", { cookie: admin.cookie })).items.length, 1);
+    assert.equal(ok(await h.request("/api/v1/me", { headers, cookie: alice.cookie })).user.id, alice.id);
+    assert.equal(ok(await h.request("/api/v1/me", { headers, token: key.token })).user.id, admin.id);
+    assert.equal((await h.request("/api/v1/me", { headers })).status, 401);
+  } finally { await a.close(); }
+});
+
 test("account management is live-admin session-only, origin guarded and strictly validated", async () => {
   const a = await accountFixture(), { h, admin, alice } = a;
   try {

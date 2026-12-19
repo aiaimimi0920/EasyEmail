@@ -59,7 +59,7 @@ export async function deploymentPlan(input) {
   const value = record(input, ['version', 'accountId', 'email', 'platform', 'acceptance'], 'root');
   if (value.version !== 1 || typeof value.accountId !== 'string' || !/^[0-9a-f]{32}$/.test(value.accountId) || /^0+$/.test(value.accountId)) invalid('version/accountId');
   const e = record(value.email, ['name', 'origin', 'domains', 'database', 'sendRecipients'], 'email');
-  const p = record(value.platform, ['name', 'origin', 'database', 'inboxBucket', 'outboxBucket', 'imapEndpoints', 'smtpEndpoints', 'providerEndpointOrigins'], 'platform');
+  const p = record(value.platform, ['name', 'origin', 'database', 'inboxBucket', 'outboxBucket', 'imapEndpoints', 'smtpEndpoints', 'providerEndpointOrigins', 'enableBuiltinMailEndpoints'], 'platform');
   const email = { name: name(e.name, 'email.name'), origin: origin(e.origin, 'email.origin'), database: database(e.database, 'email.database') };
   const platform = { name: name(p.name, 'platform.name'), origin: origin(p.origin, 'platform.origin'), database: database(p.database, 'platform.database'),
     inboxBucket: name(p.inboxBucket, 'platform.inboxBucket'), outboxBucket: name(p.outboxBucket, 'platform.outboxBucket') };
@@ -71,11 +71,13 @@ export async function deploymentPlan(input) {
   if (!domains.length || domains.some(domain => typeof domain !== 'string' || !validators.validDomain(domain)) || new Set(domains).size !== domains.length) invalid('email.domains');
   if (recipients.some(address => !validators.mailAddress(address) || address !== address.toLowerCase()) || new Set(recipients).size !== recipients.length) invalid('email.sendRecipients');
   const extraOrigins = array(p.providerEndpointOrigins ?? [], 'platform.providerEndpointOrigins', 19).map(value => origin(value, 'platform.providerEndpointOrigins'));
-  const imap = array(p.imapEndpoints ?? [], 'platform.imapEndpoints', 20), smtp = array(p.smtpEndpoints ?? [], 'platform.smtpEndpoints', 20);
-  if (acceptance && (domains.some(domain => !domain.endsWith('.test')) || recipients.length || extraOrigins.length || imap.length || smtp.length)) invalid('acceptance external mail policy');
+  if (p.enableBuiltinMailEndpoints !== undefined && typeof p.enableBuiltinMailEndpoints !== 'boolean') invalid('platform.enableBuiltinMailEndpoints');
+  const imap = array(p.imapEndpoints ?? [], 'platform.imapEndpoints', 64), smtp = array(p.smtpEndpoints ?? [], 'platform.smtpEndpoints', 64);
+  if (acceptance && (domains.some(domain => !domain.endsWith('.test')) || recipients.length || extraOrigins.length || imap.length || smtp.length || p.enableBuiltinMailEndpoints)) invalid('acceptance external mail policy');
   const provider = { id: 'self', type: 'cloudflare', baseUrl: email.origin, domains: [...domains], enabled: true, sendRecipients: [...recipients], ...(recipients.length ? { sendTransport: 'binding' } : {}) };
   const vars = { APP_ORIGIN: platform.origin, PROVIDER_CONFIG: JSON.stringify([provider]), PROVIDER_ENDPOINT_ORIGINS: JSON.stringify([...new Set([email.origin, ...extraOrigins])]),
-    IMAP_ENDPOINTS: JSON.stringify(imap), SMTP_ENDPOINTS: JSON.stringify(smtp) };
+    IMAP_ENDPOINTS: JSON.stringify(imap), SMTP_ENDPOINTS: JSON.stringify(smtp),
+    ...(p.enableBuiltinMailEndpoints ? { ENABLE_BUILTIN_MAIL_ENDPOINTS: 'true' } : {}) };
   try { validators.imapEndpoints(vars); validators.smtpEndpoints(vars); validators.endpointOrigins(vars, validators.environmentConfigs(vars)); }
   catch { invalid('runtime endpoint/provider policy'); }
   const base = { account_id: value.accountId, compatibility_flags: ['nodejs_compat'], workers_dev: acceptance?.workersDev ?? false, preview_urls: false, keep_vars: false,

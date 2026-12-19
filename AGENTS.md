@@ -17,6 +17,15 @@
 - Historical desktop and workbench notes describe their original stage; they do not override this integration. Current scope and verification are recorded in `docs/cloudflare-neuro-ui.md`.
 - Use `ConfirmationProvider` and owner-scoped `useConfirmation` for asynchronous business confirmation. Declare the identity/draft scope, await the boolean result and recheck mutable operation guards before continuing. Keep external-link opening in a direct standard-dialog click callback so browser user activation is preserved. Do not reintroduce `window.confirm` or treat Promises as booleans.
 
+## No explanatory UI
+
+- Interfaces must be self-evident through layout, hierarchy, headings, concise control labels, placeholders, and state badges — not explained with prose.
+- Do not add introductory paragraphs, usage tutorials, behavioral caveats, or policy recaps under panel/section headings (`<h2>`, `<h3>`), inside dialogs (`description`), or beneath idle inputs and buttons.
+- Keep card/button subtitles optional and scannable (short domain/provider tags or concise noun phrases), never multi-clause sentences or internal protocol/architecture jargon.
+- Keep empty states factual and brief (e.g., `暂无邮件`, `选择一封邮件`) without instructions telling users where or how to click.
+- Surface irreversible-action risks and side effects only at the moment of action inside `ConfirmDialog` or an active high-risk confirmation form, never as permanent background lectures on resting screens.
+- Narrow exceptions: active errors/recovery prompts (`Notice role="alert"`, idempotency keys, live state facts) and mandatory external OAuth/legal scope disclosures immediately preceding third-party consent (kept as concise as compliant). See `docs/DEVELOPMENT_STANDARD.md` section 13.
+
 ## Effective code lines
 
 - Effective lines exclude blank lines, comment-only lines, and lines wholly inside multiline comments.

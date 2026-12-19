@@ -8,8 +8,7 @@ import { openGoogleConsent } from "./google-oauth-return";
 
 export function GmailPermissions() {
   return <>
-    <p>IMAP/SMTP 需要完整 Gmail 权限，包括读取、撰写、发送、修改和永久删除邮件。不申请云盘或通讯录权限。发信需另行启用。</p>
-    <p>本站加密保存授权凭据。同步后，邮件和附件会保存在服务器上，供聚合阅读与搜索。断开不会清除已同步的副本。</p>
+    <p>需完整 Gmail 权限（读写、发送与永久删除；不含云盘与通讯录）。凭据加密保存，同步副本存服务器，发信须另行启用。</p>
     <div className="nm-links"><a href="/privacy" target="_blank" rel="noopener noreferrer">隐私政策</a>
       <a href="/terms" target="_blank" rel="noopener noreferrer">服务条款</a></div>
   </>;
@@ -70,7 +69,7 @@ export function GoogleAuthorization<A extends Omit<NormalAccount, "deleted">>({ 
   }
   const confirm = useConfirmation([scope, account.id, account.revision, disabled, pending]);
   return <section aria-label="Google 邮箱授权"><h3>Google 授权</h3>
-    {migrating ? <p>选择同一 Gmail 地址完成授权后才替换旧凭据，已同步的邮件会保留。取消不会影响原连接。确认同步正常后，请在 Google 账号中撤销旧应用密码。</p>
+    {migrating ? <p>授权同一 Gmail 地址后将替换旧凭据，已同步邮件保留。</p>
       : <p>{({ active: "已保存 Google 授权", reauthorize: "需要重新授权", disconnected: "已断开", not_authorized: "尚未授权" }[status] ?? "授权状态待确认")}；无需提供 Google 密码</p>}
     {statusError && <div>
       <Notice role="alert" tone="danger">暂时无法读取授权状态：{statusError}</Notice>

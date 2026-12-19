@@ -115,9 +115,7 @@ export function MailAiAssistantPanel({
         </Notice>
       ) : (
         <div>
-          <p>
-            仅处理这封邮件的可见正文（约 {localGuard.preview.charCount} 字符），可按设置包含主题。自动脱敏不能识别所有敏感信息。
-          </p>
+          <small>可见正文约 {localGuard.preview.charCount} 字符</small>
           <Checkbox
             checked={consentChecked}
             disabled={pending}

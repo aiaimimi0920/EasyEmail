@@ -54,8 +54,9 @@ test('optional native sending couples the same explicit destinations to both ser
 test('deployment endpoint validation reuses the production IMAP, SMTP, OAuth and provider policy rather than accepting permissive JSON', async () => {
   const value = deploymentFixture(); value.platform.imapEndpoints = [{ id: 'gmail', label: 'Google IMAP', hostname: 'imap.gmail.com', port: 993, authentication: 'google-oauth2' }];
   value.platform.smtpEndpoints = [{ id: 'gmail', label: 'Google SMTP', hostname: 'smtp.gmail.com', port: 587, security: 'starttls', authentication: 'google-oauth2', recipients: ['recipient@example.com'] }];
-  value.platform.providerEndpointOrigins = ['https://provider.example.com']; const plan = await deploymentPlan(value);
+  value.platform.providerEndpointOrigins = ['https://provider.example.com']; value.platform.enableBuiltinMailEndpoints = true; const plan = await deploymentPlan(value);
   assert.deepEqual(JSON.parse(plan.platform.vars.IMAP_ENDPOINTS), value.platform.imapEndpoints);
+  assert.equal(plan.platform.vars.ENABLE_BUILTIN_MAIL_ENDPOINTS, 'true');
   assert.deepEqual(plan.optionalSecrets.platform, ['REGISTRATION_TOKEN', 'GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET']);
   value.platform.imapEndpoints[0].hostname = 'private.internal'; await assert.rejects(deploymentPlan(value));
   value.platform.imapEndpoints = []; value.platform.smtpEndpoints[0].port = 25; await assert.rejects(deploymentPlan(value));
@@ -97,6 +98,7 @@ test('isolated acceptance rejects production names, mismatched workers.dev origi
     v => { v.email.sendRecipients = ['recipient@example.com']; },
     v => { v.platform.providerEndpointOrigins = ['https://provider.example.com']; },
     v => { v.platform.imapEndpoints = [{ id: 'imap', label: 'IMAP', hostname: 'imap.example.com', port: 993 }]; },
+    v => { v.platform.enableBuiltinMailEndpoints = true; },
     v => { v.platform.smtpEndpoints = [{ id: 'smtp', label: 'SMTP', hostname: 'smtp.example.com', port: 465, security: 'tls', recipients: ['recipient@example.com'] }]; }];
   for (const change of invalid) {
     const value = acceptanceDeploymentFixture(); change(value);

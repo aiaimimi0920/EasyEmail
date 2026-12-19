@@ -2,7 +2,6 @@
 .account-vault {
   min-width: 0;
   border: 1px solid var(--n-line);
-  background: var(--n-surface);
   border-radius: var(--n-radius-panel, 8px);
 }
 .account-identity-bar {
@@ -11,22 +10,35 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 0 0 12px;
-  padding: 10px 12px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  background: var(--n-panel);
+  box-shadow: var(--n-shadow);
 }
 .account-identity-person {
   display: flex;
   min-width: 0;
   flex: 1 1 12rem;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+}
+.account-identity-bar .account-vault-avatar {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--n-success) 12%, var(--n-surface));
+  border-color: color-mix(in srgb, var(--n-success) 32%, var(--n-line));
+  color: var(--n-success);
+  font-weight: 700;
 }
 .account-vault {
   display: flex;
   flex-direction: column;
   align-self: start;
-  gap: 8px;
-  padding: 10px;
+  gap: 10px;
+  padding: 12px;
+  background: var(--n-surface);
 }
 .account-vault-header,
 .account-vault-actions {
@@ -76,8 +88,10 @@
 }
 .account-vault-header h3 small { display: inline; margin: 0 0 0 4px; }
 .ee-ui .account-vault-row[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--n-yellow) 60%, transparent);
-  background: color-mix(in srgb, var(--n-yellow) 9%, var(--n-control));
+  color: var(--n-text);
+  border-color: var(--n-signal-line);
+  background: var(--n-signal-soft);
+  box-shadow: inset 3px 0 var(--n-signal);
 }
 .account-vault-avatar {
   display: inline-grid;

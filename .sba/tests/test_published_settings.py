@@ -107,10 +107,12 @@ class PublishedSettingsTests(unittest.TestCase):
                      authentication='google-oauth2', recipients=['*']),
                 dict(id='gmail', label='Gmail', hostname='smtp.gmail.com', port=465, security='tls',
                      authentication='password', recipients=['*'])])
+            self.assertIs(platform['enableBuiltinMailEndpoints'], True)
             self.assertEqual(config['settings']['smtpEndpoints'], [])
             self.assertEqual(config['settings']['imapEndpoints'], [])
             config['platform']['name'] = 'another-platform'
             self.assertEqual(descriptor(config)['platform']['imapEndpoints'], [])
+            self.assertNotIn('enableBuiltinMailEndpoints', descriptor(config)['platform'])
             config['settings']['imapEndpoints'] = [{'id': 'existing'}]
             self.assertEqual(descriptor(config)['platform']['imapEndpoints'], [{'id': 'existing'}])
         with patch('configuration.GMAIL_INSTANCE_DIGEST', digest(configuration())):
@@ -121,6 +123,7 @@ class PublishedSettingsTests(unittest.TestCase):
         config, root, api, workers, domains = fixture
         args = self.arguments(fixture)
         previous = {'applicationVersion': '1.0.25', 'sourceSha': '1ac706437434e9b298a6de1a07b8737e473877dd'}
+        release_1045 = {'applicationVersion': '1.0.45', 'sourceSha': 'c55deda20341a214778d63ea553ef85bd1ca8f53'}
         path = root / 'publish/platform/wrangler.json'
         expected = json.loads(path.read_text(encoding='utf8'))
         rows = api.rows['/workers/scripts/' + config['platform']['name'] + '/settings']['bindings']
@@ -133,6 +136,7 @@ class PublishedSettingsTests(unittest.TestCase):
             expected['vars']['IMAP_ENDPOINTS'] = target
             sending = json.dumps(descriptor(config)['platform']['smtpEndpoints'], separators=(',', ':'))
             expected['vars']['SMTP_ENDPOINTS'] = sending
+            expected['vars']['ENABLE_BUILTIN_MAIL_ENDPOINTS'] = 'true'
             path.write_text(json.dumps(expected), encoding='utf8')
             verify_settings(*args, previous=previous)
             for other in (None, {**previous, 'sourceSha': 'a' * 40}, {**previous, 'applicationVersion': '1.0.26'}):
@@ -147,11 +151,20 @@ class PublishedSettingsTests(unittest.TestCase):
             with self.assertRaises(DeploymentError):
                 verify_settings(*args)
             smtp['text'] = sending
+            verify_settings(*args, previous=release_1045)
+            with self.assertRaises(DeploymentError):
+                verify_settings(*args, previous={**release_1045, 'sourceSha': '0' * 40})
+            with self.assertRaises(DeploymentError):
+                verify_settings(*args)
+            rows.append(dict(name='ENABLE_BUILTIN_MAIL_ENDPOINTS', type='plain_text', text='true'))
             verify_settings(*args)
+            with self.assertRaises(DeploymentError):
+                verify_settings(*args, previous=release_1045)
             with self.assertRaises(DeploymentError):
                 verify_settings(*args, previous=oauth_release)
             with self.assertRaises(DeploymentError):
                 verify_settings(*args, previous=previous)
+            rows.pop()
             binding['text'] = '[{"id":"unexpected"}]'
             for old in (None, previous):
                 with self.assertRaises(DeploymentError):

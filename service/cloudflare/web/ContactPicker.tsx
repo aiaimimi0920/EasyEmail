@@ -8,7 +8,7 @@ export function ContactPicker({ visible, disabled, onPick }: { visible: boolean;
   const [target, setTarget] = useState<RecipientTarget>("to");
   const list = useContacts(visible && opened), contact = list.page?.items.find(item => item.id === selected);
   return <section aria-label="写信联系人">
-    <Button type="button" disabled={disabled} onClick={() => { setOpened(value => !value); list.refresh(); }} variant="quiet" wrap>从联系人选择</Button>
+    <Button type="button" disabled={disabled} onClick={() => { setOpened(value => !value); list.refresh(); }} variant="secondary" compact wrap>从联系人选择</Button>
     {opened && <>
       <form className="row" onSubmit={event => { event.preventDefault(); setSelected(""); list.search(query); }}>
         <Field label="查找收件联系人"><Input disabled={disabled} value={query} maxLength={160} onChange={event => setQuery(event.target.value)} /></Field>

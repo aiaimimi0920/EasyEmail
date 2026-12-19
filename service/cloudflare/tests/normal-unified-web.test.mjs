@@ -43,7 +43,9 @@ test("Chrome: unified ordinary search opens the protected reader, exact download
       await region.getByLabel("搜索缓存邮件", { exact: true }).fill(search); await region.getByRole("button", { name: "搜索邮件", exact: true }).click();
       await region.getByRole("button", { name: search === "742951" ? "收件验收" : "attachments", exact: true }).click();
       detail = region.getByRole("region", { name: "普通邮件详情", exact: true });
+      const request = page.waitForRequest(r => /\/(?:raw|attachments\/0)$/.test(r.url()));
       const event = page.waitForEvent("download"); await detail.getByRole("button", { name: button, exact: true }).click();
+      assert.equal((await request).headers()["x-expected-user"], t.alice.id);
       const download = await event, target = path.join(t.h.directory, filename); phase(`download event ${filename}`);
       await download.saveAs(target); phase(`saved ${filename}`); assert.deepEqual(await readFile(target), Buffer.from(expected)); phase(`bytes verified ${filename}`);
     }

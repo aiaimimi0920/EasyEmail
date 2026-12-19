@@ -5,10 +5,17 @@
   gap: 12px;
   margin-bottom: 16px;
 }
+.compose-identity:has(.n-field) {
+  padding: 12px 16px;
+  border: 1px solid var(--n-line);
+  border-radius: 8px;
+  background: var(--n-panel);
+  box-shadow: var(--n-shadow);
+}
 .compose-identity .n-field { flex: 0 1 400px; max-width: 100%; }
 .compose-identity small, .personal-editor > small, .compose-editor > small { color: var(--n-muted); }
 .compose-setup { align-items: center; }
-[data-view="outgoing"] .workbench-content > .normal-accounts { padding: 0; background: transparent; }
+[data-view="outgoing"] .workbench-content > .normal-accounts { padding: 0; background: transparent; border: 0; box-shadow: none; }
 [data-view="outgoing"] .normal-accounts > div > section { margin: 0; }
 .personal-compose {
   display: grid;
@@ -18,11 +25,16 @@
 }
 .personal-editor { min-width: 0; }
 .personal-compose .personal-editor {
-  border-radius: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--n-line);
+  box-shadow: var(--n-shadow);
   padding: clamp(16px, 2vw, 28px);
-  background: var(--n-control);
+  background: var(--n-panel);
 }
-.personal-compose .compose-library > .card { margin-top: 0; padding: 18px; border: 0; box-shadow: none; background: var(--n-control); }
+.personal-compose .compose-library > .card {
+  margin-top: 0; padding: 18px;
+  border: 1px solid var(--n-line); box-shadow: var(--n-shadow); background: var(--n-panel);
+}
 .personal-compose .compose-library h2 { font-size: 1rem; }
 .personal-compose .reply-origin { font-size: .8125rem; color: var(--n-muted); }
 .personal-compose .personal-editor > .row { margin: 0 0 12px; }

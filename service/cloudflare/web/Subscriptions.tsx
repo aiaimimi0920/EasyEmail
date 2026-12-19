@@ -38,14 +38,13 @@ export function Subscriptions({ visible, onCompose }: { visible: boolean; onComp
       <Button disabled={list.pending || action.locked} variant="primary" type="submit" wrap>搜索订阅</Button>
       <Button type="button" disabled={list.pending || action.locked} onClick={event => focus.read(event.currentTarget, 0, refresh)} variant="quiet" wrap>刷新订阅</Button>
     </form>
-    <small>隐藏仅影响平台列表，不会停止收件或代为退订。</small>
     {action.error && <Notice role="alert" tone="danger">{action.error}</Notice>}
     {action.attempt && <p>订阅操作键：<code data-testid="subscription-operation-key">{action.attempt.key}</code></p>}
     {action.locked && !action.pending && <Button onClick={() => action.submit()} wrap>核对原订阅操作</Button>}
     {action.locked && !action.pending && <Button onClick={() => action.submit(undefined, true)} wrap>只读核对原订阅操作</Button>}
     <div className="subscription-list" ref={focus.containerRef} tabIndex={-1} role="group" aria-label="订阅列表">
     {list.error && <Notice role="alert" tone="danger">{list.error}</Notice>}
-    {(list.pending || !list.error || !!list.page?.items.length) && <Notice role="status" tone="info">{list.pending ? "读取订阅…" : `已加载 ${list.page?.items.length ?? 0} 个订阅`}</Notice>}
+    {(list.pending || !list.error || !!list.page?.items.length) && <small className="list-count" role="status">{list.pending ? "读取订阅…" : `已加载 ${list.page?.items.length ?? 0} 个订阅`}</small>}
     <ul>{list.page?.items.map(row => <li key={subscriptionIdentity(row)}><div>
       <Button data-subscription-open type="button" disabled={list.pending} aria-pressed={!!selected && subscriptionIdentity(row) === subscriptionIdentity(selected)}
         onClick={() => setSelected(row)} variant="quiet" wrap>查看订阅 {row.name}</Button>

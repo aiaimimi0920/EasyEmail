@@ -56,6 +56,7 @@ test("Chrome: Gmail fallback is explicit, encrypted and SMTP is separate, no aut
     assert.equal(f.calls.length + f.opens.length, 0);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
     await navigateWorkbench(page, "账号安全");
+    await page.getByRole("button", { name: "数据与隐私", exact: true }).click();
     await page.getByRole("button", { name: "申请清理 Google 邮件数据" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "确认", exact: true }).click();
     await page.getByText(/已提交，等待受理/).waitFor();

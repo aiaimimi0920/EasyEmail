@@ -1,4 +1,5 @@
-import { api, ApiError, type User } from "./api";
+import { api, ApiError, verifyLogin, type User } from "./api";
+import { pinSession } from "./session-transport";
 
 export interface NaccountAuthConfig {
   mode: "naccount";
@@ -151,6 +152,7 @@ export function completeNaccountReturn(config: NaccountAuthConfig): Promise<User
       || !Number.isFinite(stored.createdAt)) {
       throw new ApiError(400, "invalid_naccount_callback");
     }
+    if (stored.bindToUserId !== undefined) pinSession(stored.bindToUserId);
     const age = Date.now() - stored.createdAt;
     if (age < -5_000 || age > MAX_TRANSACTION_AGE_MS) {
       throw new ApiError(400, "naccount_login_expired");
@@ -161,13 +163,13 @@ export function completeNaccountReturn(config: NaccountAuthConfig): Promise<User
     if (current.iss !== null && current.iss !== config.issuer) {
       throw new ApiError(400, "invalid_naccount_callback");
     }
-    await api<{ user: User }>("/auth/naccount/complete", "POST", {
+    const login = await api<{ user: User }>("/auth/naccount/complete", "POST", {
       code: current.code,
       codeVerifier: stored.verifier,
       redirectUri: config.redirectUri,
       ...(stored.bindToUserId ? { bindToUserId: stored.bindToUserId, consent: true } : {}),
     });
-    return (await api<{ user: User }>("/me")).user;
+    return verifyLogin(login.user);
   })();
   return completionAttempt;
 }

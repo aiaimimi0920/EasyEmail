@@ -24,11 +24,11 @@ export function MessageLifecycle({ path, id, trashed, onRemoved }: {
     finally { busy.current = false; if (active.current) setPending(false); }
   }
   const confirm = useConfirmation([path, id, trashed, pending]);
-  return <section aria-label="邮件生命周期">
+  return <section className="message-lifecycle" aria-label="邮件生命周期">
     <div className="row">{trashed ? <>
-      <Button disabled={pending} onClick={() => change("restore")} variant="quiet" wrap>恢复平台邮件</Button>
-      <Button disabled={pending} onClick={() => change("purge")} variant="quiet" wrap>永久清除平台缓存</Button>
-    </> : <Button disabled={pending} onClick={() => change("trash")} variant="quiet" wrap>移到平台回收站</Button>}</div>
+      <Button disabled={pending} onClick={() => change("restore")} variant="secondary" compact wrap>恢复平台邮件</Button>
+      <Button disabled={pending} onClick={() => change("purge")} variant="danger" compact wrap>永久清除平台缓存</Button>
+    </> : <Button disabled={pending} onClick={() => change("trash")} variant="danger" compact wrap>移到平台回收站</Button>}</div>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
   </section>;
 }

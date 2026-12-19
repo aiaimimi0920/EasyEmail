@@ -91,12 +91,17 @@ export function AggregateInbox({ onCompose, visible, onMailboxes }: { onCompose:
           <IconButton type="submit" label="搜索邮件" variant="quiet"><Icon name="search" /></IconButton>
           <Button type="button" aria-expanded={expanded} aria-controls="advanced-filters inbox-managers"
             aria-label={expanded ? '收起筛选' : '更多筛选'} variant="quiet" onClick={() => setExpanded(!expanded)}>
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
             {expanded ? '收起筛选' : '筛选'}{filterCount > 0 && ` · ${filterCount}`}
           </Button>
         </div>
         <div className="inbox-quick">
-          <Button type="button" variant="quiet" aria-pressed={criteria.get('isRead') === 'false'} onClick={() => toggle("isRead", "false")}>未读</Button>
-          <Button type="button" variant="quiet" aria-pressed={criteria.get('starred') === 'true'} onClick={() => toggle("starred", "true")}>星标</Button>
+          <Button type="button" variant="quiet" aria-pressed={criteria.get('isRead') === 'false'} onClick={() => toggle("isRead", "false")}>
+            <span className="inbox-unread-dot" aria-hidden="true" />未读
+          </Button>
+          <Button type="button" variant="quiet" aria-pressed={criteria.get('starred') === 'true'} onClick={() => toggle("starred", "true")}>
+            <Icon name="star" />星标
+          </Button>
           {(query !== initialQuery || expanded) && <Button type="button" variant="quiet" onClick={() => {
             form.current?.reset(); setFolder("inbox"); setSources("all"); setQuery(initialQuery);
           }}>清除筛选</Button>}

@@ -11,6 +11,7 @@ export interface Env {
   MAILBOX_KEYRING?: string;
   IMAP_ENDPOINTS?: string;
   SMTP_ENDPOINTS?: string;
+  ENABLE_BUILTIN_MAIL_ENDPOINTS?: string;
   GOOGLE_OAUTH_CLIENT_ID?: string;
   GOOGLE_OAUTH_CLIENT_SECRET?: string;
   NACCOUNT_CONFIG?: string;

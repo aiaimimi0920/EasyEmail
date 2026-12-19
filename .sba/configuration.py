@@ -106,6 +106,7 @@ def descriptor(value):
         # OAuth remains first; ordinary users can explicitly opt into app passwords for each protocol.
         result['platform']['imapEndpoints'] = [GMAIL_OAUTH.copy(), GMAIL_IMAP.copy()]
         result['platform']['smtpEndpoints'] = copy.deepcopy([GMAIL_SMTP, GMAIL_APP_SMTP])
+        result['platform']['enableBuiltinMailEndpoints'] = True
     return result
 
 

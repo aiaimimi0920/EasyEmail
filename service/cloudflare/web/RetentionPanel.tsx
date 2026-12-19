@@ -73,8 +73,8 @@ export function RetentionPanel({ visible }: { visible: boolean }) {
   }
 
   const confirm = useConfirmation([state?.revision, draft, preview, locked, visible]);
-  return <Panel className="card" aria-label="数据保留"><h2>数据保留</h2>
-    <Button disabled={pending || locked} onClick={() => setRefresh((value) => value + 1)} variant="quiet" wrap>刷新保留策略</Button>
+  return <Panel className="card" aria-label="数据保留"><div className="card-header"><h2>数据保留</h2>
+    <Button disabled={pending || locked} onClick={() => setRefresh((value) => value + 1)} variant="quiet" compact wrap>刷新保留策略</Button></div>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}{status && <Notice role="status" tone="info">{status}</Notice>}
     {state && draft && <>
       <p>策略版本：{state.revision} · {state.policy.enabled ? "自动保留已启用" : "自动保留已关闭"}</p>
@@ -83,7 +83,6 @@ export function RetentionPanel({ visible }: { visible: boolean }) {
         <fieldset disabled={pending || locked}>
           <Checkbox checked={draft.enabled} onChange={(event) => update({ enabled: event.target.checked })} label="启用自动保留策略" />
           <div className="row">{Object.entries(retentionFields).map(([key, label]) => <Field key={key} label={label}><Input type="number" min="0" max="3650" step="1" required value={Number.isNaN(draft[key as keyof typeof retentionFields]) ? "" : draft[key as keyof typeof retentionFields]} onChange={(event) => update({ [key]: event.target.value === "" ? NaN : Number(event.target.value) })} /></Field>)}</div>
-          <p>0 表示不自动清理。邮箱期限仅用于新分配；关闭策略不延长已设期限。仅影响平台数据，不删除上游资源；缓存清除不可恢复。</p>
           <div className="row"><Button type="button" onClick={() => action(inspect)} variant="quiet" wrap>预览保留影响</Button>
             <Button disabled={!changed || !preview} type="submit" wrap>保存保留策略</Button></div>
         </fieldset>

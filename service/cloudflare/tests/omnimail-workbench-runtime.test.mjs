@@ -10,16 +10,36 @@ const KEYRING = JSON.stringify({
 });
 
 test("Cloudflare Omnimail workbench routes: presets, PrivacyGuard BYOK vault, rules Dry-Run, contact merge/vCard, and ICS RSVP", async () => {
-  const h = await createHarness({ MAILBOX_KEYRING: KEYRING });
+  const h = await createHarness({ MAILBOX_KEYRING: KEYRING, ENABLE_BUILTIN_MAIL_ENDPOINTS: "true" });
   try {
     const user = await h.register("omnimail-alice");
 
     // 1. Provider presets catalog (excludes desktop-only muse_agent)
     const presetsRes = await h.request("/api/v1/normal-accounts/presets", { cookie: user.cookie });
     assert.equal(presetsRes.status, 200);
-    assert.ok(presetsRes.body.items.some((p) => p.id === "linuxdo"));
+    assert.ok(presetsRes.body.items.some((p) => p.id === "fastmail"));
+    assert.ok(presetsRes.body.items.some((p) => p.id === "sina"));
     assert.ok(presetsRes.body.items.some((p) => p.id === "tencent_exmail"));
+    assert.ok(presetsRes.body.items.some((p) => p.id === "mailcom"));
+    assert.ok(presetsRes.body.items.some((p) => p.id === "infomaniak"));
+    assert.ok(presetsRes.body.items.some((p) => p.id === "agentmail"));
+    assert.ok(presetsRes.body.items.some((p) => p.id === "mailslurp"));
+    assert.ok(presetsRes.body.items.some((p) => p.id === "hostinger_agent"));
+    assert.ok(presetsRes.body.items.some((p) => p.id === "migadu"));
+    assert.ok(presetsRes.body.items.some((p) => p.id === "purelymail"));
+    assert.ok(presetsRes.body.items.some((p) => p.id === "workbuddy_agent"));
+    assert.ok(presetsRes.body.items.some((p) => p.id === "clawemail_agent"));
+    assert.equal(presetsRes.body.items.some((p) => p.id === "linuxdo"), false);
     assert.equal(presetsRes.body.items.some((p) => p.id === "muse_agent"), false);
+
+    // 1b. Built-in canonical IMAP endpoints exposed when ENABLE_BUILTIN_MAIL_ENDPOINTS=true
+    const epRes = await h.request("/api/v1/normal-accounts/endpoints", { cookie: user.cookie });
+    assert.equal(epRes.status, 200);
+    assert.ok(epRes.body.items.length >= 45);
+    assert.ok(epRes.body.items.some((ep) => ep.hostname === "imap.agentmail.to"));
+    assert.ok(epRes.body.items.some((ep) => ep.hostname === "mailslurpimap.click"));
+    assert.ok(epRes.body.items.some((ep) => ep.hostname === "imap.hostinger.com"));
+    assert.ok(epRes.body.items.some((ep) => ep.hostname === "mail.infomaniak.com"));
 
     // 2. Encrypted BYOK AI config + PrivacyGuard OTP hard-block before network call
     const saveAi = await h.request("/api/v1/ai/config", {

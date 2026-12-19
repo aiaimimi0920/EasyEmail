@@ -1,4 +1,6 @@
-import { api, ApiError, type Attachment, type Page, type MessageSummary } from "./api";
+import { api, type Attachment, type Page, type MessageSummary } from "./api";
+import { sessionFetch } from "./session-transport";
+import { downloadBlob } from "./download-blob";
 
 export interface NormalMailSummary {
   id: string; accountId: string; epochId: string; uid: number; sender: string; recipient: string; subject: string;
@@ -27,12 +29,9 @@ export const normalMessages = (id: string, cursor = "", signal?: AbortSignal, fo
   `${normalInboxPath(id)}${serverFolderId ? `/server-folders/${serverFolderId}` : ""}/messages?${serverFolderId ? "limit=20" : `folder=${folder}${folderId ? `&folderId=${encodeURIComponent(folderId)}` : ""}`}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
   "GET", undefined, undefined, signal);
 export async function downloadNormalRaw(path: string, signal: AbortSignal) {
-  const response = await fetch(`/api/v1${path}/raw`, { credentials: "same-origin", redirect: "error", cache: "no-store", signal });
-  if (!response.ok) { const value = await response.json(); throw new ApiError(response.status, value.error?.code ?? "request_failed"); }
+  const response = await sessionFetch(`${path}/raw`, { signal });
   if (response.headers.get("content-type") !== "application/octet-stream" || Number(response.headers.get("content-length")) > 2097152) throw new Error("invalid raw response");
   const blob = await response.blob(); if (signal.aborted) return;
   if (blob.size > 2097152 || blob.size !== Number(response.headers.get("content-length"))) throw new Error("invalid raw size");
-  const url = URL.createObjectURL(blob), link = document.createElement("a");
-  try { link.href = url; link.download = "message.eml"; link.hidden = true; document.body.append(link); link.click(); }
-  finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  downloadBlob(blob, "message.eml");
 }

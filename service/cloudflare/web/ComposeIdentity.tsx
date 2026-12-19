@@ -43,7 +43,7 @@ export function ComposeIdentity({ state, identity, locked, canChange, manage }: 
     </Field>}
     {page?.nextCursor && <Button variant="quiet" disabled={state.pending || state.unconfirmed} onClick={() => void state.more()}>加载更多邮箱</Button>}
     {page && !rows.length && !selected && !page.nextCursor && !directoryError &&
-      <Button variant="quiet" onClick={manage}>添加个人邮箱</Button>}
+      <Button variant="secondary" compact onClick={manage}>添加个人邮箱</Button>}
     {directoryError ? <Notice role="alert" tone="danger">发件邮箱读取失败：{directoryError}
       <Button variant="quiet" onClick={state.retryDirectory}>重试读取邮箱</Button></Notice>
       : !page && !selected && <small role="status">正在读取发件邮箱…</small>}

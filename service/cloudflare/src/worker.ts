@@ -71,6 +71,10 @@ async function route(request: Request, env: Env): Promise<Response> {
   const mailboxMatch = /^\/api\/v1\/mailboxes\/([0-9a-f-]{36})$/.exec(path);
   if (!known.includes(path) && !keyMatch && !mailboxMatch && !isMailPath(path) && !isAdminPath(path) && !isDraftPath(path) && !isOrganizationPath(path) && !isContactPath(path) && !isConversationPath(path) && !isSubscriptionPath(path) && !isOutboxPath(path) && !isSendJobPath(path) && !isNormalAccountPath(path) && !isNormalSendPath(path) && !isNormalSendJobPath(path) && !isGoogleOAuthPath(path) && !isAgentServicePath(path) && !isAgentAccountPath(path) && !isAgentSmtpPath(path) && !isAgentTaskPath(path) && !isAgentInboxPath(path) && !isAgentReviewPath(path) && !isAgentThreadPath(path) && !isAgentInboundPath(path) && !isAgentFollowupPath(path) && !isAutoInboxPath(path) && !isAiGatewayPath(path) && !isWorkBuddyPath(path) && !isInboxRulesPath(path) && !isContactToolsPath(path) && !isCalendarPath(path)) throw new HttpError(404, "not_found");
   const identity = await authenticate(request, env);
+  // The tab's owner is only a precondition. Never use it to authenticate or choose a user.
+  const expected = request.headers.get("x-expected-user");
+  if (identity.kind === "session" && expected !== null && expected !== identity.userId)
+    throw new HttpError(409, "session_user_changed");
   await rateLimit(env, "api-user", identity.userId, 120);
   if (path === "/api/v1/account/data-request" || path === "/api/v1/admin/data-requests")
     return mailDataRequest(request, env, identity, path === "/api/v1/admin/data-requests");

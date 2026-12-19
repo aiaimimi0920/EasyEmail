@@ -30,6 +30,14 @@
 
 1.0.42 个人邮箱回复时按 [RFC 5322 §3.6.4](https://www.rfc-editor.org/rfc/rfc5322#section-3.6.4) 识别原信标识外围的空白及注释，保留原有 ASCII 标识子集。注释内的标识不进入回复，原信标识缺失、重复、畸形或超限时不附会话头。用 `tests/normal-reply-boundaries.test.mjs` 验证原信、父邮件回退、折行、嵌套和异常输入；实际外域客户端能否归入同一会话仍需实测。
 
+## 同浏览器多标签页（1.0.44）
+
+新工作台将已核对的账号固定到当前页面。带 Cookie 的工作台请求以 `x-expected-user` 声明预期账号；服务端先鉴权，再校验是否一致。这个值不能作为身份凭据。登录回执与随后读取的账号必须相同，附件、原信和上传也要校验。已打开的旧版本页面需要重新加载。
+
+标签页间只通知重新核对，不传递个人信息。浏览器支持 Web Locks 时，登录与退出等改写 Cookie 的请求串行。恢复页面或返回前台时会尝试复核。确认换号或失效后关闭原工作台与待确认操作，取消仍在等待的请求；已提交的发信等操作可能已经执行，必须回到原账号核对，不能直接重发。**换号前请先保存草稿**，未保存的编辑不会跨账号恢复。网络中断、冻结后台标签或不支持广播时，页面可能在下一次成功核对前仍显示旧内容；共享设备应退出并关闭所有标签。
+
+用 `tests/account-security.test.mjs`、`tests/session-isolation-web.test.mjs`、`tests/naccount-callback.test.mjs`、`tests/normal-unified-web.test.mjs`、`tests/normal-attachments-web.test.mjs` 验证合成账号、桌面与移动视口、授权回执、下载及上传。真实移动浏览器的后台回收、跨站登录与返回仍需实测。
+
 ## 按需使用 AI
 
 - 1.0.34：`tests/privacy-controls.test.mjs` 和 `tests/omnimail-workbench-web.test.mjs` 验证切换服务不复用原密钥，测试只发送固定文本、模型名和认证密钥，取消不请求，跳转不跟随。模拟已审核接收端验证不外发验证码、不包含关闭的主题、正文中的邮箱地址经脱敏。未在生产增配接收端。

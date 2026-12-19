@@ -60,31 +60,27 @@ test("Chrome: account administration confirms/cancels, refreshes conflicts, bloc
   } finally { release?.(); await browser?.close(); await h.close(); }
 });
 
-test("Chrome: password change validates confirmation, clears account UI and Cookie and requires the new password", { timeout: 60000 }, async () => {
+test("Chrome: Account page shows platform identity bar and logout clears account UI and Cookie", { timeout: 60000 }, async () => {
   const h = await createHarness({}, true);
   let browser;
   try {
-    const user = await h.register("web-password-alice"), key = await newKey(h, user.cookie);
+    const user = await h.register("web-password-alice");
     browser = await chromium.launch({ executablePath: process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
     const page = await browser.newPage(); page.setDefaultTimeout(10000);
     await signIn(page, h, user.username);
+    const browserCookie = (await page.context().cookies()).find((cookie) => cookie.name === "__Host-ee_session");
+    assert.ok(browserCookie);
     await navigateWorkbench(page, "账号安全");
     const panel = page.getByRole("region", { name: "账号安全", exact: true });
-    const next = "Browser-new-password-8472625";
-    await panel.getByLabel("当前密码", { exact: true }).fill(PASSWORD);
-    await panel.getByLabel("新密码", { exact: true }).fill(next);
-    await panel.getByLabel("确认新密码", { exact: true }).fill("Browser-wrong-password-123");
-    await panel.getByRole("button", { name: "修改密码并退出所有设备", exact: true }).click();
-    await panel.getByRole("alert").filter({ hasText: "两次新密码不一致" }).waitFor();
-    await panel.getByLabel("确认新密码", { exact: true }).fill(next);
-    await panel.getByRole("button", { name: "修改密码并退出所有设备", exact: true }).click();
+    const identity = panel.getByRole("region", { name: "当前登录身份", exact: true });
+    await identity.getByText(user.username, { exact: true }).waitFor();
+    assert.equal(await panel.getByLabel("当前密码", { exact: true }).count(), 0);
+    await identity.getByRole("button", { name: "退出登录", exact: true }).click();
     await page.getByRole("button", { name: "登录", exact: true }).waitFor();
     assert.equal(await page.getByRole("region", { name: "账号安全" }).count(), 0);
     assert.equal((await page.context().cookies()).some((cookie) => cookie.name === "__Host-ee_session"), false);
-    assert.equal((await h.request("/api/v1/me", { cookie: user.cookie })).status, 401);
-    assert.equal((await h.request("/api/v1/me", { token: key.token })).status, 401);
-    await signIn(page, h, user.username, next);
+    assert.equal((await h.request("/api/v1/me", { cookie: `${browserCookie.name}=${browserCookie.value}` })).status, 401);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
-    await page.screenshot({ path: path.join(h.directory, "account-password-complete.png"), fullPage: true });
+    await page.screenshot({ path: path.join(h.directory, "account-identity-logout.png"), fullPage: true });
   } finally { await browser?.close(); await h.close(); }
 });

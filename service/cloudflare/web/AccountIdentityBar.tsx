@@ -1,4 +1,4 @@
-import { Button } from "@neuro/ui";
+import { Badge, Button } from "@neuro/ui";
 import type { User } from "./api";
 
 export function accountDisplayName(user: User, naccount: boolean) {
@@ -6,7 +6,7 @@ export function accountDisplayName(user: User, naccount: boolean) {
 }
 
 export function AccountIdentityBar({ user, naccount, onSecurity, onLogout }: {
-  user: User; naccount: boolean; onSecurity(): void; onLogout(): void;
+  user: User; naccount: boolean; onSecurity?: () => void; onLogout(): void;
 }) {
   const name = accountDisplayName(user, naccount);
   return <section className="account-identity-bar" aria-label="当前登录身份">
@@ -14,11 +14,12 @@ export function AccountIdentityBar({ user, naccount, onSecurity, onLogout }: {
       <span className="account-vault-avatar" aria-hidden="true">{Array.from(name)[0]?.toUpperCase() || "@"}</span>
       <span className="account-vault-text">
         <strong><bdi>{name}</bdi></strong>
-        <small>{naccount ? "通过 NAccount 登录" : "NeuroMail 账户"}</small>
+        <small>{naccount ? "通过 NAccount 登录" : "NeuroMail 平台账号"}</small>
       </span>
+      {user.isAdmin && <Badge tone="info">管理员</Badge>}
     </div>
     <div className="account-vault-actions">
-      <Button variant="quiet" compact onClick={onSecurity}>账号安全</Button>
+      {onSecurity && <Button variant="quiet" compact onClick={onSecurity}>账号安全</Button>}
       <Button variant="quiet" compact onClick={onLogout}>退出登录</Button>
     </div>
   </section>;

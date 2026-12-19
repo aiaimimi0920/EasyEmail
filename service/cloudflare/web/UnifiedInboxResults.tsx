@@ -1,5 +1,5 @@
 import { useConfirmation } from "./Confirmation";
-import { Button, Notice } from '@neuro/ui';
+import { Button, Icon, Notice } from '@neuro/ui';
 import { MailArtwork } from './MailArtwork';
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage, type Compose, type Page } from "./api";
@@ -106,16 +106,15 @@ export function UnifiedInboxResults({ query, onCompose, labels, folders, action,
   const singleSource = address && page?.items.every(item => item.mailboxAddress === address
     && (item.sourceKind !== "normal" || !item.serverFolderId)) ? address : undefined;
   return <MessageWorkspace listFirst selected={!!selected} readingKey={selected && messageSelectionKey(selected)} onBack={() => setSelected(null)} list={<>
-    <div className="inbox-list-meta">
-      <small role="status">{pending ? "读取缓存…" : page && `已加载 ${page.items.length} 封`}</small>
-      <Button aria-label="刷新缓存列表" title="刷新已同步的邮件列表" disabled={pending || locked} onClick={refresh} variant="quiet">刷新</Button>
-    </div>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
     <BatchOrganization compact source={singleSource} ids={selection} labels={labels} folders={folders} action={batchAction} disabled={pending || locked || !page?.items.length}
-      selectPage={selectPage} clear={() => setSelection([])} />
+      selectPage={selectPage} clear={() => setSelection([])} meta={<div className="inbox-list-meta">
+        <small role="status">{pending ? "读取缓存…" : page && `已加载 ${page.items.length} 封`}</small>
+        <Button aria-label="刷新缓存列表" title="刷新已同步的邮件列表" disabled={pending || locked} onClick={refresh} variant="quiet" compact><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-15-3m-1 5a8 8 0 0 0 15 3" /></svg>刷新</Button>
+      </div>} />
     {page && !page.items.length && onEmpty ? <div className="inbox-empty">
       <MailArtwork /><h2>还没有已同步的来信</h2>
-      <Button onClick={onEmpty} variant="quiet">添加或同步邮箱</Button>
+      <Button onClick={onEmpty} variant="secondary"><Icon name="plus" />添加或同步邮箱</Button>
     </div> : page && <MessageList singleSource={!!singleSource} items={page.items} pending={pending || locked} onOpen={setSelected} selection={selection} selectionKey={messageSelectionKey} selectedKey={selected ? messageSelectionKey(selected) : undefined}
       onSelect={(id, checked) => setSelection(old => checked ? [...new Set([...old, id])].slice(0, 50) : old.filter(value => value !== id))} />}
     {page?.nextCursor && <Button disabled={pending || locked} onClick={() => void more()} wrap>加载更多聚合邮件</Button>}

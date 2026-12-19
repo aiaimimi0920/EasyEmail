@@ -1,19 +1,26 @@
 .connect-mailbox, .connect-start, .connect-switch {
-  width: min(100%, 456px);
+  width: min(100%, 468px);
   margin-inline: auto;
   line-height: 1.7;
 }
-.connect-mailbox, .connect-mailbox form { display: grid; gap: 20px; }
+.connect-mailbox, .connect-mailbox form { display: grid; gap: 18px; }
+.mailbox-tools .connect-mailbox {
+  padding: 24px 26px;
+  border: 1px solid var(--n-line);
+  border-radius: 8px;
+  background: var(--n-panel);
+  box-shadow: var(--n-shadow);
+}
 .connect-mailbox header, .connect-switch { text-align: center; }
-.connect-mailbox header h2 { font-size: 1.55rem; margin-block: 10px 4px; }
-.connect-mailbox .mail-art { width: min(54%, 210px); }
+.connect-mailbox header h2 { font-size: 1.45rem; margin-block: 10px 4px; letter-spacing: -.015em; }
+.connect-mailbox .mail-art { width: min(54%, 200px); }
 .connect-mailbox p, .connect-switch p, .connect-start p { color: var(--n-muted); }
-.connect-mailbox form > button { min-height: 42px; }
+.connect-mailbox form > button { min-height: 40px; }
 .connect-mailbox form p { font-size: .8125rem; }
 .connect-switch { margin-block: 16px 24px; }
 .connect-switch p { margin-top: 12px; }
 [data-selected="true"] .mailbox-list li[data-current="true"] { order: -1; }
-.connect-guide { background: var(--reading-surface); border-radius: 8px; padding: 14px 18px 8px; }
+.connect-guide { background: var(--n-surface); border: 1px solid var(--quiet-line); border-radius: 8px; padding: 14px 18px 8px; }
 .connect-guide a { color: var(--n-info); margin: 4px 0 0 -12px; }
 .connect-identity { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
 .connect-identity bdi { font-size: 1rem; font-weight: 600; min-width: 0; }

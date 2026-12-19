@@ -64,8 +64,8 @@ export function SendJobs({ revision, visible, basePath = "/send-jobs", title = "
     } finally { busy.current = false; report.current?.(!!operation.current); setPending(false); }
   }
   const confirm = useConfirmation([basePath, detail, disabled, unconfirmed, visible]);
-  return <Panel className="card" aria-label={title} hidden={!visible}><h2>{heading}</h2>
-    <Button disabled={pending} onClick={() => setRefresh(old => old + 1)} variant="quiet" wrap>刷新发送队列</Button>
+  return <Panel className="card" aria-label={title} hidden={!visible}><div className="card-header"><h2>{heading}</h2>
+    <Button disabled={pending} onClick={() => setRefresh(old => old + 1)} variant="quiet" compact wrap>刷新发送队列</Button></div>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
     <ul>{page?.items.map(item => <li key={item.id}><div>
       <Button disabled={disabled || !!operation.current} onClick={() => void open(item.id)} variant="quiet" wrap>{item.subject || "任务内容已清除"}</Button>

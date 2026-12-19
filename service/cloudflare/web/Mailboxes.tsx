@@ -131,11 +131,9 @@ export function Mailboxes({ onCompose, visible, connection }: { onCompose: Compo
         <Button variant="quiet" disabled={connection.saving} onClick={() => setPlatform(!platform)}>
           {platform ? canConnect ? "接入已有邮箱" : "收起平台邮箱" : "创建或恢复平台邮箱"}
         </Button>
-        {platform && <p>选择域名创建一个新地址，或恢复以前的平台邮箱。</p>}
       </div>}
       {empty && !error && connection.endpoints?.length === 0 && showAllocation && <div className="welcome-mailbox">
         <MailArtwork /><h2>添加第一个邮箱</h2>
-        <p>选择域名，获取一个随机地址。也可以在分配选项中自定义前缀。</p>
       </div>}
       <MailboxAllocation visible={visible} expanded={showAllocation} onCreated={created} onRefresh={() => { setPlatform(true); setAdding(true); refreshed(); }} />
       <MailboxAccessRecovery visible={visible} expanded={showAllocation} onRecovered={async receipt => {

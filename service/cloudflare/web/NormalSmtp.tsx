@@ -88,10 +88,8 @@ export function NormalSmtp({ account, disabled, onBusy, onReady, focused, manage
         <Field label="SMTP 服务器"><Select value={endpointId} disabled={disabled || locked} onChange={event => setEndpointId(event.target.value)} required>
           <option value="">请选择</option>{endpoints.map(row => <option key={row.id} value={row.id}>{row.label} · {row.hostname}:{row.port} {row.security === "starttls" ? "STARTTLS" : "TLS"}</option>)}
         </Select></Field>
-        {gmailPassword && <p>仅用于此 Gmail 地址。请输入 Google 生成的 16 位应用专用密码，不要输入登录密码。勾选并保存后才允许发信。</p>}
         <Field label="SMTP 用户名"><Input value={username} maxLength={255} required disabled={disabled || locked || gmailPassword} onChange={event => setUsername(event.target.value)} /></Field>
-        {!oauth && <Field label="SMTP 应用密码"><Input type="password" autoComplete="new-password" value={password} maxLength={1024} disabled={disabled || locked} onChange={event => setPassword(event.target.value)} /></Field>}
-        {oauth && <p>SMTP 使用此邮箱的 Google 授权，不向网页返回令牌</p>}
+        {!oauth && <Field label="SMTP 应用密码"><Input type="password" autoComplete="new-password" value={password} maxLength={1024} disabled={disabled || locked} placeholder={gmailPassword ? "16 位应用专用密码" : undefined} onChange={event => setPassword(event.target.value)} /></Field>}
         <Checkbox checked={enabled} disabled={disabled || locked} onChange={event => setEnabled(event.target.checked)} label="允许 SMTP 发信" />
         <Checkbox checked={forget} disabled={disabled || locked} onChange={event => setForget(event.target.checked)} label="忘记 SMTP 凭据（须同时关闭发信）" />
         <Button disabled={disabled || locked || !endpointId} type="submit" wrap>保存 SMTP 配置</Button>

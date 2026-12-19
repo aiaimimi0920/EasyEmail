@@ -65,7 +65,7 @@ export function AgentServices({ visible }: { visible: boolean }) {
       </fieldset>
     </form>
     {list.error && <Notice role="alert" tone="danger">{list.error}</Notice>}
-    <Notice role="status" tone="info">{list.pending ? "读取远程服务…" : `已加载 ${list.page?.items.length ?? 0} 个远程服务`}</Notice>
+    <small className="list-count" role="status">{list.pending ? "读取远程服务…" : `已加载 ${list.page?.items.length ?? 0} 个远程服务`}</small>
     <ul>{list.page?.items.map(service => <li key={service.id}><article>
       <strong>{service.displayName}</strong><small>{service.emailAddress}</small>{service.description && <pre>{service.description}</pre>}
       <small>{service.serviceKind} · {agentTrustLabels[service.trustLevel]} · {agentStatusLabels[service.status]} · 版本 {service.version}</small>

@@ -220,7 +220,7 @@ export function InboxRulesPanel() {
         <Field label="域名／发件人黑名单（自动匹配子域）">
           <Input value={blockPattern} placeholder="spam.example.com" onChange={(e) => setBlockPattern(e.target.value)} />
         </Field>
-        <Button type="submit" variant="quiet" disabled={pending} wrap>
+        <Button type="submit" variant="secondary" disabled={pending} wrap>
           加入黑名单
         </Button>
       </form>

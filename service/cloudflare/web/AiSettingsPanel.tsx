@@ -135,9 +135,6 @@ export function AiSettingsPanel() {
   return (
     <Panel className="card ai-settings" aria-label="AI 与翻译设置">
       <h2>AI 与翻译设置</h2>
-      <p>
-        连接测试不会发送邮件。只有本站审核过的服务才能处理邮件，每次处理前都需要你的确认。
-      </p>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       {notice && <Notice role="status" tone="info">{notice}</Notice>}
       <form onSubmit={(e) => void save(e)} onChange={() => { setNotice(""); setError(""); }}>
@@ -203,7 +200,7 @@ export function AiSettingsPanel() {
           />
         </Field>
         </div>
-        {moved && <p>服务商或地址已更改。请填写新密钥，或选择清除旧密钥再保存。</p>}
+        {moved && <Notice role="status" tone="warning">服务商或地址已变更，请填写新 API Key 或勾选清除旧密钥。</Notice>}
         {config.credentialConfigured && <Checkbox label="清除已保存的 API Key" checked={clearApiKey}
           disabled={pending} onChange={e => { setApiKey(""); setClearApiKey(e.target.checked); }} />}
         </section>
@@ -214,8 +211,9 @@ export function AiSettingsPanel() {
           onChange={(e) => setConfig({ ...config, includeSubject: e.target.checked })}
           label="允许将脱敏后的邮件主题包含在 AI 摘要上下文中"
         />
-        <p>自动脱敏可能遗漏个人信息。{!dirty && config.enabled && !config.analysisDestination
-          ? "当前模型服务未通过本站审核，不能处理邮件。" : "你可以在每次确认前查看接收服务和内容范围。"}</p>
+        {!dirty && config.enabled && !config.analysisDestination && (
+          <Notice role="status" tone="warning">当前模型服务未通过本站审核，不可用于邮件分析。</Notice>
+        )}
         </section>
         <section><h3>阅读翻译</h3>
         <Checkbox
@@ -250,7 +248,6 @@ export function AiSettingsPanel() {
           </Select>
         </Field>
         </div></section>
-        {dirty && !needsDecision && !clearApiKey && <p>请先保存修改，再测试模型连接。</p>}
         <div className="row">
           <Button type="submit" variant="primary" disabled={pending || needsDecision} wrap>
             保存 AI 与翻译设置

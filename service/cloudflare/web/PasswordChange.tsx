@@ -45,6 +45,7 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
     setError("");
     try {
       await api("/auth/logout", "POST");
+      onSignedOut("已退出 NeuroMail");
       window.location.assign(buildNaccountLogoutUrl(config));
     } catch (failure) {
       setError(errorMessage(failure));
@@ -57,7 +58,6 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
     return <Panel className="card security-settings" aria-label="账号安全">
       <h2>登录与访问管理</h2>
       <h3>NAccount 身份绑定</h3>
-      <p>如果当前账号还未绑定 NAccount，请在退出前完成绑定，以便下次访问原邮箱。</p>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       <div className="row">
         <Button type="button" disabled={pending} onClick={() => void link(authConfig)} variant="quiet" wrap>
@@ -68,7 +68,6 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
         </ButtonLink>
       </div>
       <h3>会话与访问权限</h3>
-      <p>只退出当前 NeuroMail 会话，请打开账号菜单，选择「退出登录」。</p>
       <div className="row">
         <Button type="button" disabled={pending} onClick={() => void revokeAllCredentials()} variant="danger" wrap>
           {pending ? "处理中…" : "撤销本应用全部会话与 API Key"}
@@ -109,7 +108,6 @@ export function PasswordChange({ userId, authConfig, onSignedOut }: {
         <Field label="当前密码"><Input name="currentPassword" type="password" autoComplete="current-password" maxLength={128} required /></Field>
         <Field label="新密码"><Input name="newPassword" type="password" autoComplete="new-password" minLength={15} maxLength={128} required /></Field>
         <Field label="确认新密码"><Input name="confirmation" type="password" autoComplete="new-password" minLength={15} maxLength={128} required /></Field>
-        <p>修改后将退出所有设备并撤销全部 API Key，程序需要重新创建 Key。</p>
         {error && <Notice role="alert" tone="danger">{error}</Notice>}
         <Button type="submit" wrap>{pending ? "处理中…" : "修改密码并退出所有设备"}</Button>
       </fieldset>

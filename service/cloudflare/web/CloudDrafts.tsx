@@ -24,8 +24,8 @@ export function CloudDrafts({ visible, revision, disabled, onOpen, onDelete, bas
     if (visible) void load();
     return () => { generation.current++; };
   }, [visible, revision, basePath]);
-  return <Panel className="card" aria-label={title}><h2>{heading}</h2>
-    <Button disabled={pending || disabled} onClick={() => void load()} variant="quiet" wrap>刷新草稿</Button>
+  return <Panel className="card" aria-label={title}><div className="card-header"><h2>{heading}</h2>
+    <Button disabled={pending || disabled} onClick={() => void load()} variant="quiet" compact wrap>刷新草稿</Button></div>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
     <ul>{page.items.map(draft => <li key={draft.id}><div>
       <Button disabled={disabled} onClick={() => onOpen(draft.id)} variant="quiet" wrap>{draft.subject || "（无主题）"}</Button>

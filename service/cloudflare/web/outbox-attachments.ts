@@ -1,4 +1,5 @@
 import { api, ApiError } from "./api";
+import { sessionFetch } from "./session-transport";
 
 export interface OutboxReference { id: string; version: string }
 export interface OutboxAttachment extends OutboxReference { filename: string; mimeType: string; size: number; sha256: string; expiresAt: number }
@@ -15,9 +16,8 @@ export async function fileMetadata(file: File): Promise<UploadMetadata> {
 }
 export const reserveUpload = (body: UploadMetadata, key: string) => api<{ attachment: OutboxAsset }>("/outbox-attachments", "POST", body, { "idempotency-key": key });
 export async function uploadContent(id: string, file: File): Promise<OutboxAsset> {
-  const response = await fetch(`/api/v1${outboxPath(id)}/content`, { method: "PUT", body: file,
-    headers: { "content-type": "application/octet-stream" }, credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30000) });
+  const response = await sessionFetch(`${outboxPath(id)}/content`, { method: "PUT", body: file,
+    headers: { "content-type": "application/octet-stream" }, signal: AbortSignal.timeout(30000) }, "outbox_upload_unconfirmed");
   const value = await response.json();
-  if (!response.ok) throw new ApiError(response.status, value.error?.code ?? "outbox_upload_unconfirmed");
   return value.attachment;
 }

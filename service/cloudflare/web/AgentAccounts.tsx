@@ -25,8 +25,8 @@ export function AgentAccounts({ visible, authorizedId }: { visible: boolean; aut
   return <Panel className="card" aria-label="Agent 邮箱" hidden={!visible}><h2>Agent 邮箱连接与配置</h2>
     <div className="account-workspace">
     <div className="account-directory">
-    <div className="row"><Button disabled={locked || dirty} onClick={() => { if (canAct()) state.choose(null); }} variant="quiet" wrap>添加 Agent 邮箱</Button>
-      <Button disabled={locked || dirty} onClick={() => { if (canAct()) void state.refresh(); }} variant="quiet" wrap>刷新 Agent 邮箱</Button></div>
+    <div className="row"><Button disabled={locked || dirty} onClick={() => { if (canAct()) state.choose(null); }} variant="secondary" compact wrap>添加 Agent 邮箱</Button>
+      <Button disabled={locked || dirty} onClick={() => { if (canAct()) void state.refresh(); }} variant="quiet" compact wrap>刷新 Agent 邮箱</Button></div>
     {state.error && <Notice role="alert" tone="danger">{state.error}</Notice>}{state.notice && <Notice role="status" tone="info">{state.notice}</Notice>}
     <ul>{state.page?.items.map(row => <li key={row.id}><div>
       <Button aria-pressed={account?.id === row.id} disabled={locked || dirty} onClick={() => { if (canAct()) state.choose(row); }} variant="quiet" wrap>{row.displayName || row.emailAddress}</Button>

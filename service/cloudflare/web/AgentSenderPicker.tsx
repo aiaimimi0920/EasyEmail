@@ -22,7 +22,7 @@ export function AgentSenderPicker({ value, onChange, disabled }: { value: string
       {value && !page?.items.some(row => row.id === value) && <option value={value}>已配置账号（未加载）</option>}
       {page?.items.map(row => <option key={row.id} value={row.id}>{row.displayName || row.emailAddress}{!row.enabled || !row.credentialConfigured ? "（当前不可用）" : ""}</option>)}
     </Select></Field>
-    <Button type="button" disabled={disabled || pending} onClick={() => void load()} variant="quiet" wrap>加载 Agent 发件邮箱</Button>
+    <Button type="button" disabled={disabled || pending} onClick={() => void load()} variant="secondary" compact wrap>加载 Agent 发件邮箱</Button>
     {page?.nextCursor && <Button type="button" disabled={disabled || pending} onClick={() => void load(true)} variant="quiet" wrap>加载更多默认邮箱选项</Button>}
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
   </div>;

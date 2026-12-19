@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "./api";
 import { useConfirmation } from "./Confirmation";
 import { SafeMailBody } from "./SafeMailBody";
+import { WorkBuddyDownload } from "./WorkBuddyDownload";
 
 interface WorkBuddyAccountDto {
   id: string;
@@ -73,6 +74,8 @@ export function WorkBuddyPanel() {
 
   async function loadMessages(accountId: string, nextDir: "inbox" | "sent", q: string) {
     setPending(true);
+    setDetail(null);
+    setMessages([]);
     setError("");
     try {
       const qs = new URLSearchParams({ dir: nextDir });
@@ -126,7 +129,8 @@ export function WorkBuddyPanel() {
   }
 
   async function openDetail(msg: WorkBuddySummary) {
-    if (!selected) return;
+    if (!selected || pending) return;
+    setDetail(null);
     setPending(true);
     setError("");
     try {
@@ -135,7 +139,7 @@ export function WorkBuddyPanel() {
       );
       setDetail(res.message);
       if (!msg.isRead) {
-        void api(`/workbuddy/accounts/${selected.id}/messages/${encodeURIComponent(msg.messageId)}/read`, "POST", {});
+        await api(`/workbuddy/accounts/${selected.id}/messages/${encodeURIComponent(msg.messageId)}/read`, "POST", {});
       }
     } catch (failure) {
       setError(errorMessage(failure));
@@ -171,8 +175,7 @@ export function WorkBuddyPanel() {
 
   return (
     <Panel className="card" aria-label="WorkBuddy 智能体邮箱">
-      <h2>WorkBuddy 专属智能体邮箱（独立通道隔离）</h2>
-      <p>通过官方网关直连收信与管理，凭据存于加密保险箱，与普通人类 SMTP 发信队列严格隔离。</p>
+      <h2>WorkBuddy 智能体邮箱</h2>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       {notice && <Notice role="status" tone="info">{notice}</Notice>}
       <div className="row">
@@ -196,7 +199,11 @@ export function WorkBuddyPanel() {
           <Select
             aria-label="选择 WorkBuddy 邮箱"
             value={selected?.id ?? ""}
-            onChange={(e) => setSelected(accounts.find((a) => a.id === e.target.value) ?? null)}
+            disabled={pending}
+            onChange={(e) => {
+              setDetail(null); setMessages([]);
+              setSelected(accounts.find((a) => a.id === e.target.value) ?? null);
+            }}
           >
             {accounts.map((acc) => (
               <option key={acc.id} value={acc.id}>
@@ -215,11 +222,14 @@ export function WorkBuddyPanel() {
               variant="danger"
               disabled={pending}
               onClick={async () => {
-                if (await confirm(`移除 WorkBuddy 账号 ${selected.emailAddress} 的本地加密授权？`)) {
+                if (pending || !await confirm(`移除 WorkBuddy 账号 ${selected.emailAddress} 的本地加密授权？`)) return;
+                setPending(true);
+                try {
                   await api(`/workbuddy/accounts/${selected.id}`, "DELETE");
-                  setSelected(null);
+                  setDetail(null); setMessages([]); setSelected(null);
                   await loadAccounts();
-                }
+                } catch (failure) { setError(errorMessage(failure)); }
+                finally { setPending(false); }
               }}
               wrap
             >
@@ -236,6 +246,7 @@ export function WorkBuddyPanel() {
               type="button"
               variant="quiet"
               aria-pressed={dir === "inbox"}
+              disabled={pending}
               onClick={() => setDir("inbox")}
               wrap
             >
@@ -245,6 +256,7 @@ export function WorkBuddyPanel() {
               type="button"
               variant="quiet"
               aria-pressed={dir === "sent"}
+              disabled={pending}
               onClick={() => setDir("sent")}
               wrap
             >
@@ -266,7 +278,7 @@ export function WorkBuddyPanel() {
           <ul>
             {messages.map((msg) => (
               <li key={msg.messageId}>
-                <Button type="button" variant="quiet" onClick={() => void openDetail(msg)} wrap>
+                <Button type="button" variant="quiet" disabled={pending} onClick={() => void openDetail(msg)} wrap>
                   {msg.subject || "（无主题）"}
                 </Button>
                 <small>
@@ -302,14 +314,8 @@ export function WorkBuddyPanel() {
             <ul>
               {detail.attachments.map((att) => (
                 <li key={att.attachmentId}>
-                  <ButtonLink
-                    href={`/api/v1/workbuddy/accounts/${selected.id}/messages/${encodeURIComponent(detail.messageId)}/attachments/${encodeURIComponent(att.attachmentId)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    variant="quiet"
-                  >
-                    下载附件：{att.filename} ({att.size} B)
-                  </ButtonLink>
+                  <WorkBuddyDownload key={`${selected.id}:${detail.messageId}`} filename={att.filename} size={att.size}
+                    path={`/workbuddy/accounts/${selected.id}/messages/${encodeURIComponent(detail.messageId)}/attachments/${encodeURIComponent(att.attachmentId)}`} />
                 </li>
               ))}
             </ul>

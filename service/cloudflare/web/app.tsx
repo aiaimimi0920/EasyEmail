@@ -1,5 +1,5 @@
 import { Button, NeuroProvider, Notice } from '@neuro/ui';
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiKeys } from "./ApiKeys";
 import { Authentication } from "./Authentication";
@@ -7,8 +7,10 @@ import { api, ApiError, errorMessage, type ApiKey, type Compose, type ComposeReq
 import { AggregateInbox } from "./AggregateInbox";
 import { Administration } from "./Administration";
 import { RetentionPanel } from "./RetentionPanel";
-import { PasswordChange } from "./PasswordChange";
+import { AccountIdentityBar } from "./AccountIdentityBar";
 import { MailDataControls } from "./MailDataControls";
+import { ExternalMailBindings } from "./ExternalMailBindings";
+import { SecurityPrivacyFooter } from "./SecurityPrivacyFooter";
 import { AccountAdministration } from "./AccountAdministration";
 import { Contacts } from "./Contacts";
 import { Subscriptions } from "./Subscriptions";
@@ -27,12 +29,23 @@ import { NormalRemoteFlagsProvider } from "./NormalRemoteFlags";
 import { NormalRemoteMutationsProvider } from "./NormalRemoteMutations";
 import { WorkbenchShell } from "./WorkbenchShell";
 import { ConfirmationProvider } from "./Confirmation";
+import { pinSession, retireSession, sessionFailure, sessionRetired, subscribeSession, watchSession } from "./session-transport";
 import { DraftExitContext, useDraftExit } from "./draft-exit";
 import { AiSettingsPanel } from "./AiSettingsPanel";
 import { WorkBuddyPanel } from "./WorkBuddyPanel";
 import { InboxRulesPanel } from "./InboxRulesPanel";
 import '@neuro/ui/styles.css';
 import "./app.css";
+
+function SessionBoundary() {
+  const failure = useSyncExternalStore(subscribeSession, sessionFailure);
+  useEffect(watchSession, []);
+  if (!failure) return <ConfirmationProvider><App /></ConfirmationProvider>;
+  return <main className="auth-page">
+    <Notice role="alert" tone="danger">{failure === "changed" ? "登录账号已变化" : "登录已失效"}，已关闭此页的邮箱。重新加载后请确认当前账号，核对已提交的操作再决定是否重试。</Notice>
+    <Button onClick={() => window.location.reload()}>重新加载页面</Button>
+  </main>;
+}
 
 function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -75,12 +88,12 @@ function App() {
           const nextUser = await completeNaccountReturn(resolvedAuth);
           if (active) setUser(nextUser);
         } catch (failure) {
-          if (!active) return;
+          if (!active || sessionRetired()) return;
           setError(errorMessage(failure));
           // A denied binding does not end the existing EasyEmail session.
           try {
             const current = await api<{ user: User }>("/me");
-            if (active) setUser(current.user);
+            if (active) { pinSession(current.user?.id); setUser(current.user); }
           } catch (recovery) {
             if (active && !(recovery instanceof ApiError && recovery.status === 401)) {
               setError(`${errorMessage(failure)}；${errorMessage(recovery)}`);
@@ -91,6 +104,7 @@ function App() {
       }
       if (meOutcome.status === "fulfilled") {
         const response = meOutcome.value;
+        pinSession(response.user?.id);
         setUser(response.user);
         if (hasGoogleReturn()) {
           try { const result = await completeGoogleReturn(response.user.id); if (active) {
@@ -111,7 +125,8 @@ function App() {
         }
         else if (!(failure instanceof ApiError && failure.status === 401)) setError(errorMessage(failure));
       }
-    }).finally(() => { if (active) setLoading(false); });
+    }).catch(failure => { if (active) setError(errorMessage(failure)); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [loadAttempt]);
 
@@ -125,6 +140,7 @@ function App() {
   }, [user]);
 
   function signedOut(message = "") {
+    retireSession();
     setUser(null);
     setKeys(null);
     setError("");
@@ -178,8 +194,17 @@ function App() {
       {view === "admin" && user.isAdmin && <Administration key={`providers:${user.id}`} />}
       {view === "admin" && user.isAdmin && <AccountAdministration key={`accounts:${user.id}`} userId={user.id} onSignedOut={signedOut} />}
       {user.isAdmin && <div hidden={view !== "admin"}><RetentionPanel key={user.id} visible={view === "admin"} /></div>}
-      {view === "security" && <PasswordChange key={`security:${user.id}`} userId={user.id} authConfig={authConfig} onSignedOut={signedOut} />}
-      {view === "security" && <MailDataControls key={`privacy:${user.id}`} userId={user.id} leaving={exit.leaving} />}
+      {view === "security" && (
+        <section className="security-workspace" aria-label="账号安全">
+          <AccountIdentityBar
+            user={user}
+            naccount={authConfig.mode === "naccount"}
+            onLogout={() => void exit.leave(logout)}
+          />
+          <ExternalMailBindings key={`external-mail:${user.id}`} userId={user.id} leaving={exit.leaving} />
+          <SecurityPrivacyFooter key={`privacy:${user.id}`} userId={user.id} leaving={exit.leaving} />
+        </section>
+      )}
       {view === "admin" && user.isAdmin && <MailDataControls key={`requests:${user.id}`} userId={user.id} leaving={exit.leaving} admin />}
       <div hidden={view !== "keys"}>{keys && <ApiKeys initial={keys} />}</div>
       </NormalReplyProvider></NormalRemoteMutationsProvider></NormalRemoteFlagsProvider></NormalOrganizationProvider></MixedOrganizationProvider>
@@ -187,4 +212,4 @@ function App() {
   </WorkbenchShell></>;
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><NeuroProvider mode="dark" className="ee-ui"><ConfirmationProvider><App /></ConfirmationProvider></NeuroProvider></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><NeuroProvider mode="dark" className="ee-ui"><SessionBoundary /></NeuroProvider></StrictMode>);

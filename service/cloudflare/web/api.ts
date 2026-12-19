@@ -1,3 +1,6 @@
+import { ApiError, pinSession, sessionFetch } from "./session-transport";
+export { ApiError };
+
 export interface User { id: string; username: string; isAdmin?: boolean }
 export interface ApiKey { id: string; name: string; prefix: string; scopes: string[]; expiresAt: number; revokedAt: number | null }
 export interface Mailbox {
@@ -25,19 +28,20 @@ export interface ComposeRequest { nonce: string; mailboxId: string; message?: Me
 export const dateText = (value: number | null) => value === null ? "时间未知" : new Date(value * 1000).toLocaleString();
 export interface Page<T> { items: T[]; nextCursor: string | null }
 
-export class ApiError extends Error {
-  constructor(public status: number, code: string) { super(code); }
-}
-
 export async function api<T>(path: string, method = "GET", body?: unknown, headers?: Record<string, string>, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`/api/v1${path}`, {
-    method, credentials: "same-origin", redirect: "error", cache: "no-store", signal,
+  const response = await sessionFetch(path, {
+    method, signal,
     headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const value = await response.json();
-  if (!response.ok) throw new ApiError(response.status, value.error?.code ?? "request_failed");
-  return value as T;
+  return await response.json() as T;
+}
+
+export async function verifyLogin(user: User) {
+  pinSession(user?.id);
+  const current = await api<{ user: User }>("/me");
+  pinSession(current.user?.id);
+  return current.user;
 }
 
 const ERRORS: Record<string, string> = {
@@ -260,6 +264,7 @@ const ERRORS: Record<string, string> = {
   registration_closed: "注册暂未开放",
   rate_limited: "操作过于频繁，请稍后再试",
   unauthorized: "登录已失效，请重新登录",
+  session_user_changed: "登录账号已变化，请重新加载页面",
   invalid_account_request: "账号操作参数无效，请刷新后重试",
   invalid_account_filter: "用户筛选条件无效",
   account_confirmation_required: "请准确输入完整用户名以确认操作",

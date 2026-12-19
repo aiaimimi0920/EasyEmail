@@ -50,5 +50,5 @@ export function NormalReplyButton({ accountId, messageId, serverFolderId, disabl
   }, [reply.view, accountId, messageId, serverFolderId, disabled]);
   return <Button disabled={disabled || reply.pending} onClick={() => {
     if (source.current) void reply.open(source.current.signal, accountId, messageId, serverFolderId);
-  }} variant="quiet" wrap>回复</Button>;
+  }} variant="secondary" wrap><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 17 4 12l5-5M4 12h11a5 5 0 0 1 5 5v2" /></svg>回复</Button>;
 }

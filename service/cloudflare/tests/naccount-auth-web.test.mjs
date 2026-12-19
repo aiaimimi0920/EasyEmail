@@ -4,11 +4,9 @@ import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
-import { confirmAction } from "./confirmation-driver.mjs";
 import { CLIENT_ID, ISSUER, naccountFixture } from "./naccount-auth-fixture.mjs";
-import { INVITE, newKey, PASSWORD, seedMailbox } from "./runtime-harness.mjs";
 
-test("Chrome: NAccount-only login, existing session binding, PKCE callback, credential revoke and SSO logout", { timeout: 90000 }, async () => {
+test("Chrome: NAccount-only login, PKCE callback, simplified account bar and logout", { timeout: 90000 }, async () => {
   const f = await naccountFixture({ browser: true });
   let browser;
   let page;
@@ -102,48 +100,10 @@ test("Chrome: NAccount-only login, existing session binding, PKCE callback, cred
     assert.equal(seenAuthRequests[0].prompt, undefined);
     assert.equal(seenAuthRequests[0].code_challenge_method, "S256");
 
-    // A session created before the switch can still explicitly bind its own mailbox.
-    await f.h.restart({ NACCOUNT_CONFIG: JSON.stringify({ enabled: false }) });
-    const ownerId = await page.evaluate(async body => {
-      const response = await fetch("/api/v1/auth/register", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-      });
-      if (response.status !== 201) throw new Error(`Local registration failed: ${response.status}`);
-      return (await response.json()).user.id;
-    }, { username: "vmjcv666", password: PASSWORD, invite: INVITE });
-    await seedMailbox(f.h, ownerId, "vmjcv666@aiaimimi.com");
-    await f.h.restart({ NACCOUNT_CONFIG: JSON.stringify({ issuer: ISSUER, clientId: CLIENT_ID }) });
-    await page.reload();
-    await navigateWorkbench(page, "账号安全");
-    const link = page.getByRole("button", { name: "绑定我的 NAccount" });
-    await confirmAction(page, () => link.click(), d => d.dismiss());
-    assert.equal(seenAuthRequests.length, 1);
-    // Cancel at the provider after accepting the local binding dialog.
-    await page.route(`${ISSUER}/oauth2/v1/authorize?**`, async route => {
-      const params = new URL(route.request().url()).searchParams;
-      assert.equal(params.get("redirect_uri"), f.redirectUri);
-      const back = new URL(f.redirectUri);
-      back.search = new URLSearchParams({ error: "access_denied", state: params.get("state") }).toString();
-      await route.fulfill({ contentType: "text/html", body: `<a href="${back.href.replaceAll("&", "&amp;")}">Cancel binding</a>` });
-    }, { times: 1 });
-    await confirmAction(page, () => link.click(), d => d.accept());
-    configUnavailable = true;
-    await page.getByRole("link", { name: "Cancel binding" }).click();
-    await retryConfig();
-    await page.getByRole("alert").filter({ hasText: "已取消 NAccount 登录授权" }).waitFor();
-    await page.getByRole("button", { name: "聚合收件箱", pressed: true, exact: true }).waitFor();
-    await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
-    await page.getByRole("button", { name: "vmjcv666@aiaimimi.com", exact: true }).waitFor();
-    assert.equal((await f.h.db.prepare("SELECT count(*) AS n FROM naccount_owner_bindings").first()).n, 0);
-    await page.reload();
-    await navigateWorkbench(page, "账号安全");
-    await confirmAction(page, () => link.click(), d => d.accept());
+    await loginButton.click();
     await page.getByRole("link", { name: "Approve NAccount login" }).click();
     await page.getByRole("navigation", { name: "邮件工作台", exact: true }).waitFor();
-    await page.getByRole("button", { name: "聚合收件箱", pressed: true, exact: true }).waitFor();
-    await page.getByRole("button", { name: "邮箱管理", exact: true }).click();
-    await page.getByRole("button", { name: "vmjcv666@aiaimimi.com", exact: true }).waitFor();
-    await checkAdminEntry(page, false);
+    await checkAdminEntry(page, true);
     assert.equal(page.url(), `${f.h.appOrigin}/`);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
 
@@ -152,35 +112,16 @@ test("Chrome: NAccount-only login, existing session binding, PKCE callback, cred
     assert.ok(session);
     assert.equal(session.httpOnly, true);
     assert.equal(session.sameSite, "Strict");
-    const key = await newKey(f.h, `__Host-ee_session=${session.value}`);
 
     await navigateWorkbench(page, "账号安全");
     const securityPanel = page.getByRole("region", { name: "账号安全", exact: true });
-    const portalLink = securityPanel.getByRole("link", { name: "前往 NAccount 账号中心", exact: true });
-    assert.equal(await portalLink.getAttribute("href"), `${ISSUER}/account`);
-    assert.equal(await portalLink.getAttribute("target"), "_blank");
+    const identityBar = securityPanel.getByRole("region", { name: "当前登录身份", exact: true });
+    await identityBar.getByText(/NAccount · /).waitFor();
+    await identityBar.getByText("通过 NAccount 登录", { exact: true }).waitFor();
+    assert.equal(await securityPanel.getByRole("link", { name: "前往 NAccount 账号中心", exact: true }).count(), 0);
+    assert.equal(await securityPanel.getByRole("button", { name: "撤销本应用全部会话与 API Key", exact: true }).count(), 0);
 
-    await confirmAction(
-      page,
-      () => securityPanel.getByRole("button", { name: "撤销本应用全部会话与 API Key", exact: true }).click(),
-      (dialog) => dialog.dismiss(),
-    );
-    assert.equal((await f.h.request("/api/v1/mailboxes", { token: key.token, origin: null })).status, 200);
-
-    await confirmAction(
-      page,
-      () => securityPanel.getByRole("button", { name: "撤销本应用全部会话与 API Key", exact: true }).click(),
-      (dialog) => dialog.accept(),
-    );
-    await page.getByRole("button", { name: "使用 NAccount 登录", exact: true }).waitFor();
-    assert.equal((await f.h.request("/api/v1/mailboxes", { token: key.token, origin: null })).status, 401);
-
-    await page.getByRole("button", { name: "使用 NAccount 登录", exact: true }).click();
-    await page.getByRole("link", { name: "Approve NAccount login" }).click();
-    await checkAdminEntry(page, true);
-    await navigateWorkbench(page, "账号安全");
-    await page.getByRole("button", { name: "退出 NeuroMail 与 NAccount 全站登录", exact: true }).click();
-    await page.getByRole("link", { name: "Complete SSO logout" }).click();
+    await identityBar.getByRole("button", { name: "退出登录", exact: true }).click();
     await page.getByRole("button", { name: "使用 NAccount 登录", exact: true }).waitFor();
     await page.reload();
     await page.getByRole("button", { name: "使用 NAccount 登录", exact: true }).waitFor();

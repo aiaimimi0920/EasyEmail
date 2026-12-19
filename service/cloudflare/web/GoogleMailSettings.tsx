@@ -48,8 +48,7 @@ export function GoogleMailSettings() {
     {!settings.locked && !editing && <Button variant="quiet" onClick={() => { setEditing(true); setNotice(""); }}>
       {settings.configured ? "替换 Gmail 客户端" : "配置 Gmail 授权"}</Button>}
     {editing && <form onSubmit={event => void save(event)} onChange={() => setDraft(value => value + 1)} autoComplete="off">
-      <p>在 Google Cloud 启用 Gmail API，只添加 <code>https://mail.google.com/</code> 权限。</p>
-      <p>已获授权的重定向 URI：<code>{settings.redirectUri}</code></p>
+      <small>重定向 URI：<code>{settings.redirectUri}</code></small>
       <Field label="Google 客户端 ID"><Input name="clientId" required maxLength={290} disabled={pending}
         placeholder="…apps.googleusercontent.com" autoComplete="off" /></Field>
       <Field label="Google 客户端密钥"><Input name="clientSecret" type="password" autoComplete="new-password" required

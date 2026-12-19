@@ -40,7 +40,7 @@ export function AgentTasks({ visible }: { visible: boolean }) {
     {state.error && <Notice role="alert" tone="danger">{state.error}</Notice>}{source.error && <Notice role="alert" tone="danger">{source.error}</Notice>}
     </div>
     <div className="task-history">
-      <div className="section-actions"><h3>任务记录</h3><Button disabled={state.locked} onClick={() => void state.refresh()} variant="quiet" wrap>刷新 Agent 任务列表</Button></div>
+      <div className="section-actions"><h3>任务记录</h3><Button disabled={state.locked} onClick={() => void state.refresh()} variant="quiet" compact wrap>刷新 Agent 任务列表</Button></div>
       <ul>{state.page?.items.map(row => <li key={row.id}><Button disabled={state.locked} onClick={() => void state.read(row.id)} variant="quiet" wrap>{row.subject || "内容已清理"}</Button>
         <small>{agentTaskStates[row.state]}</small></li>)}</ul>
       {state.page?.items.length === 0 && <p>暂无任务记录</p>}

@@ -29,6 +29,7 @@ test("Chrome: mobile withdrawal and renewal, desktop review, lost response and a
       await session(actor);
       await page.goto(h.baseUrl.href);
       await navigateWorkbench(page, actor === user ? "账号安全" : "平台管理");
+      if (actor === user) await button("数据与隐私").click();
     }
     let posts = 0;
     await page.route("**/api/v1/account/data-request", async route => {

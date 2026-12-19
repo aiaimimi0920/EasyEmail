@@ -46,15 +46,20 @@ def verify_settings(config, api, release, workers, domains=None, *, previous=Non
     for role in ('email', 'platform'):
         expected = json.loads((release / 'publish' / role / 'wrangler.json').read_text(encoding='utf8'))
         if role == 'platform' and gmail_receive_policy(config):
-            # Validate both sealed allowlists before projecting the exact previous release for preflight.
+            # Validate sealed allowlists and builtin catalog flag before projecting the exact previous release for preflight.
             target = expected['vars'].get('IMAP_ENDPOINTS')
             sending = expected['vars'].get('SMTP_ENDPOINTS')
             require(isinstance(target, str) and json.loads(target) == [GMAIL_OAUTH, GMAIL_IMAP]
-                    and isinstance(sending, str) and json.loads(sending) == [GMAIL_SMTP, GMAIL_APP_SMTP],
+                    and isinstance(sending, str) and json.loads(sending) == [GMAIL_SMTP, GMAIL_APP_SMTP]
+                    and expected['vars'].get('ENABLE_BUILTIN_MAIL_ENDPOINTS') == 'true',
                     'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
+            if previous == {'applicationVersion': '1.0.45', 'sourceSha': 'c55deda20341a214778d63ea553ef85bd1ca8f53'}:
+                expected['vars'].pop('ENABLE_BUILTIN_MAIL_ENDPOINTS', None)
             if previous == {'applicationVersion': '1.0.26', 'sourceSha': '6c37d4d34be1a442970768bdb323dc9c57bac946'}:
+                expected['vars'].pop('ENABLE_BUILTIN_MAIL_ENDPOINTS', None)
                 expected['vars']['SMTP_ENDPOINTS'] = json.dumps([GMAIL_SMTP], separators=(',', ':'))
             if previous == {'applicationVersion': '1.0.25', 'sourceSha': '1ac706437434e9b298a6de1a07b8737e473877dd'}:
+                expected['vars'].pop('ENABLE_BUILTIN_MAIL_ENDPOINTS', None)
                 expected['vars']['IMAP_ENDPOINTS'] = json.dumps([GMAIL_IMAP], separators=(',', ':'))
                 expected['vars']['SMTP_ENDPOINTS'] = '[]'
         path = '/workers/scripts/' + config[role]['name']

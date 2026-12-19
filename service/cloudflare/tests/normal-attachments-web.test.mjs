@@ -28,7 +28,9 @@ test("Chrome ordinary upload loss recovery locks navigation and preserves refs t
     assert.equal(original, mailInput.text.replaceAll("\r\n", "\n"));
     await page.route("**/api/v1/outbox-attachments", route => { if (route.request().method() === "POST") reserves.push(route.request().headers()["idempotency-key"]); return route.continue(); });
     await page.route("**/api/v1/outbox-attachments/*/content", async route => { await route.fetch(); await route.abort("failed"); });
+    const upload = page.waitForRequest("**/api/v1/outbox-attachments/*/content");
     await send.getByLabel("添加发送附件", { exact: true }).setInputFiles({ name: "浏览器附件.bin", mimeType: "application/octet-stream", buffer: Buffer.from(assetBytes) });
+    assert.equal((await upload).headers()["x-expected-user"], t.alice.id);
     await send.getByRole("status").filter({ hasText: "上传待确认" }).waitFor();
     const [dialogType] = await Promise.all([
       page.waitForEvent("dialog").then(async dialog => { await dialog.dismiss(); return dialog.type(); }),

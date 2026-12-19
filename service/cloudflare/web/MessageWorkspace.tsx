@@ -33,10 +33,10 @@ export function MessageWorkspace({ selected, onBack, list, children, tools, acti
         {selected ? <><Button className="reader-back" onClick={() => {
           previous.current = listRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]') ?? null;
           restoreFocus.current = true; onBack();
-        }} variant="quiet" wrap>返回邮件列表</Button>{children}</>
+        }} variant="quiet" compact wrap><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5m6-6-6 6 6 6" /></svg>返回邮件列表</Button>{children}</>
           : <div className="reader-empty">
             <MailArtwork />
-            <h3>选择一封邮件</h3><p>点击左侧的邮件，在这里阅读正文。</p></div>}
+            <h3>选择一封邮件</h3></div>}
       </div>
       {tools}
     </div>

@@ -63,13 +63,13 @@ export function SafeMailBody({
     <MailSecurityBanner verdict={securityAssessment} />
     <div className="letter-tools">
     <MailAiAssistantPanel subject={subject} text={text} html={html} securityLevel={securityAssessment.level} />
-    {html && <div className="row">
-      <Button type="button" aria-pressed={viewMode === "text"} onClick={() => setViewMode("text")} variant="quiet" wrap>纯文本</Button>
-      <Button type="button" aria-pressed={viewMode === "inert"} onClick={() => setViewMode("inert")} variant="quiet" wrap>安全 HTML</Button>
-      <Button type="button" aria-pressed={viewMode === "fidelity"} onClick={() => setViewMode("fidelity")} variant="quiet" wrap>保真排版</Button>
+    {html && <div className="row reader-mode-bar">
+      <Button type="button" aria-pressed={viewMode === "text"} onClick={() => setViewMode("text")} variant="quiet" compact wrap>纯文本</Button>
+      <Button type="button" aria-pressed={viewMode === "inert"} onClick={() => setViewMode("inert")} variant="quiet" compact wrap>安全 HTML</Button>
+      <Button type="button" aria-pressed={viewMode === "fidelity"} onClick={() => setViewMode("fidelity")} variant="quiet" compact wrap>保真排版</Button>
       {viewMode === "fidelity" && <>
-        <Button type="button" aria-pressed={schemeMode === "adaptive-dark"} onClick={() => setSchemeMode("adaptive-dark")} variant="quiet" wrap>自适应深色</Button>
-        <Button type="button" aria-pressed={schemeMode === "paper-light"} onClick={() => setSchemeMode("paper-light")} variant="quiet" wrap>柔和纸张浅底</Button>
+        <Button type="button" aria-pressed={schemeMode === "adaptive-dark"} onClick={() => setSchemeMode("adaptive-dark")} variant="quiet" compact wrap>自适应深色</Button>
+        <Button type="button" aria-pressed={schemeMode === "paper-light"} onClick={() => setSchemeMode("paper-light")} variant="quiet" compact wrap>柔和纸张浅底</Button>
       </>}
     </div>}
     </div>

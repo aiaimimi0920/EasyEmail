@@ -1,3 +1,4 @@
+import { BUILTIN_IMAP_ENDPOINTS, mergeBuiltinEndpoints } from "./builtin-mail-endpoints";
 import type { Env } from "./contracts";
 import { HttpError, textField } from "./http";
 import { mailAddress } from "./mail-address";
@@ -7,7 +8,7 @@ export interface ImapEndpoint { id: string; label: string; hostname: string; por
 export function imapEndpoints(env: Env): ImapEndpoint[] {
   try {
     const items: unknown = JSON.parse(env.IMAP_ENDPOINTS ?? "[]");
-    if (!Array.isArray(items) || items.length > 20) throw new Error();
+    if (!Array.isArray(items) || items.length > 64) throw new Error();
     const ids = new Set();
     for (const row of items) {
       if (!row || Object.keys(row).some(key => !["id", "label", "hostname", "port", "security", "authentication"].includes(key))
@@ -22,7 +23,10 @@ export function imapEndpoints(env: Env): ImapEndpoint[] {
           || row.port === 143 && row.security === "starttls")) throw new Error();
       ids.add(row.id);
     }
-    return items as ImapEndpoint[];
+    const parsed = items as ImapEndpoint[];
+    return env.ENABLE_BUILTIN_MAIL_ENDPOINTS === "true"
+      ? mergeBuiltinEndpoints(parsed, BUILTIN_IMAP_ENDPOINTS, 64)
+      : parsed;
   } catch { throw new HttpError(503, "imap_endpoints_unavailable"); }
 }
 export async function imapEndpoint(env: Env, id: string) {

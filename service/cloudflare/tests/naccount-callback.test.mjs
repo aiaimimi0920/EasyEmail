@@ -18,11 +18,11 @@ const bundle = await build({
   bundle: true, write: false, format: "iife", globalName: "Auth", platform: "browser",
 });
 
-function client(search = "", stored = transaction) {
+function client(search = "", stored = transaction, currentId = "synthetic-owner") {
   const storage = new Map(stored ? [[key, JSON.stringify(stored)]] : []);
   const requests = [], redirects = [], cleaned = [];
   const context = vm.createContext({
-    URL, URLSearchParams, TextEncoder, crypto: webcrypto, btoa,
+    URL, URLSearchParams, Headers, AbortController, AbortSignal, TextEncoder, crypto: webcrypto, btoa,
     sessionStorage: {
       getItem: name => storage.get(name) ?? null,
       setItem: (name, value) => storage.set(name, value), removeItem: name => storage.delete(name),
@@ -33,7 +33,7 @@ function client(search = "", stored = transaction) {
     },
     fetch: async (url, options) => {
       requests.push({ url, options });
-      return { ok: true, json: async () => ({ user: { id: "synthetic-owner", username: "owner" } }) };
+      return { ok: true, json: async () => ({ user: { id: url.endsWith("/me") ? currentId : "synthetic-owner", username: "owner" } }) };
     },
   });
   vm.runInContext(bundle.outputFiles[0].text, context);
@@ -43,6 +43,13 @@ function client(search = "", stored = transaction) {
 const callback = extra => `?${new URLSearchParams({
   code: "synthetic-code-0123456789", state: transaction.state, iss: config.issuer, ...extra,
 })}`;
+
+test("the session after NAccount exchange must still match its receipt, even with a stale server response", async () => {
+  const c = client(callback(), transaction, "different-owner");
+  await assert.rejects(c.auth.completeNaccountReturn(config), /session_user_changed/);
+  assert.equal(c.requests.length, 2);
+  assert.equal(c.requests[1].options.headers.get("x-expected-user"), "synthetic-owner");
+});
 
 test("authorization stays on issuer's official path with S256 and exact callback", async () => {
   const c = client();

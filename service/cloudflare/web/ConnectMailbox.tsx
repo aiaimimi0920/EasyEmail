@@ -78,7 +78,6 @@ export function ConnectMailbox({ connection, home = false }: { connection: MailC
     <header>
       {home && !ready && <MailArtwork />}
       <h2>{ready ? `连接 ${preset.name}` : "接入已有邮箱"}</h2>
-      {!ready && <p>{supportsGoogle ? "添加 Gmail 或 Google Workspace，" : "添加常用邮箱，"}在聚合收件箱统一阅读邮件。</p>}
     </header>
     <ConnectProgress step={ready ? 1 : 0} />
     {!ready ? <form key="address" onSubmit={event => {
@@ -105,13 +104,11 @@ export function ConnectMailbox({ connection, home = false }: { connection: MailC
         }}>修改地址</Button>
       </div>
       {oauth ? <div className="connect-guide">
-        <p>我们会先保存地址，再跳转到 Google。请选择上方对应的邮箱，无需向 NeuroMail 提供密码。</p>
         <GmailPermissions />
       </div> : usingPassword ? <GmailPasswordField disabled={locked} /> : <>
-        <p>{preset.guideSummary} 收件服务器：{server.hostname}</p>
+        <small>IMAP：<code>{server.hostname}:{server.port}</code></small>
         <Field label="应用密码或授权码"><Input name="secret" type="password"
-          autoComplete="new-password" maxLength={1024} required disabled={locked} placeholder="使用服务商提供的专用密码" /></Field>
-        <p>请勿输入网页登录密码。NeuroMail 会加密保存凭据，仅用于收件，不开启发信。</p>
+          autoComplete="new-password" maxLength={1024} required disabled={locked} placeholder="应用专用密码或授权码（非登录密码）" /></Field>
       </>}
       <Button type="submit" variant="primary" disabled={locked}>{saving ? "连接中…" : oauth ? "前往 Google 授权" : "添加并继续"}</Button>
       {oauth && gmailPassword && <Button type="button" variant="quiet" disabled={locked} onClick={() => setAlternative(true)}>改用应用专用密码</Button>}

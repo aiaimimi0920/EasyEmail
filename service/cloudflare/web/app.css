@@ -7,4 +7,5 @@
 @import "./styles/inbox.css";
 @import "./styles/connect-mailbox.css";
 @import "./styles/compose.css";
+@import "./styles/external-bindings.css";
 @import "./styles/public.css";

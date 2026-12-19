@@ -49,7 +49,7 @@ export function NormalInbox({ account, visible, disabled, onBusy, onAggregate, o
     {first && <div className="connect-start">
       <ConnectProgress step={account.credentialConfigured ? 2 : 1} />
       <h3>{!account.credentialConfigured ? "请先完成邮箱授权" : !account.enabled ? "请先在管理邮箱中允许连接" : "同步第一批邮件"}</h3>
-      <p>优先同步最近的 3 封来信。已同步的邮件会出现在首页收件箱，想看更早的邮件可继续同步。</p>
+      <p>优先同步最近 3 封来信</p>
     </div>}
     {!first && <h3>收件</h3>}
     {folderError && <Notice role="alert" tone="danger">{folderError}</Notice>}

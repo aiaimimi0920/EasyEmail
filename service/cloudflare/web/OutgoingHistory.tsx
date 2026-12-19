@@ -42,8 +42,8 @@ export function OutgoingHistory({ revision }: { revision: number }) {
     } catch (failure) { if (current === detailGeneration.current) setError(errorMessage(failure)); }
   }
 
-  return <Panel className="card" aria-label="发送记录"><h2>发送记录</h2>
-    <Button disabled={pending} onClick={() => setRefresh((value) => value + 1)} variant="quiet" wrap>刷新发送记录</Button>
+  return <Panel className="card" aria-label="发送记录"><div className="card-header"><h2>发送记录</h2>
+    <Button disabled={pending} onClick={() => setRefresh((value) => value + 1)} variant="quiet" compact wrap>刷新发送记录</Button></div>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
     <ul>{page?.items.map((item) => <li key={item.id}><div>
       <Button onClick={() => open(item.id)} variant="quiet" wrap>{item.contentPurgedAt !== null ? "发送内容已清除" : item.subject}</Button>

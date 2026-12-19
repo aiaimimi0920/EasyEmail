@@ -1,12 +1,12 @@
 import { Button, Field, Select } from '@neuro/ui';
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Label } from "./labels-api";
 import type { OrganizationController } from "./useOrganization";
 import { OrganizationStatus } from "./OrganizationStatus";
 import { folderOptions, type Folder } from "./folders-api";
 
-export function BatchOrganization({ ids, labels, folders, action, disabled, selectPage, clear, compact, source }: {
-  compact?: boolean; source?: string;
+export function BatchOrganization({ ids, labels, folders, action, disabled, selectPage, clear, compact, source, meta }: {
+  compact?: boolean; source?: string; meta?: ReactNode;
   ids: string[]; labels: Label[]; folders: Folder[]; action: OrganizationController; disabled: boolean; selectPage: () => void; clear: () => void;
 }) {
   const [labelId, setLabelId] = useState("");
@@ -14,9 +14,10 @@ export function BatchOrganization({ ids, labels, folders, action, disabled, sele
   const blocked = disabled || action.locked;
   return <section aria-label="批量整理" className={compact ? "inbox-batch" : undefined}>
     <div className="row"><span role="status" className={compact && !ids.length ? "n-sr-only" : undefined}>已选择 {ids.length} 封（最多 50 封）</span>
-      <Button disabled={blocked} onClick={selectPage} variant="quiet" title="选择当前页邮件" aria-label="选择当前页邮件" wrap>{compact ? "选本页" : "选择当前页邮件"}</Button>
+      <Button disabled={blocked} onClick={selectPage} variant="quiet" compact={compact} title="选择当前页邮件" aria-label="选择当前页邮件" wrap>{compact ? "选本页" : "选择当前页邮件"}</Button>
       {source && !ids.length && <small className="inbox-source" title={source}><bdi>{source}</bdi></small>}
-      {ids.length > 0 && <Button disabled={blocked} onClick={clear} variant="quiet" wrap>清空选择</Button>}</div>
+      {ids.length > 0 && <Button disabled={blocked} onClick={clear} variant="quiet" compact={compact} wrap>清空选择</Button>}
+      {meta}</div>
     <fieldset hidden={!ids.length} disabled={blocked || !ids.length}>
       <div className="row">
         <Button onClick={() => action.submit(ids, { isRead: true })} wrap>批量标为已读</Button>

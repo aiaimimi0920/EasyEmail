@@ -104,8 +104,6 @@ async function list(env: Env, identity: Identity, admin: boolean, url: URL, hist
 export async function mailDataRequest(request: Request, env: Env, identity: Identity, admin: boolean) {
   if (admin) await requireAdministrator(request, env, identity);
   else requireSession(identity, request, env);
-  const viewer = request.headers.get("x-expected-user");
-  if (viewer !== null && viewer !== identity.userId) throw new HttpError(409, "data_request_viewer_changed");
   const { guard, args } = access(identity, admin);
   const read = `SELECT ${fields(admin)} FROM ${current} WHERE ${guard}`;
   if (request.method === "GET") {

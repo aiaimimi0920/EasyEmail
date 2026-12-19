@@ -38,7 +38,7 @@ export function Contacts({ visible }: { visible: boolean }) {
       <Button type="button" disabled={list.pending || action.locked} onClick={list.refresh} variant="quiet" wrap>刷新联系人</Button>
     </form>
     {list.error && <Notice role="alert" tone="danger">{list.error}</Notice>}
-    <Notice role="status" tone="info">{list.pending ? "读取联系人…" : `已加载 ${list.page?.items.length ?? 0} 位联系人`}</Notice>
+    <small className="list-count" role="status">{list.pending ? "读取联系人…" : `已加载 ${list.page?.items.length ?? 0} 位联系人`}</small>
     <ul>{list.page?.items.map(contact => <li key={contact.id}><article>
       <strong>{contact.displayName}</strong><small>{contact.emailAddress}</small>{contact.note && <pre>{contact.note}</pre>}
       <small>版本 {contact.version}</small>

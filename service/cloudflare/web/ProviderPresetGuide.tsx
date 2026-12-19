@@ -57,9 +57,9 @@ export function ProviderPresetGuide({ endpoints, selectedEndpointId, onSelectEnd
 
   if (!presets.length) return null;
 
-  return <Disclosure title="邮局预设向导与企业域 MX 自动识别（17+ 服务商 / Linux.do）">
+  return <Disclosure title="邮局预设与 MX 自动识别">
     <div className="preset-guide">
-      <Field label="选择邮局预设查看接入指引">
+      <Field label="邮局预设">
         <Select value={presetId} onChange={(event) => {
           const nextId = event.target.value;
           setPresetId(nextId);
@@ -68,7 +68,7 @@ export function ProviderPresetGuide({ endpoints, selectedEndpointId, onSelectEnd
             onSelectEndpoint(found.matchedEndpointId);
           }
         }}>
-          <option value="">-- 查看服务商预设（个人 / Linux.do / 企业邮） --</option>
+          <option value="">-- 查看服务商预设（个人 / 运营商 / 企业邮） --</option>
           {presets.map((preset) => (
             <option key={preset.id} value={preset.id}>
               {preset.name} · {preset.badgeText}{preset.matchedEndpointId ? "（平台已就绪）" : ""}
@@ -111,9 +111,7 @@ export function ProviderPresetGuide({ endpoints, selectedEndpointId, onSelectEnd
       </div>
       {detectNote && <Notice role="status" tone="info">{detectNote}</Notice>}
       {currentPreset && <div aria-label="邮局接入步骤">
-        <p><strong>{currentPreset.guideTitle}</strong>：{currentPreset.guideSummary}</p>
-        {currentPreset.defaultImapHost && <p><small>推荐参数：IMAP {currentPreset.defaultImapHost}:{currentPreset.defaultImapPort} ({currentPreset.defaultImapSecurity.toUpperCase()}) · SMTP {currentPreset.defaultSmtpHost}:{currentPreset.defaultSmtpPort}{currentPreset.requiresImapId ? " · 已内置网易 RFC 2971 ID 握手" : ""}</small></p>}
-        <ol>{currentPreset.steps.map((step, idx) => <li key={idx}>{step}</li>)}</ol>
+        {currentPreset.defaultImapHost && <small>IMAP {currentPreset.defaultImapHost}:{currentPreset.defaultImapPort} ({currentPreset.defaultImapSecurity.toUpperCase()}) · SMTP {currentPreset.defaultSmtpHost}:{currentPreset.defaultSmtpPort}</small>}
       </div>}
     </div>
   </Disclosure>;

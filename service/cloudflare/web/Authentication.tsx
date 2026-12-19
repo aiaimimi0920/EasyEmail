@@ -1,6 +1,7 @@
 import { Button, Field, Input, Notice, Panel } from '@neuro/ui';
 import { useState, type FormEvent } from "react";
-import { api, errorMessage, type User } from "./api";
+import { api, errorMessage, verifyLogin, type User } from "./api";
+import { sessionRetired } from "./session-transport";
 import { BrandIcon } from './BrandIcon';
 import { startNaccountLogin, type AuthConfig, type NaccountAuthConfig } from "./naccount-auth";
 
@@ -26,12 +27,11 @@ export function Authentication({ authConfig, onAuthenticated }: { authConfig: Au
       <div className="nm-intro">
       <section className="auth naccount-signin">
       <h1>多个邮箱，<br />一个收件箱。</h1>
-      <p>把 Gmail 和常用邮箱放在一起。集中阅读、搜索和回复，工作与订阅各有位置。</p>
+      <p>Gmail 与常用邮箱，集中收发与搜索。</p>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
       <Button type="button" disabled={pending} onClick={() => void launchNaccount(authConfig)} variant="primary" wrap>
         {pending ? "正在跳转 NAccount…" : "使用 NAccount 登录"}
       </Button>
-      <small>登录后再连接邮箱，无需提供 Google 密码。</small>
       </section>
       <div className="nm-inbox" aria-label="聚合收件箱示例">
         <div><strong>聚合收件箱</strong><small>示例</small></div>
@@ -54,11 +54,12 @@ export function Authentication({ authConfig, onAuthenticated }: { authConfig: Au
     setPending(true);
     setError("");
     try {
-      await api<{ user: User }>(`/auth/${registering ? "register" : "login"}`, "POST", {
+      const login = await api<{ user: User }>(`/auth/${registering ? "register" : "login"}`, "POST", {
         username: data.get("username"), password: data.get("password"), invite: data.get("invite"),
       });
       form.reset();
-      onAuthenticated((await api<{ user: User }>("/me")).user);
+      if (sessionRetired()) { window.location.reload(); return; }
+      onAuthenticated(await verifyLogin(login.user));
     } catch (failure) { setError(errorMessage(failure)); }
     finally { setPending(false); }
   }

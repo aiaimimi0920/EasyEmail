@@ -4,6 +4,8 @@ import { attachmentFilename, MAX_ATTACHMENT_BYTES } from "../src/attachment-poli
 import { ApiError, errorMessage, type Attachment } from "./api";
 import { MailImageLightbox } from "./MailImageLightbox";
 import { MeetingInviteReaderCard } from "./MeetingInviteReaderCard";
+import { sessionFetch, sessionRetired } from "./session-transport";
+import { downloadBlob } from "./download-blob";
 
 function inferRasterMimeFromFilename(filename: string): string | undefined {
   const low = filename.trim().toLowerCase();
@@ -30,18 +32,7 @@ export function AttachmentList({ path, items, truncated }: { path: string; items
   }, [preview]);
 
   async function fetchVerifiedBlob(index: number, item: Attachment, controller: AbortController): Promise<Blob | null> {
-    const response = await fetch(`/api/v1${path}/attachments/${index}`, { credentials: "same-origin",
-      redirect: "error", cache: "no-store", signal: controller.signal });
-    if (!response.ok) {
-      let code = "request_failed";
-      try {
-        const value = await response.json();
-        if (typeof value?.error?.code === "string" && value.error.code) code = value.error.code;
-      } catch {
-        // Non-JSON error response keeps fallback code instead of reporting a connection error.
-      }
-      throw new ApiError(response.status, code);
-    }
+    const response = await sessionFetch(`${path}/attachments/${index}`, { signal: controller.signal });
     if (response.headers.get("content-type") !== "application/octet-stream"
       || Number(response.headers.get("content-length")) > MAX_ATTACHMENT_BYTES) throw new ApiError(response.status, "attachment_response_invalid");
     const blob = await response.blob();
@@ -64,7 +55,7 @@ export function AttachmentList({ path, items, truncated }: { path: string; items
     setStatusNotice("");
     try {
       const blob = await fetchVerifiedBlob(index, item, controller);
-      if (!blob) return;
+      if (!blob || sessionRetired()) return;
       const name = attachmentFilename(item.filename);
       await onBlob(blob, name);
       if (!controller.signal.aborted && request.current === controller) {
@@ -99,22 +90,11 @@ export function AttachmentList({ path, items, truncated }: { path: string; items
   }
 
   function download(index: number, item: Attachment) {
-    return runAttachmentAction(index, "download", item, (blob, name) => {
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      try {
-        link.href = url; link.download = name; link.hidden = true;
-        document.body.append(link); link.click();
-      } finally {
-        link.remove();
-        // Allow the browser to take ownership of the download before releasing the Blob URL.
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }
-    });
+    return runAttachmentAction(index, "download", item, downloadBlob);
   }
 
   if (!items.length && !truncated) return null;
-  return <section aria-label="邮件附件">
+  return <section className="attachment-list" aria-label="邮件附件">
     <h4>附件</h4>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}
     {statusNotice && !error && <Notice role="status" tone="info">{statusNotice}</Notice>}
@@ -122,11 +102,11 @@ export function AttachmentList({ path, items, truncated }: { path: string; items
       const name = attachmentFilename(item.filename);
       const busyHere = pendingAction?.index === index;
       return <li key={index}>
-        <div><span>{name}</span><small>{item.size} B</small></div>
+        <div className="attachment-meta"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" /></svg><div><span>{name}</span><small>{item.size} B</small></div></div>
         {item.downloadAvailable ? <div className="row">
-          {inferRasterMimeFromFilename(item.filename) && <Button type="button" aria-label={`预览 ${name}`} disabled={pendingAction !== null} onClick={() => void openPreview(index, item)} variant="quiet" wrap>{busyHere && pendingAction?.kind === "preview" ? "加载预览…" : "预览图片"}</Button>}
-          {item.filename.trim().toLowerCase().endsWith(".ics") && <Button type="button" disabled={pendingAction !== null} onClick={() => void openIcs(index, item)} variant="quiet" wrap>{busyHere && pendingAction?.kind === "ics" ? "解析中…" : "查看会议邀请"}</Button>}
-          <Button aria-label={`下载 ${name}`} disabled={pendingAction !== null} onClick={() => void download(index, item)} variant="quiet" wrap>{busyHere && pendingAction?.kind === "download" ? "下载中…" : "下载"}</Button>
+          {inferRasterMimeFromFilename(item.filename) && <Button type="button" aria-label={`预览 ${name}`} disabled={pendingAction !== null} onClick={() => void openPreview(index, item)} variant="secondary" compact wrap>{busyHere && pendingAction?.kind === "preview" ? "加载预览…" : "预览图片"}</Button>}
+          {item.filename.trim().toLowerCase().endsWith(".ics") && <Button type="button" disabled={pendingAction !== null} onClick={() => void openIcs(index, item)} variant="secondary" compact wrap>{busyHere && pendingAction?.kind === "ics" ? "解析中…" : "查看会议邀请"}</Button>}
+          <Button aria-label={`下载 ${name}`} disabled={pendingAction !== null} onClick={() => void download(index, item)} variant="secondary" compact wrap>{busyHere && pendingAction?.kind === "download" ? "下载中…" : "下载"}</Button>
         </div> : <small>{item.size > MAX_ATTACHMENT_BYTES ? "超过 5 MB 核验上限，仅元数据，无法核验下载" : "仅元数据，无法核验下载"}</small>}
       </li>;
     })}</ul>
