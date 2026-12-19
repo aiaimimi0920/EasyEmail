@@ -56,7 +56,7 @@ export function ProviderEditor({ initial, onSaved, onCancel }: {
           update({ type, baseUrl: presetUrl, authentication: type === "guerrillamail" ? "anonymous" : undefined, sendTransport: undefined, sendRecipients: [] }); setRecipients("");
           if (!initial && type === "guerrillamail" && !domains.trim()) setDomains("guerrillamailblock.com");
           setSecretAction("keep"); setApiKey(""); setSitePassword("");
-        }}><option value="cloudflare">Cloudflare Email</option><option value="temporam">Temporam</option><option value="moemail">MoEmail</option><option value="gptmail">GPTMail</option><option value="duckmail">DuckMail</option><option value="guerrillamail">GuerrillaMail</option><option value="im215">215.im</option></Select></Field>
+        }}><option value="cloudflare">Cloudflare Email</option><option value="temporam">Temporam</option><option value="moemail">MoEmail（仅管理员）</option><option value="gptmail">GPTMail（仅管理员）</option><option value="duckmail">DuckMail</option><option value="guerrillamail">GuerrillaMail</option><option value="im215">215.im（仅管理员）</option></Select></Field>
         <Field label="API 地址"><Input type="url" value={config.baseUrl} required maxLength={2048} disabled={!!initial} onChange={(event) => update({ baseUrl: event.target.value })} /></Field>
         <Checkbox checked={config.enabled} onChange={(event) => update({ enabled: event.target.checked })} label="启用供应商" />
         <Field label="域名白名单"><Textarea value={domains} required={["gptmail", "guerrillamail"].includes(config.type)} maxLength={6000} onChange={(event) => setDomains(event.target.value)} /></Field>

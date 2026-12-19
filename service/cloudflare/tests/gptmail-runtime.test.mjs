@@ -4,23 +4,37 @@ import { createHarness, newKey } from "./runtime-harness.mjs";
 import { gptMail, gptmailFixture } from "./gptmail-fixture.mjs";
 
 let h, f, alice, bob, admin, mailbox;
-const allocate = (extra = {}) => h.request("/api/v1/mailboxes", { method: "POST", cookie: alice.cookie,
+const allocate = (extra = {}) => h.request("/api/v1/mailboxes", { method: "POST", cookie: admin.cookie,
   headers: { "idempotency-key": crypto.randomUUID() }, body: { providerId: "gptmail", domain: "gptmail.example.test" }, ...extra });
-const sync = (extra = {}) => h.request(`/api/v1/mailboxes/${mailbox.id}/sync`, { method: "POST", cookie: alice.cookie, body: {}, ...extra });
-const list = () => h.request(`/api/v1/mailboxes/${mailbox.id}/messages?limit=100`, { cookie: alice.cookie });
+const sync = (extra = {}) => h.request(`/api/v1/mailboxes/${mailbox.id}/sync`, { method: "POST", cookie: admin.cookie, body: {}, ...extra });
+const list = () => h.request(`/api/v1/mailboxes/${mailbox.id}/messages?limit=100`, { cookie: admin.cookie });
 before(async () => {
   f = await gptmailFixture(); h = await createHarness(f.bindings);
   alice = await h.register("gptmail-alice"); bob = await h.register("gptmail-bob"); admin = await h.register("gptmail-admin");
-  await h.db.prepare("INSERT INTO platform_admins VALUES (?,unixepoch())").bind(admin.id).run();
+  await h.db.prepare("INSERT INTO platform_admins VALUES (?,unixepoch()),(?,unixepoch())").bind(admin.id, bob.id).run();
 });
 beforeEach(async () => { await h.resetLimits(); f.modes.clear(); f.replies.clear(); });
 after(async () => { await h?.close(); await f?.close(); });
 
+test("GPTMail is hidden from non-admin users across catalog, domains, prefix and manual/automatic allocation", async () => {
+  const start = f.calls.length;
+  const userKey = await newKey(h, alice.cookie, { scopes: ["mailboxes:read", "mailboxes:write"] });
+  for (const auth of [{ cookie: alice.cookie }, { token: userKey.token, cookie: undefined, origin: null }]) {
+    assert.deepEqual((await h.request("/api/v1/providers", auth)).body.items, []);
+    assert.equal((await h.request("/api/v1/providers/gptmail/domains", auth)).status, 404);
+    assert.equal((await h.request("/api/v1/providers/gptmail/custom-prefix", auth)).status, 404);
+    assert.equal((await allocate(auth)).status, 404);
+    assert.equal((await allocate({ ...auth, body: { selection: "automatic" } })).status, 503);
+  }
+  assert.equal(f.calls.length, start);
+});
+
 test("GPTMail catalog and configured domains expose local allocation, not a remote lease or invented authenticated probe", async () => {
-  const catalog = await h.request("/api/v1/providers", { cookie: alice.cookie });
+  const catalog = await h.request("/api/v1/providers", { cookie: admin.cookie });
   assert.equal(catalog.status, 200, catalog.text); assert.equal(catalog.body.items[0].capabilities.allocation, "random-address");
+  assert.equal(catalog.body.items[0].adminOnly, true);
   for (const field of ["send", "attachmentDownload", "restoreByAddress", "customPrefix", "conditionalRemoteMailboxDelete"]) assert.equal(catalog.body.items[0].capabilities[field], false);
-  const domains = await h.request("/api/v1/providers/gptmail/domains", { cookie: alice.cookie });
+  const domains = await h.request("/api/v1/providers/gptmail/domains", { cookie: admin.cookie });
   assert.deepEqual(domains.body.domains, ["gptmail.example.test"]);
   const probe = await h.request("/api/v1/admin/providers/gptmail/probe", { method: "POST", cookie: admin.cookie, body: {} });
   assert.equal(probe.status, 409, probe.text); assert.equal(probe.body.error.code, "provider_probe_unavailable");
@@ -29,7 +43,7 @@ test("GPTMail catalog and configured domains expose local allocation, not a remo
 });
 
 test("scoped API allocation is idempotent, encrypted and does not generate an upstream inbox or invent a 24-hour address expiry", async () => {
-  const key = await newKey(h, alice.cookie, { scopes: ["mailboxes:read", "mailboxes:write", "messages:read"] });
+  const key = await newKey(h, admin.cookie, { scopes: ["mailboxes:read", "mailboxes:write", "messages:read"] });
   const input = { token: key.token, cookie: undefined, origin: null, headers: { "idempotency-key": crypto.randomUUID() } };
   const result = await allocate(input); assert.equal(result.status, 201, result.text); mailbox = result.body.mailbox;
   assert.match(mailbox.address, /^ee[a-f0-9]{32}@gptmail\.example\.test$/); assert.equal(mailbox.expiresAt, null);
@@ -49,8 +63,8 @@ test("bounded list snapshots continue after restart with exact email-scoped deta
   assert.equal((await sync({ body: { page: 2 } })).body.sync.inserted, 10);
   const last = await sync({ body: { page: 3 } }); assert.equal(last.body.sync.inserted, 1); assert.equal(last.body.sync.complete, true);
   assert.equal((await list()).body.items.length, 21);
-  const aggregate = await h.request("/api/v1/messages?limit=100", { cookie: alice.cookie }); assert.equal(aggregate.body.items.length, 21);
-  const otp = await h.request(`/api/v1/mailboxes/${mailbox.id}/extractions?since=1`, { cookie: alice.cookie }); assert.equal(otp.body.items[0].otp.code, "735296");
+  const aggregate = await h.request("/api/v1/messages?limit=100", { cookie: admin.cookie }); assert.equal(aggregate.body.items.length, 21);
+  const otp = await h.request(`/api/v1/mailboxes/${mailbox.id}/extractions?since=1`, { cookie: admin.cookie }); assert.equal(otp.body.items[0].otp.code, "735296");
   for (const call of f.calls.slice(start)) { assert.equal(call.query.get("email"), mailbox.address); assert.equal(call.method, "GET"); }
   assert.equal((await sync()).body.sync.inserted, 0);
 });

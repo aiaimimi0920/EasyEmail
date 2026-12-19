@@ -4,30 +4,44 @@ import { createHarness, newKey } from "./runtime-harness.mjs";
 import { moeMail, moemailFixture } from "./moemail-fixture.mjs";
 
 let h, f, alice, bob, admin, mailbox;
-const allocate = (extra = {}) => h.request("/api/v1/mailboxes", { method: "POST", cookie: alice.cookie,
+const allocate = (extra = {}) => h.request("/api/v1/mailboxes", { method: "POST", cookie: admin.cookie,
   headers: { "idempotency-key": crypto.randomUUID() }, body: { providerId: "moemail", domain: "moemail.example.test" }, ...extra });
-const sync = (extra = {}) => h.request(`/api/v1/mailboxes/${mailbox.id}/sync`, { method: "POST", cookie: alice.cookie, body: {}, ...extra });
-const list = () => h.request(`/api/v1/mailboxes/${mailbox.id}/messages?limit=100`, { cookie: alice.cookie });
+const sync = (extra = {}) => h.request(`/api/v1/mailboxes/${mailbox.id}/sync`, { method: "POST", cookie: admin.cookie, body: {}, ...extra });
+const list = () => h.request(`/api/v1/mailboxes/${mailbox.id}/messages?limit=100`, { cookie: admin.cookie });
 before(async () => {
   f = await moemailFixture(); h = await createHarness(f.bindings);
   alice = await h.register("moemail-alice"); bob = await h.register("moemail-bob"); admin = await h.register("moemail-admin");
-  await h.db.prepare("INSERT INTO platform_admins VALUES (?,unixepoch())").bind(admin.id).run();
+  await h.db.prepare("INSERT INTO platform_admins VALUES (?,unixepoch()),(?,unixepoch())").bind(admin.id, bob.id).run();
 });
 beforeEach(async () => { await h.resetLimits(); f.modes.clear(); f.replies.clear(); });
 after(async () => { await h?.close(); await f?.close(); });
 
+test("MoEmail is hidden from non-admin users across catalog, domains, prefix and manual/automatic allocation", async () => {
+  const start = f.calls.length;
+  const userKey = await newKey(h, alice.cookie, { scopes: ["mailboxes:read", "mailboxes:write"] });
+  for (const auth of [{ cookie: alice.cookie }, { token: userKey.token, cookie: undefined, origin: null }]) {
+    assert.deepEqual((await h.request("/api/v1/providers", auth)).body.items, []);
+    assert.equal((await h.request("/api/v1/providers/moemail/domains", auth)).status, 404);
+    assert.equal((await h.request("/api/v1/providers/moemail/custom-prefix", auth)).status, 404);
+    assert.equal((await allocate(auth)).status, 404);
+    assert.equal((await allocate({ ...auth, body: { selection: "automatic" } })).status, 503);
+  }
+  assert.equal(f.calls.length, start);
+});
+
 test("MoEmail domains, authenticated probe and capability catalog use the configured instance without inventing unsupported operations", async () => {
-  const catalog = await h.request("/api/v1/providers", { cookie: alice.cookie });
+  const catalog = await h.request("/api/v1/providers", { cookie: admin.cookie });
   assert.equal(catalog.status, 200, catalog.text); assert.equal(catalog.body.items[0].allocation.available, true);
+  assert.equal(catalog.body.items[0].adminOnly, true);
   for (const field of ["send", "attachmentDownload", "restoreByAddress", "customPrefix", "conditionalRemoteMailboxDelete"]) assert.equal(catalog.body.items[0].capabilities[field], false);
-  const domains = await h.request("/api/v1/providers/moemail/domains", { cookie: alice.cookie });
+  const domains = await h.request("/api/v1/providers/moemail/domains", { cookie: admin.cookie });
   assert.deepEqual(domains.body.domains, ["moemail.example.test", "other.example.test"]);
   const probe = await h.request("/api/v1/admin/providers/moemail/probe", { method: "POST", cookie: admin.cookie, body: {} });
   assert.equal(probe.body.health.state, "ok", probe.text); assert.equal(probe.text.includes("synthetic-moemail-key"), false);
 });
 
 test("scoped API allocation binds exact address/id and idempotent replays never repeat the upstream POST", async () => {
-  const key = await newKey(h, alice.cookie, { scopes: ["mailboxes:read", "mailboxes:write", "messages:read"] });
+  const key = await newKey(h, admin.cookie, { scopes: ["mailboxes:read", "mailboxes:write", "messages:read"] });
   const input = { token: key.token, cookie: undefined, origin: null, headers: { "idempotency-key": crypto.randomUUID() } };
   const result = await allocate(input); assert.equal(result.status, 201, result.text); mailbox = result.body.mailbox;
   assert.equal(mailbox.expiresAt - mailbox.createdAt, 3600, "Upstream one-hour lifetime is not presented as permanent");
@@ -47,7 +61,7 @@ test("cursor continuation survives restart; all 21 messages and fresh OTP are av
   const second = await sync({ body: { page: 2 } }); assert.equal(second.body.sync.inserted, 1); assert.equal(second.body.sync.complete, true);
   assert.equal(f.calls.filter(call => call.path === `/api/emails/${rowId()}`).at(-1).query.get("cursor"), "cursor+/20");
   assert.equal((await list()).body.items.length, 21);
-  const otp = await h.request(`/api/v1/mailboxes/${mailbox.id}/extractions?since=1`, { cookie: alice.cookie });
+  const otp = await h.request(`/api/v1/mailboxes/${mailbox.id}/extractions?since=1`, { cookie: admin.cookie });
   assert.equal(otp.body.items[0].otp.code, "735296");
   assert.equal((await sync()).body.sync.inserted, 0);
 });
@@ -147,7 +161,7 @@ test("lost leases cannot replace continuation state; missing or foreign cursor o
   await h.db.prepare("UPDATE provider_sync_cursors SET user_id=? WHERE mailbox_id=?").bind(bob.id, mailbox.id).run();
   const count = f.calls.length;
   assert.equal((await sync({ body: { page: 2 } })).body.error.code, "provider_cursor_unavailable"); assert.equal(f.calls.length, count);
-  await h.db.prepare("UPDATE provider_sync_cursors SET user_id=? WHERE mailbox_id=?").bind(alice.id, mailbox.id).run();
+  await h.db.prepare("UPDATE provider_sync_cursors SET user_id=? WHERE mailbox_id=?").bind(admin.id, mailbox.id).run();
   f.replies.set(`/api/emails/${rowId()}`, { messages: [moeMail(mailbox.address, 1)], nextCursor: before.cursor });
   assert.equal((await sync({ body: { page: 2 } })).status, 502, "Repeated upstream cursor is not committed");
   for (const [page, cursor] of [[null, "not-null"], [1, "x"], [2, null], [2, ""], [1001, "x"]]) {

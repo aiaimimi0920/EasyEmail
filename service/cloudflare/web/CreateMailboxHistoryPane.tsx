@@ -1,10 +1,10 @@
 import { Badge, Button, Notice } from "@neuro/ui";
 import { useEffect, useRef, useState } from "react";
-import { api, errorMessage, type Compose, type Mailbox, type Page } from "./api";
+import { api, dateText, errorMessage, type Compose, type Mailbox, type Page } from "./api";
 import type { Creation } from "./creation-api";
 import { CreationHistory } from "./CreationHistory";
 import { mailboxExpired } from "./mailbox-expiry";
-import { CreateProviderIcon } from "./CreateMailboxRail";
+import { CreateProviderIcon, providerMeta, type AllocationProvider } from "./CreateMailboxRail";
 
 function mailboxStatus(mailbox: Mailbox): { text: string; tone: "success" | "warning" | "neutral" } {
   if (mailbox.releasedAt !== null) return { text: "已释放", tone: "neutral" };
@@ -16,6 +16,7 @@ function mailboxStatus(mailbox: Mailbox): { text: string; tone: "success" | "war
 }
 
 export function CreateMailboxHistoryPane({
+  providers,
   refresh,
   pending,
   lockedKey,
@@ -26,6 +27,7 @@ export function CreateMailboxHistoryPane({
   onCompose,
   onClose,
 }: {
+  providers: readonly AllocationProvider[];
   refresh: number;
   pending: boolean;
   lockedKey?: string;
@@ -114,11 +116,17 @@ export function CreateMailboxHistoryPane({
         <ul className="create-owned-list" aria-label="已创建邮箱列表">
           {page.items.map(box => {
             const state = mailboxStatus(box);
+            const matched = providers.find(item => item.id === box.providerId);
+            const lifetime = box.expiresAt !== null
+              ? `至 ${dateText(box.expiresAt)}`
+              : matched
+                ? providerMeta(matched.type).shortLifetime
+                : "";
             const usable = box.status === "active" && !box.disabled && box.releasedAt === null && !mailboxExpired(box);
             return <li key={box.id}>
               <div className="create-owned-meta">
                 <strong><bdi>{box.address}</bdi></strong>
-                <small>{box.providerId} · {state.text}</small>
+                <small>{box.providerId} · {state.text}{lifetime ? ` · ${lifetime}` : ""}</small>
               </div>
               <div className="create-owned-actions">
                 <Button type="button" variant="quiet" compact onClick={() => void copyAddress(box)}>

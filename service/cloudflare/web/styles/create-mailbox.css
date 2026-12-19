@@ -30,6 +30,15 @@
   border-top: 1px solid var(--n-line);
 }
 
+.create-rail-section {
+  margin-top: 8px;
+  padding: 8px 6px 2px;
+  border-top: 1px solid var(--n-line);
+  font-size: .6875rem;
+  font-weight: 600;
+  color: var(--n-warning, #f59e0b);
+}
+
 .ext-catalog-item-kind[data-warn="true"] {
   color: var(--n-warning, #f59e0b);
 }
@@ -41,6 +50,16 @@
 .create-mailbox-dialog .ext-capsule-row select.n-input option {
   background: var(--n-panel);
   color: var(--n-text);
+}
+
+.create-mailbox-dialog .ext-server-strip code {
+  font-family: inherit;
+  font-weight: 500;
+}
+
+.create-mailbox-dialog .ext-server-meta {
+  margin-left: auto;
+  font-family: inherit;
 }
 
 .create-result-banner {
@@ -62,8 +81,14 @@
   flex-shrink: 0;
 }
 
-.create-result-address {
+.create-result-body {
   flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.create-result-address {
   min-width: 0;
   border: 0;
   padding: 0;
@@ -75,6 +100,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.create-result-expiry {
+  margin: 0;
+  font-size: .6875rem;
+  color: var(--n-muted);
 }
 
 .create-result-actions {
@@ -186,6 +217,16 @@
 }
 
 @media (max-width: 640px) {
+  .create-rail-section {
+    flex: 0 0 auto;
+    align-self: center;
+    margin-top: 0;
+    padding: 0 6px;
+    border-top: 0;
+    border-left: 1px solid var(--n-line);
+    white-space: nowrap;
+  }
+
   .create-rail-footer {
     padding-top: 6px;
   }

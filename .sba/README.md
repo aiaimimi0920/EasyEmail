@@ -5,6 +5,8 @@
 
 ## 当前入口与边界
 
+1.0.51 在后端将 `moemail`、`gptmail`、`im215` 设为仅管理员可见且仅管理员可分配（普通用户的目录查询、域名查询、前缀查询与手动/自动分配均隔离，管理端保持独立可见与配置）；并在「创建邮箱」弹窗、成功横幅与「已创建邮箱」列表中明确标示 `self` 为无有效期自管理邮箱、`temporam`/`duckmail`/`guerrillamail` 为带有效期临时邮箱（以及管理员专属分组与徽章）。不修改部署配置或允许名单，无新增 D1 迁移。
+
 1.0.50 为生产实例 `easyemail-main` 启用已验收的零 Key 公共临时邮箱通道 `duckmail`（`https://api.duckmail.sbs`，`authentication: "anonymous"`）与 `guerrillamail`（`https://api.guerrillamail.com/ajax.php`，`guerrillamailblock.com`，`authentication: "anonymous"`），并将 `moemail`（`https://sall.cc`）、`gptmail`（`https://mail.chatgpt.org.uk`）、`im215`（`https://maliapi.215.im`）加入平台端点允许名单以支持管理员在「平台管理」按需填入自有 API Key 启用；后台新增供应商按类型自动预填默认 API 地址。隔离与预览实例不继承上述外部通道与允许名单；无新增 D1 迁移。
 
 1.0.49 移除侧栏独立的「邮箱」管理页面，仅保留其中的创建邮箱能力并以与「绑定外部邮箱」统一的 Gateway 风格双栏二级弹窗呈现，直接以 `+ 创建邮箱` 按钮集成在「收件箱」顶栏内（支持通道/自动分配切换、随机与自定义前缀、未决创建幂等核对、一键复制地址/写信与已创建邮箱历史），并修复窄屏阅读器列表隐藏与筛选条换行问题。仅更新网页交互、样式与 Web 测试，不新增数据库迁移或修改后端接口、权限、内置端点目录或部署配置。

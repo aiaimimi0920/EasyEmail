@@ -47,7 +47,7 @@ export function Administration() {
     {editing !== undefined && <ProviderEditor key={editing?.config.id ?? "new"} initial={editing} onCancel={() => setEditing(undefined)}
       onSaved={() => { setEditing(undefined); action(async () => { await load(); setStatus("供应商配置已保存"); }); }} />}
     <ul aria-label="供应商实例">{providers.map((row) => <li key={row.config.id}>
-      <div><strong>{row.config.id}</strong><small>{row.config.type} · {row.config.enabled ? "已启用" : "已停用"} · 版本 {row.revision}</small>
+      <div><strong>{row.config.id}</strong><small>{row.config.type} · {row.config.enabled ? "已启用" : "已停用"}{["moemail", "gptmail", "im215"].includes(row.config.type) ? " · 仅管理员可见" : ""} · 版本 {row.revision}</small>
         <small>{row.config.baseUrl}</small><small>域名：{row.config.domains.join(", ") || "上游可用域名"}</small>
         {["duckmail", "guerrillamail"].includes(row.config.type) && <small>上游访问：{row.config.authentication === "anonymous" ? "公共匿名接口" : "平台 API Key"}</small>}
         <small>凭据：{row.secret.configured ? "已配置" : "未配置"} · {labels[row.secret.source]}</small>

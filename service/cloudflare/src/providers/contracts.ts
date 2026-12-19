@@ -13,6 +13,11 @@ export interface ProviderConfig {
   authentication?: "api-key" | "anonymous";
 }
 
+export const ADMIN_ONLY_PROVIDER_TYPES: ReadonlySet<ProviderConfig["type"]> = new Set(["moemail", "gptmail", "im215"]);
+export function isAdminOnlyProviderType(type: ProviderConfig["type"]): boolean {
+  return ADMIN_ONLY_PROVIDER_TYPES.has(type);
+}
+
 export interface ProviderSecret { apiKey: string; sitePassword?: string }
 export interface MailCredential { token?: string; moemailId?: string; duckmailId?: string; im215Id?: string }
 export interface ProviderMailbox { remoteId: string; credential: MailCredential; expiresAt?: number | null }

@@ -4,23 +4,37 @@ import { createHarness, newKey } from "./runtime-harness.mjs";
 import { im215Fixture, im215Mail } from "./im215-fixture.mjs";
 
 let h, f, alice, bob, admin, mailbox;
-const allocate = (extra = {}) => h.request("/api/v1/mailboxes", { method: "POST", cookie: alice.cookie,
+const allocate = (extra = {}) => h.request("/api/v1/mailboxes", { method: "POST", cookie: admin.cookie,
   headers: { "idempotency-key": crypto.randomUUID() }, body: { providerId: "im215", domain: "im215.example.test" }, ...extra });
-const sync = (extra = {}) => h.request(`/api/v1/mailboxes/${mailbox.id}/sync`, { method: "POST", cookie: alice.cookie, body: {}, ...extra });
-const list = () => h.request(`/api/v1/mailboxes/${mailbox.id}/messages?limit=100`, { cookie: alice.cookie });
+const sync = (extra = {}) => h.request(`/api/v1/mailboxes/${mailbox.id}/sync`, { method: "POST", cookie: admin.cookie, body: {}, ...extra });
+const list = () => h.request(`/api/v1/mailboxes/${mailbox.id}/messages?limit=100`, { cookie: admin.cookie });
 before(async () => {
   f = await im215Fixture(); h = await createHarness(f.bindings);
   alice = await h.register("im215-alice"); bob = await h.register("im215-bob"); admin = await h.register("im215-admin");
-  await h.db.prepare("INSERT INTO platform_admins VALUES (?,unixepoch())").bind(admin.id).run();
+  await h.db.prepare("INSERT INTO platform_admins VALUES (?,unixepoch()),(?,unixepoch())").bind(admin.id, bob.id).run();
 });
 beforeEach(async () => { await h.resetLimits(); f.modes.clear(); f.patches.clear(); f.replies.clear(); });
 after(async () => { await h?.close(); await f?.close(); });
 
+test("215.im is hidden from non-admin users across catalog, domains, prefix and manual/automatic allocation", async () => {
+  const start = f.calls.length;
+  const userKey = await newKey(h, alice.cookie, { scopes: ["mailboxes:read", "mailboxes:write"] });
+  for (const auth of [{ cookie: alice.cookie }, { token: userKey.token, cookie: undefined, origin: null }]) {
+    assert.deepEqual((await h.request("/api/v1/providers", auth)).body.items, []);
+    assert.equal((await h.request("/api/v1/providers/im215/domains", auth)).status, 404);
+    assert.equal((await h.request("/api/v1/providers/im215/custom-prefix", auth)).status, 404);
+    assert.equal((await allocate(auth)).status, 404);
+    assert.equal((await allocate({ ...auth, body: { selection: "automatic" } })).status, 503);
+  }
+  assert.equal(f.calls.length, start);
+});
+
 test("215 public domains cannot prove API Key validity; capability and probe paths never create inboxes", async () => {
-  const catalog = await h.request("/api/v1/providers", { cookie: alice.cookie }); assert.equal(catalog.status, 200, catalog.text);
+  const catalog = await h.request("/api/v1/providers", { cookie: admin.cookie }); assert.equal(catalog.status, 200, catalog.text);
   assert.equal(catalog.body.items[0].allocation.available, true);
+  assert.equal(catalog.body.items[0].adminOnly, true);
   for (const name of ["send", "attachmentDownload", "restoreByAddress", "customPrefix", "conditionalRemoteMailboxDelete"]) assert.equal(catalog.body.items[0].capabilities[name], false);
-  assert.deepEqual((await h.request("/api/v1/providers/im215/domains", { cookie: alice.cookie })).body.domains, ["im215.example.test"]);
+  assert.deepEqual((await h.request("/api/v1/providers/im215/domains", { cookie: admin.cookie })).body.domains, ["im215.example.test"]);
   const count = f.calls.length, probe = await h.request("/api/v1/admin/providers/im215/probe", { method: "POST", cookie: admin.cookie, body: {} });
   assert.equal(probe.body.error.code, "provider_probe_unavailable"); assert.equal(f.calls.length, count);
   assert.equal(await h.db.prepare("SELECT * FROM provider_health WHERE provider_id='im215'").first(), null);
@@ -28,7 +42,7 @@ test("215 public domains cannot prove API Key validity; capability and probe pat
 });
 
 test("creation uses one exact fixed-domain POST with a stable upstream key, verifies the temp token, persists actual expiry and replays locally", async () => {
-  const key = await newKey(h, alice.cookie, { scopes: ["mailboxes:read", "mailboxes:write", "messages:read"] });
+  const key = await newKey(h, admin.cookie, { scopes: ["mailboxes:read", "mailboxes:write", "messages:read"] });
   const extra = { cookie: undefined, token: key.token, origin: null, headers: { "idempotency-key": crypto.randomUUID() } };
   const result = await allocate(extra); assert.equal(result.status, 201, result.text); mailbox = result.body.mailbox;
   const account = f.accounts.get(mailbox.address), row = await h.db.prepare("SELECT * FROM mailboxes WHERE id=?").bind(mailbox.id).first();
@@ -46,8 +60,8 @@ test("canonical inbox cursor paging survives restart and new arrivals without of
   const second = await sync({ body: { page: 2 } }); assert.equal(second.body.sync.inserted, 10); assert.equal(second.body.sync.nextPage, 3);
   const last = await sync({ body: { page: 3 } }); assert.equal(last.body.sync.inserted, 1); assert.equal(last.body.sync.complete, true);
   assert.equal((await list()).body.items.length, 21); assert.equal((await sync()).body.sync.inserted, 1);
-  const extraction = await h.request(`/api/v1/mailboxes/${mailbox.id}/extractions?since=1`, { cookie: alice.cookie }); assert.equal(extraction.body.items[0].otp.code, "852471");
-  const detail = await h.request(`/api/v1/mailboxes/${mailbox.id}/messages/${(await list()).body.items[0].id}`, { cookie: alice.cookie });
+  const extraction = await h.request(`/api/v1/mailboxes/${mailbox.id}/extractions?since=1`, { cookie: admin.cookie }); assert.equal(extraction.body.items[0].otp.code, "852471");
+  const detail = await h.request(`/api/v1/mailboxes/${mailbox.id}/messages/${(await list()).body.items[0].id}`, { cookie: admin.cookie });
   assert.equal(detail.body.message.attachments[0].filename, "sample.txt"); assert.equal(JSON.stringify(detail.body).includes("synthetic-private-url"), false);
   assert.equal(f.calls.some(call => call.route.includes("next") || call.route.includes("mark-read") || call.route.startsWith("/serve")), false);
 });

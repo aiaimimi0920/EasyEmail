@@ -7,7 +7,7 @@ import { CreateMailboxHistoryPane } from "./CreateMailboxHistoryPane";
 import {
   CreateMailboxRail,
   CreateProviderIcon,
-  providerTypeLabel,
+  providerMeta,
   type AllocationProvider,
   type CreateChannel,
 } from "./CreateMailboxRail";
@@ -226,15 +226,16 @@ export function CreateMailboxDialog({
     || (!unresolved && (historyFailed || !available || invalidPrefix || (selection === "manual" && !domain)));
   const footerError = creation.error || error || customError || historyError;
 
+  const meta = provider ? providerMeta(provider.type) : null;
   const paneBadge = selection === "automatic"
     ? { label: "自动分配", tone: "info" as const }
-    : !provider
+    : !provider || !meta
       ? { label: "未配置", tone: "neutral" as const }
       : provider.allocation.state === "cooling"
         ? { label: "冷却中", tone: "warning" as const }
         : provider.allocation.state === "unconfigured"
           ? { label: "未配置", tone: "neutral" as const }
-          : { label: providerTypeLabel(provider.type), tone: "info" as const };
+          : { label: meta.label, tone: meta.badgeTone };
 
   const submitLabel = pending ? "创建中…" : unresolved ? "检查创建结果" : "创建邮箱";
 
@@ -261,6 +262,7 @@ export function CreateMailboxDialog({
 
       {selected === "history" && !unresolved ? (
         <CreateMailboxHistoryPane
+          providers={providers}
           refresh={refresh + creation.refresh}
           pending={pending}
           lockedKey={creation.lockedKey}
@@ -281,13 +283,21 @@ export function CreateMailboxDialog({
               <strong className="ext-bind-provider-name">
                 {selection === "automatic" ? "自动分配" : provider?.id || "邮箱通道"}
               </strong>
+              {selection === "manual" && provider?.adminOnly && <Badge tone="warning">仅管理员</Badge>}
               <Badge tone={paneBadge.tone}>{paneBadge.label}</Badge>
             </div>
 
             {lastCreated && !unresolved && (
               <div className="create-result-banner" role="status">
                 <span className="create-result-dot" aria-hidden="true" />
-                <code className="create-result-address"><bdi>{lastCreated.address}</bdi></code>
+                <div className="create-result-body">
+                  <code className="create-result-address"><bdi>{lastCreated.address}</bdi></code>
+                  <small className="create-result-expiry">
+                    {lastCreated.expiresAt !== null
+                      ? `有效期至 ${dateText(lastCreated.expiresAt)}`
+                      : providerMeta(providers.find(row => row.id === lastCreated.providerId)?.type ?? "").lifetime}
+                  </small>
+                </div>
                 <div className="create-result-actions">
                   <Button type="button" variant="quiet" compact onClick={() => void copyCreatedAddress()}>
                     {copied ? "已复制" : "复制地址"}
@@ -401,14 +411,14 @@ export function CreateMailboxDialog({
                 <div className="ext-server-strip">
                   {selection === "automatic" ? (
                     <>
-                      <span>策略</span>
-                      <code>自动匹配可用通道</code>
+                      <span>有效期</span>
+                      <code>自管理无期限 · 临时通道带期限</code>
                       <span className="ext-server-meta">{eligibleCount} 个可用</span>
                     </>
-                  ) : provider && (
+                  ) : provider && meta && (
                     <>
-                      <span>通道</span>
-                      <code>{provider.type}</code>
+                      <span>有效期</span>
+                      <code>{meta.lifetime}</code>
                       <span className="ext-server-meta">
                         {provider.capabilities.customPrefix === "preflight-required" ? "支持自定义前缀" : "随机前缀"}
                       </span>

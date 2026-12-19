@@ -7,10 +7,10 @@ import { im215Fixture, im215Mail } from "./im215-fixture.mjs";
 let h, f, alice, admin;
 const allocate = async (extra = {}) => {
   await h.resetLimits(); await h.db.prepare("UPDATE provider_allocation_state SET cooldown_until=NULL WHERE provider_id='im215'").run();
-  return h.request("/api/v1/mailboxes", { method: "POST", cookie: alice.cookie, headers: { "idempotency-key": crypto.randomUUID() },
+  return h.request("/api/v1/mailboxes", { method: "POST", cookie: admin.cookie, headers: { "idempotency-key": crypto.randomUUID() },
     body: { providerId: "im215", domain: "im215.example.test" }, ...extra });
 };
-const sync = (box, page = 1) => h.request(`/api/v1/mailboxes/${box.id}/sync`, { method: "POST", cookie: alice.cookie, body: { page } });
+const sync = (box, page = 1) => h.request(`/api/v1/mailboxes/${box.id}/sync`, { method: "POST", cookie: admin.cookie, body: { page } });
 const policy = async value => {
   const current = (await h.request("/api/v1/admin/retention", { cookie: admin.cookie })).body;
   const result = await h.request("/api/v1/admin/retention", { method: "PUT", cookie: admin.cookie,
@@ -40,7 +40,7 @@ test("actual upstream expiry, explicit null and shorter platform policy remain c
     const remote = f.accounts.get(box.address).expiresAt, expected = Math.min(enabled ? box.createdAt + days * 86400 : Infinity, remote === null ? Infinity : Math.floor(Date.parse(remote) / 1000));
     assert.equal(box.expiresAt, expected === Infinity ? null : expected);
     const guard = await h.db.prepare("SELECT expires_at FROM mailbox_creations WHERE mailbox_id=?").bind(box.id).first(); assert.equal(guard.expires_at, box.expiresAt);
-    await h.restart(); const detail = await h.request(`/api/v1/mailboxes/${box.id}`, { cookie: alice.cookie }); assert.equal(detail.body.mailbox.expiresAt, box.expiresAt);
+    await h.restart(); const detail = await h.request(`/api/v1/mailboxes/${box.id}`, { cookie: admin.cookie }); assert.equal(detail.body.mailbox.expiresAt, box.expiresAt);
   }
   await policy({ enabled: false, mailboxDays: 0 });
 });
@@ -70,7 +70,8 @@ test("creation completion and expiry receipt commit atomically, including a fail
 });
 
 test("domain discovery rejects malformed/duplicate results, excludes non-ready domains and preserves explicit allowlists", async () => {
-  const read = () => h.request("/api/v1/providers/im215/domains", { cookie: alice.cookie });
+  assert.equal((await h.request("/api/v1/providers/im215/domains", { cookie: alice.cookie })).status, 404);
+  const read = () => h.request("/api/v1/providers/im215/domains", { cookie: admin.cookie });
   assert.deepEqual((await read()).body.domains, ["im215.example.test"]);
   const domain = { domain: "im215.example.test", isVerified: true, isMxValid: true };
   for (const values of [[domain, domain], [{ ...domain, domain: "https://invalid.example" }], [{ ...domain, isMxValid: "true" }], {}]) {
@@ -119,6 +120,7 @@ test("215 requires platform credentials, rejects anonymous config, persists admi
   assert.equal((await save({ ...f.config, authentication: "anonymous" })).status, 400); assert.equal((await save(f.config)).status, 200); await h.restart();
   assert.equal((await h.request("/api/v1/admin/providers", { cookie: admin.cookie })).body.items[0].config.type, "im215");
   await h.restart({ PROVIDER_SECRETS: "{}" }); const start = f.calls.length;
-  assert.equal((await h.request("/api/v1/providers", { cookie: alice.cookie })).body.items[0].allocation.available, false);
+  assert.equal((await h.request("/api/v1/providers", { cookie: alice.cookie })).body.items.length, 0);
+  assert.equal((await h.request("/api/v1/providers", { cookie: admin.cookie })).body.items[0].allocation.available, false);
   assert.equal((await allocate()).body.error.code, "provider_secret_unavailable"); assert.equal(f.calls.length, start);
 });

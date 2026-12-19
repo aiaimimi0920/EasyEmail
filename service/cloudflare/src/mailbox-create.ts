@@ -1,3 +1,4 @@
+import { isAdminUser } from "./admin-access";
 import { unixNow, type Env, type Identity } from "./contracts";
 import { HttpError, json, readJson } from "./http";
 import { requireWriteScope } from "./identity";
@@ -52,7 +53,8 @@ async function performAllocation(env: Env, identity: Identity, input: Allocation
   const retention = await readRetention(env);
   await rateLimit(env, "mailbox-create", identity.userId, MAILBOX_QUOTAS.allocationRequestsPerMinute);
   assertVault(env);
-  const { config, domain, snapshot } = await selectAllocation(env, input), providerId = config.id;
+  const admin = await isAdminUser(env, identity);
+  const { config, domain, snapshot } = await selectAllocation(env, input, admin), providerId = config.id;
   const provider = await connectProvider(env, config);
   const remoteRandom = input.prefix === undefined && !!provider.createRandom;
   const operation = input.prefix !== undefined ? provider.createCustom?.bind(provider)

@@ -5,7 +5,7 @@ import type { AllocationInput } from "./allocation-input";
 import { availableDomains, configuredProvider, connectProvider } from "./providers/registry";
 import { providerStates } from "./providers/settings";
 import { providerAccessConfigured } from "./providers/secrets";
-import type { ProviderConfig } from "./providers/contracts";
+import { isAdminOnlyProviderType, type ProviderConfig } from "./providers/contracts";
 
 async function candidate(env: Env, config: ProviderConfig, input: AllocationInput, signal?: AbortSignal) {
   const snapshot = await prepareAllocationState(env, config);
@@ -30,9 +30,14 @@ async function candidate(env: Env, config: ProviderConfig, input: AllocationInpu
   }
 }
 
-export async function selectAllocation(env: Env, input: AllocationInput): Promise<{ config: ProviderConfig; domain: string; snapshot: AllocationState }> {
-  if (!input.automatic) return candidate(env, await configuredProvider(env, input.providerId!), input);
+export async function selectAllocation(env: Env, input: AllocationInput, admin = false): Promise<{ config: ProviderConfig; domain: string; snapshot: AllocationState }> {
+  if (!input.automatic) {
+    const config = await configuredProvider(env, input.providerId!);
+    if (isAdminOnlyProviderType(config.type) && !admin) throw new HttpError(404, "provider_not_found");
+    return candidate(env, config, input);
+  }
   const states = (await providerStates(env)).filter((state) => state.config.enabled && providerAccessConfigured(env, state)
+    && (admin || !isAdminOnlyProviderType(state.config.type))
     && (input.prefix === undefined || state.config.type === 'cloudflare')
     && (!input.domain || !state.config.domains.length || state.config.domains.includes(input.domain)));
   const candidates = await Promise.all(states.map(async (state) => ({ config: state.config, runtime: await allocationState(env, state.config) })));

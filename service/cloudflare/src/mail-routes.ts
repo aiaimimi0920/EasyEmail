@@ -6,6 +6,8 @@ import { syncMailbox } from "./mailbox-sync";
 import { getMessage, listMessages } from "./message-queries";
 import { extractMessages } from "./extraction-query";
 import { checkExtractions } from "./extraction-check";
+import { isAdminUser } from "./admin-access";
+import { isAdminOnlyProviderType } from "./providers/contracts";
 import { availableDomains, configuredProvider, connectProvider } from "./providers/registry";
 import { patchMessage } from "./organization";
 import { aggregateInbox } from "./aggregate-inbox";
@@ -64,8 +66,10 @@ export async function mailRoute(request: Request, env: Env, identity: Identity):
   if (path === "/api/v1/mailboxes" && request.method === "POST") return createMailbox(request, env, identity);
   if (path === "/api/v1/providers" && request.method === "GET") {
     requireScope(identity, "mailboxes:read");
+    const admin = await isAdminUser(env, identity);
     return json({ allocationSelection: ["manual", "automatic"], items: await Promise.all((await providerStates(env))
-      .filter((state) => state.config.enabled).map(async (state) => { const row = state.config; return { id: row.id, type: row.type,
+      .filter((state) => state.config.enabled && (admin || !isAdminOnlyProviderType(state.config.type)))
+      .map(async (state) => { const row = state.config; return { id: row.id, type: row.type, adminOnly: isAdminOnlyProviderType(row.type),
       allocation: allocationView(await allocationState(env, row), providerAccessConfigured(env, state)),
       capabilities: { allocation: row.type === "guerrillamail" ? "session-select" : ["temporam", "gptmail"].includes(row.type) ? "random-address" : "remote-create", sync: true,
         customPrefix: row.type === 'cloudflare' ? 'preflight-required' : false, restoreByAddress: false,
@@ -79,14 +83,18 @@ export async function mailRoute(request: Request, env: Env, identity: Identity):
   const custom = /^\/api\/v1\/providers\/([^/]+)\/custom-prefix$/.exec(path);
   if (custom && request.method === 'GET') {
     requireScope(identity, 'mailboxes:read');
-    const provider = await connectProvider(env, await configuredProvider(env, custom[1]));
+    const config = await configuredProvider(env, custom[1]);
+    if (isAdminOnlyProviderType(config.type) && !await isAdminUser(env, identity)) throw new HttpError(404, 'provider_not_found');
+    const provider = await connectProvider(env, config);
     if (!provider.customAddressCapability) throw new HttpError(409, 'custom_prefix_unavailable');
     return json({ customPrefix: await provider.customAddressCapability() });
   }
   const domains = /^\/api\/v1\/providers\/([^/]+)\/domains$/.exec(path);
   if (domains && request.method === "GET") {
     requireScope(identity, "mailboxes:read");
-    return json({ domains: await availableDomains(env, await configuredProvider(env, domains[1])) });
+    const config = await configuredProvider(env, domains[1]);
+    if (isAdminOnlyProviderType(config.type) && !await isAdminUser(env, identity)) throw new HttpError(404, "provider_not_found");
+    return json({ domains: await availableDomains(env, config) });
   }
   const match = /^\/api\/v1\/mailboxes\/([^/]+)\/(sync|messages|extractions|outgoing)(?:\/([^/]+))?$/.exec(path);
   if (match && !match[3]) {
