@@ -50,11 +50,28 @@ export function MessageDetail({ mailboxId, id, onStateChanged, onRemoved, onComp
     {message && <>
       <MessageHeader {...message} />
       <div className="row letter-actions">
-        <Button disabled={!message.replyAddress} onClick={() => onCompose(mailboxId, message)} variant="secondary" wrap><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 17 4 12l5-5M4 12h11a5 5 0 0 1 5 5v2" /></svg>回复</Button>
-        <Button disabled={pending} onClick={() => patch({ isRead: !message.isRead })} variant="quiet" wrap><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16v12H4zM4 7l8 6 8-6" /></svg>{message.isRead ? "标为未读" : "标为已读"}</Button>
-        <Button disabled={pending} onClick={() => patch({ starred: !message.starred })} variant="quiet" wrap><Icon name="star" />{message.starred ? "取消星标" : "加星标"}</Button>
-        <Button disabled={pending} onClick={() => patch({ archived: !message.archived })} variant="quiet" wrap><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18v4H3zM5 10v10h14V10M10 14h4" /></svg>{message.archived ? "移回收件箱" : "归档"}</Button>
-        <Button aria-expanded={organizing} onClick={() => setOrganizing(value => !value)} variant="quiet" wrap><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>整理邮件</Button>
+        <Button disabled={!message.replyAddress} onClick={() => onCompose(mailboxId, message)} variant="secondary" compact wrap>
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 17 4 12l5-5M4 12h11a5 5 0 0 1 5 5v2" /></svg>
+          回复
+        </Button>
+        <div className="letter-icon-actions">
+          <Button disabled={pending} onClick={() => patch({ isRead: !message.isRead })} variant="quiet" compact className="inbox-icon-btn"
+            aria-label={message.isRead ? "标为未读" : "标为已读"} title={message.isRead ? "标为未读" : "标为已读"}>
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16v12H4zM4 7l8 6 8-6" /></svg>
+          </Button>
+          <Button disabled={pending} onClick={() => patch({ starred: !message.starred })} variant="quiet" compact className="inbox-icon-btn"
+            aria-label={message.starred ? "取消星标" : "加星标"} title={message.starred ? "取消星标" : "加星标"} aria-pressed={message.starred}>
+            <Icon name="star" />
+          </Button>
+          <Button disabled={pending} onClick={() => patch({ archived: !message.archived })} variant="quiet" compact className="inbox-icon-btn"
+            aria-label={message.archived ? "移回收件箱" : "归档"} title={message.archived ? "移回收件箱" : "归档"}>
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18v4H3zM5 10v10h14V10M10 14h4" /></svg>
+          </Button>
+          <Button aria-expanded={organizing} onClick={() => setOrganizing(value => !value)} variant="quiet" compact className="inbox-icon-btn"
+            aria-label="整理邮件" title="标签与文件夹">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
+          </Button>
+        </div>
       </div>
       <div hidden={!organizing} className="letter-filing">
         <MessageLabels key={`labels-${path}`} path={path} id={id} onChanged={onLabelsChanged} />

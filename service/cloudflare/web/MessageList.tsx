@@ -20,7 +20,7 @@ export function MessageList<T extends UnifiedMessageSummary>({ items, pending, o
   selectionKey?: (message: T) => string; selectedKey?: string;
 }) {
   return <>
-    <ul className="message-list" data-single-source={singleSource}>{items.map((item) => {
+    <ul className="message-list" data-single-source={singleSource} data-selecting={selection && selection.length > 0 ? "true" : "false"}>{items.map((item) => {
       const id = selectionKey ? selectionKey(item) : item.id;
       const state = messageState(item);
       const subject = item.subject || '（无主题）';
@@ -31,6 +31,7 @@ export function MessageList<T extends UnifiedMessageSummary>({ items, pending, o
       {onSelect && canOrganizeMessage(item) && (selectionKey || item.sourceKind !== "normal") && <Checkbox aria-label={`选择邮件 ${item.subject || "（无主题）"}`} checked={selection?.includes(id) ?? false} disabled={pending || (!selection?.includes(id) && (selection?.length ?? 0) >= 50)} onChange={event => onSelect(id, event.target.checked)} />}
       <Button className="message-open" aria-label={subject} aria-description={`${item.sender} · ${dateText(item.receivedAt)} · ${status}`}
         aria-pressed={selectedKey === messageSelectionKey(item)} disabled={pending} onClick={() => onOpen(item)} variant="quiet" wrap>
+        <span className="message-unread-dot" aria-hidden="true" />
         <SenderMark sender={item.sender} />
         <span className="message-summary">
           <span className="message-from"><bdi title={item.sender}>{item.sender}</bdi>
