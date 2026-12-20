@@ -105,6 +105,15 @@ test("key is returned once, stored hashed and cannot manage credentials or anoth
   assert.equal((await h.request(`/api/v1/api-keys/${key.id}`, { method: "DELETE", cookie: alice.cookie })).status, 200);
   assert.equal((await h.request(`/api/v1/api-keys/${key.id}`, { method: "DELETE", cookie: alice.cookie })).status, 200);
   assert.equal((await h.request("/api/v1/me", { token: key.token, cookie: alice.cookie })).status, 401);
+  const permanent = await h.request("/api/v1/api-keys", { method: "POST", cookie: alice.cookie,
+    body: { name: "permanent", scopes: ["mailboxes:read"], expiresInSeconds: null } });
+  assert.equal(permanent.status, 201);
+  assert.equal(permanent.body.expiresAt, null);
+  assert.equal((await h.request("/api/v1/mailboxes", { token: permanent.body.token, origin: null })).status, 200);
+  const listedPermanent = (await h.request("/api/v1/api-keys", { cookie: alice.cookie })).body.items.find(item => item.id === permanent.body.id);
+  assert.equal(listedPermanent.expiresAt, null);
+  assert.equal((await h.request(`/api/v1/api-keys/${permanent.body.id}`, { method: "DELETE", cookie: alice.cookie })).status, 200);
+  assert.equal((await h.request("/api/v1/me", { token: permanent.body.token })).status, 401);
 });
 
 test("scope enforcement, expiry, disabled users and malformed bearer fail closed", async () => {

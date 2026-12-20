@@ -43,21 +43,77 @@ test("Chrome: register, cookie login, owned mailbox, one-time API key, revoke, r
     assert.equal(await page.evaluate(() => document.cookie), "");
 
     await navigateWorkbench(page, "API Key");
-    await page.getByRole("textbox", { name: "名称", exact: true }).fill("browser smoke");
-    await page.getByRole("button", { name: "创建只读 Key", exact: true }).click();
-    const secret = page.getByTestId("new-key");
-    await secret.waitFor();
-    const token = await secret.textContent();
+    const openCreate = async () => {
+      await page.getByRole("button", { name: "新建密钥", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "新建密钥", exact: true });
+      await dialog.waitFor();
+      return dialog;
+    };
+    const readCreatedToken = async () => {
+      const resultDialog = page.getByRole("dialog", { name: "API Key 已生成", exact: true });
+      await resultDialog.waitFor();
+      const secret = resultDialog.getByTestId("new-key");
+      await secret.waitFor();
+      const value = await secret.textContent();
+      await resultDialog.getByRole("button", { name: "完成", exact: true }).click();
+      await resultDialog.waitFor({ state: "hidden" });
+      return value;
+    };
+
+    const fullDialog = await openCreate();
+    assert.equal(await fullDialog.getByRole("radio", { name: "全部权限", exact: true }).isChecked(), true);
+    assert.equal(await fullDialog.getByRole("radio", { name: "永不过期", exact: true }).isChecked(), true);
+    await fullDialog.getByRole("textbox", { name: "名称", exact: true }).fill("browser smoke");
+    await fullDialog.getByRole("button", { name: "创建", exact: true }).click();
+    const token = await readCreatedToken();
     assert.match(token, /^ee_[a-f0-9]{64}$/);
+    const fullScopes = JSON.parse(await h.db.prepare("SELECT scopes FROM api_keys WHERE name = 'browser smoke'").first("scopes"));
+    assert.equal(fullScopes.length, 51);
     assert.equal((await h.request("/api/v1/mailboxes", { token })).status, 200);
+    assert.equal((await h.request("/api/v1/agent-services", { token })).status, 200);
+    await page.getByRole("cell", { name: "全部权限", exact: true }).waitFor();
+    await page.getByRole("cell", { name: "永不过期", exact: true }).waitFor();
+
+    const roDialog = await openCreate();
+    await roDialog.getByRole("radiogroup", { name: "权限", exact: true }).getByText("只读", { exact: true }).click();
+    await roDialog.getByRole("radiogroup", { name: "有效期", exact: true }).getByText("7 天", { exact: true }).click();
+    await roDialog.getByRole("textbox", { name: "名称", exact: true }).fill("readonly smoke");
+    await roDialog.getByRole("button", { name: "创建", exact: true }).click();
+    const roToken = await readCreatedToken();
+    assert.equal((await h.request("/api/v1/mailboxes", { token: roToken })).status, 200);
+    assert.equal((await h.request("/api/v1/mailboxes", { method: "POST", token: roToken, body: {} })).status, 403);
+    await page.getByRole("cell", { name: "只读", exact: true }).waitFor();
+
+    const customDialog = await openCreate();
+    await customDialog.getByRole("radiogroup", { name: "权限", exact: true }).getByText("自定义", { exact: true }).click();
+    await customDialog.getByRole("checkbox", { name: "发信与草稿", exact: true }).uncheck();
+    await customDialog.getByRole("checkbox", { name: "Agent 自动化", exact: true }).check();
+    await customDialog.getByRole("textbox", { name: "名称", exact: true }).fill("custom multi");
+    await customDialog.getByRole("button", { name: "创建", exact: true }).click();
+    const customToken = await readCreatedToken();
+    assert.equal((await h.request("/api/v1/mailboxes", { token: customToken })).status, 200);
+    assert.equal((await h.request("/api/v1/agent-services", { token: customToken })).status, 200);
+    assert.equal((await h.request("/api/v1/mailboxes", { method: "POST", token: customToken, body: {} })).status, 403);
+    await page.getByRole("cell", { name: "邮件只读 · Agent 自动化", exact: true }).waitFor();
+
+    const emptyDialog = await openCreate();
+    await emptyDialog.getByRole("textbox", { name: "名称", exact: true }).fill("zero scope");
+    await emptyDialog.getByRole("radiogroup", { name: "权限", exact: true }).getByText("自定义", { exact: true }).click();
+    await emptyDialog.getByRole("checkbox", { name: "邮件只读", exact: true }).uncheck();
+    await emptyDialog.getByRole("checkbox", { name: "发信与草稿", exact: true }).uncheck();
+    assert.equal(await emptyDialog.getByRole("button", { name: "创建", exact: true }).isDisabled(), true);
+    await emptyDialog.getByRole("button", { name: "取消", exact: true }).click();
+    await emptyDialog.waitFor({ state: "hidden" });
+
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
     await page.reload();
     await navigateWorkbench(page, "API Key");
     await page.getByText("browser smoke", { exact: true }).waitFor();
     assert.equal(await page.getByTestId("new-key").count(), 0);
     assert.equal((await page.locator("body").innerText()).includes(token), false);
-    await page.getByRole("button", { name: "撤销", exact: true }).click();
-    await page.getByText("已撤销", { exact: true }).waitFor();
+    const smokeRow = page.getByRole("row", { name: /browser smoke/ });
+    await smokeRow.getByRole("button", { name: "撤销", exact: true }).click();
+    await smokeRow.getByText("已撤销", { exact: true }).waitFor();
     assert.equal((await h.request("/api/v1/me", { token })).status, 401);
     await page.screenshot({ path: path.join(h.directory, "web-account.png"), fullPage: true });
 

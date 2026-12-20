@@ -23,12 +23,16 @@ export function SettingsWorkspace({
         value={tab}
         onValueChange={next => onTabChange(next as SettingsTab)}
       >
-        <div className="settings-subheader">
-          <TabList className="settings-tabs" label="设置分类">
-            <Tab value="ai">AI 与翻译设置</Tab>
-            <Tab value="keys">API Key</Tab>
-          </TabList>
-        </div>
+        <header className="workbench-heading settings-heading">
+          <div className="settings-heading-lead">
+            <h1 aria-label="设置工作区">设置</h1>
+            <span className="settings-heading-sep" aria-hidden="true" />
+            <TabList className="settings-tabs" label="设置分类">
+              <Tab value="ai">AI 与翻译设置</Tab>
+              <Tab value="keys">API Key</Tab>
+            </TabList>
+          </div>
+        </header>
 
         <div className="settings-stage">
           <div className="settings-stage-inner">

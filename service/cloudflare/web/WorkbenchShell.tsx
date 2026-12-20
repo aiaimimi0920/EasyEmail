@@ -227,7 +227,7 @@ export function WorkbenchShell({
       </aside>
 
       <section className="workbench-board">
-        {view !== "inbox" && (
+        {view !== "inbox" && view !== "settings" && (
           <header className="workbench-heading">
             <h1 aria-label={`${title}工作区`}>{title}</h1>
             <Button

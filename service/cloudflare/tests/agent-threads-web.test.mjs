@@ -37,10 +37,14 @@ test("Chrome: thread filter, detail, explicit completion/archive/restore, least-
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(t.h.directory, "agent-threads-mobile.png"), fullPage: true });
     await navigateWorkbench(page, "API Key");
-    await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("agent-threads"); await page.getByLabel("名称", { exact: true }).fill("thread metadata");
-    await page.getByRole("button", { name: "创建 Key", exact: true }).click(); const token = await page.getByTestId("new-key").textContent();
+    await page.getByRole("button", { name: "新建密钥", exact: true }).click();
+    const keyDialog = page.getByRole("dialog", { name: "新建密钥", exact: true });
+    await keyDialog.getByRole("radiogroup", { name: "权限", exact: true }).getByText("只读", { exact: true }).click();
+    await keyDialog.getByLabel("名称", { exact: true }).fill("thread metadata");
+    await keyDialog.getByRole("button", { name: "创建", exact: true }).click(); const token = await page.getByTestId("new-key").textContent();
+    await page.getByRole("button", { name: "完成", exact: true }).click();
     const scopes = JSON.parse(await t.h.db.prepare("SELECT scopes FROM api_keys WHERE name='thread metadata'").first("scopes"));
-    assert.deepEqual(scopes, ["agent-tasks:read", "agent-threads:write"]); expect(await t.threads("", { token }));
+    assert.ok(scopes.includes("agent-tasks:read")); assert.equal(scopes.includes("agent-tasks:send"), false); expect(await t.threads("", { token }));
     expect(await t.h.request("/api/v1/agent-tasks", { method: "POST", token, body: {} }), 403);
     assert.deepEqual(expect(await t.h.request(`/api/v1/agent-tasks/${task.id}`, { cookie: t.alice.cookie })).task, before);
     assert.equal(t.opens.length, 0); assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0); assert.deepEqual(errors, []);

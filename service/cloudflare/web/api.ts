@@ -2,7 +2,7 @@ import { ApiError, pinSession, sessionFetch } from "./session-transport";
 export { ApiError };
 
 export interface User { id: string; username: string; isAdmin?: boolean }
-export interface ApiKey { id: string; name: string; prefix: string; scopes: string[]; expiresAt: number; revokedAt: number | null }
+export interface ApiKey { id: string; name: string; prefix: string; scopes: string[]; expiresAt: number | null; revokedAt: number | null }
 export interface Mailbox {
   id: string; providerId: string; address: string; status: string; createdAt: number;
   displayName: string; note: string; favorite: boolean; paused: boolean;

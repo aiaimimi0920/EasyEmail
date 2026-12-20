@@ -42,10 +42,12 @@ test("Chrome: an unannounced Cookie switch rejects a stale form before it writes
   await session(alice);
   const page = await open();
   await navigateWorkbench(page, "API Key");
-  await page.getByLabel("名称", { exact: true }).fill("stale");
+  await button(page, "新建密钥").click();
+  const dialog = page.getByRole("dialog", { name: "新建密钥", exact: true });
+  await dialog.getByLabel("名称", { exact: true }).fill("stale");
   await session(bob);
   const response = page.waitForResponse(r => r.url().endsWith("/api/v1/api-keys") && r.request().method() === "POST");
-  await button(page, "创建只读 Key").click();
+  await dialog.getByRole("button", { name: "创建", exact: true }).click();
   const result = await response;
   for (const actor of [alice, bob])
     assert.deepEqual((await h.request("/api/v1/api-keys", { cookie: actor.cookie })).body.items.map(x => x.name), []);

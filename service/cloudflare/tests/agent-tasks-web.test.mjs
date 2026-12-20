@@ -45,9 +45,12 @@ test("Chrome: Agent task real protocol submission, explicit confirmation, cancel
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(t.h.directory, "agent-tasks-mobile.png"), fullPage: true });
     await navigateWorkbench(page, "API Key");
-    await page.getByRole("combobox", { name: "权限", exact: true }).selectOption("agent-tasks");
-    await page.getByLabel("名称", { exact: true }).fill("Task API"); await page.getByRole("button", { name: "创建 Key", exact: true }).click();
+    await page.getByRole("button", { name: "新建密钥", exact: true }).click();
+    const keyDialog = page.getByRole("dialog", { name: "新建密钥", exact: true });
+    await keyDialog.getByLabel("名称", { exact: true }).fill("Task API");
+    await keyDialog.getByRole("button", { name: "创建", exact: true }).click();
     const token = await page.getByTestId("new-key").textContent(), response = await t.h.request("/api/v1/agent-tasks", { token }); assert.equal(response.status, 200);
+    await page.getByRole("button", { name: "完成", exact: true }).click();
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0); assert.deepEqual(errors, []); assert.deepEqual(external, []);
   } finally { await browser?.close(); await t.close(); }
 });

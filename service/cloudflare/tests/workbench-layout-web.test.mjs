@@ -86,17 +86,30 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
         if (name === '设置') {
           const settingsRegion = page.getByRole('region', { name: '设置', exact: true });
           await settingsRegion.waitFor();
-          const aiTab = settingsRegion.getByRole('tab', { name: 'AI 与翻译设置', exact: true });
-          const keysTab = settingsRegion.getByRole('tab', { name: 'API Key', exact: true });
+          assert.equal(await button(page, '写信').count(), 0, 'Settings page must not render a Compose button');
+          const header = settingsRegion.locator('header.workbench-heading');
+          const aiTab = header.getByRole('tab', { name: 'AI 与翻译设置', exact: true });
+          const keysTab = header.getByRole('tab', { name: 'API Key', exact: true });
           await aiTab.waitFor();
           await keysTab.waitFor();
           await aiTab.click();
-          await settingsRegion.getByRole('heading', { name: 'AI 与翻译设置', exact: true }).waitFor();
+          await settingsRegion.getByText('AI 助手', { exact: true }).waitFor();
+          await settingsRegion.getByText('邮件翻译', { exact: true }).waitFor();
           await keysTab.click();
-          await settingsRegion.getByRole('heading', { name: 'API Key', exact: true }).waitFor();
+          await button(settingsRegion, '新建密钥').click();
+          const keyDialog = page.getByRole('dialog', { name: '新建密钥', exact: true });
+          await keyDialog.waitFor();
+          assert.equal(await keyDialog.getByRole('radio', { name: '全部权限', exact: true }).isChecked(), true);
+          await keyDialog.getByRole('radiogroup', { name: '权限', exact: true }).getByText('自定义', { exact: true }).click();
+          await keyDialog.getByRole('checkbox', { name: '邮件只读', exact: true }).waitFor();
+          await keyDialog.getByRole('checkbox', { name: 'Agent 自动化', exact: true }).waitFor();
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+          await keyDialog.getByRole('button', { name: '取消', exact: true }).click();
+          await keyDialog.waitFor({ state: 'hidden' });
           await aiTab.click();
+        } else {
+          await page.locator('#workspace-content h2:visible').first().waitFor();
         }
-        await page.locator('#workspace-content h2:visible').first().waitFor();
         const admin = page.getByRole('region', { name: '平台管理', exact: true });
         assert.equal(await admin.count(), 0, name + ' must not retain an orphan admin panel');
         if (name === '聚合收件箱') {

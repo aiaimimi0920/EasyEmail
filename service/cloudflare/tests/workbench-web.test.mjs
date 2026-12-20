@@ -98,7 +98,8 @@ test('Web workbench: real owned cache, split reading, scoped settings, retained 
     await composeDock.getByRole('button', { name: '关闭写信窗口', exact: true }).click();
     await composeDock.waitFor({ state: 'hidden' });
     await navigateWorkbench(page, 'API Key');
-    await page.getByRole('heading', { name: 'API Key', exact: true }).waitFor();
+    await page.getByRole('tab', { name: 'API Key', selected: true, exact: true }).waitFor();
+    await action('新建密钥').waitFor();
     await action('聚合收件箱').click();
     await action('Verify your account').click();
     await inbox.getByTestId('mail-body').waitFor();
