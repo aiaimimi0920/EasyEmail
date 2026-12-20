@@ -7,6 +7,7 @@ from cloud_transport import CloudApi, OperationState, RuntimeClient
 from configuration import isolated
 from deployment_process import DeploymentProcess
 from deployment_secrets import deployment_secrets
+from email_routing import bind_extra_routing, prepare_extra_routing
 from initial_resources import verify_database_initialization
 from managed_instance import managed_state
 from object_snapshot import ObjectStore, PRIVATE_PREFIX
@@ -79,6 +80,7 @@ def repair_prewrite_update(request, directory):
         before = managed_state(config, api)
         verify_settings(config, api, release, material.workers, before['domains'], previous=active)
         email_version(material, runtime)
+        extra_routing = prepare_extra_routing(config, api)
         store = ObjectStore(config, material.workers['platform']['EASYEMAIL_SBA_CONTROL_SECRET'], state)
         verify_parent_backup_state(store, context['parentTaskId'], expect_present=parent_published)
         checks += [{'id': 'parent-published-release-verified' if parent_published else 'parent-prewrite-abort-verified',
@@ -102,6 +104,7 @@ def repair_prewrite_update(request, directory):
         checks.append({'id': 'unchanged-resources-verified', 'passed': True})
         prove_update_preserved(backup, api, store, config, directory / 'postupdate')
         checks.append({'id': 'data-preserved', 'passed': True})
+        bind_extra_routing(config, api, extra_routing)
         verify_administrator(config, material, runtime)
         checks += [{'id': 'administrator-login-verified', 'passed': True},
                    {'id': 'self-provider-authenticated', 'passed': True}]

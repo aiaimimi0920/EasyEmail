@@ -20,6 +20,17 @@ GMAIL_SMTP = dict(id='gmail-oauth', label='Gmail OAuth', hostname='smtp.gmail.co
                   authentication='google-oauth2', recipients=['*'])
 GMAIL_APP_SMTP = dict(id='gmail', label='Gmail', hostname='smtp.gmail.com', port=465, security='tls',
                       authentication='password', recipients=['*'])
+MAIN_EXTRA_MAIL_DOMAINS = [
+    'yamiyu.com',
+    'aiaimimi.pp.ua',
+    'aiaimimi.cc.cd',
+    'aiaimimi.us.ci',
+    'yamiyu.pp.ua',
+    'yamiyu.cc.cd',
+    'yamiyu.us.ci',
+    'neuroloom.pp.ua',
+    'artloom.cc.cd',
+]
 MAIN_EXTRA_PROVIDERS = [
     dict(id='duckmail', type='duckmail', baseUrl='https://api.duckmail.sbs', domains=[], enabled=True, authentication='anonymous'),
     dict(id='guerrillamail', type='guerrillamail', baseUrl='https://api.guerrillamail.com/ajax.php',
@@ -37,6 +48,13 @@ MAIN_EXTRA_PROVIDER_ORIGINS = [
 def gmail_receive_policy(value):
     return (not isolated(value) and value['settings']['imapEndpoints'] == [] and value['settings']['smtpEndpoints'] == []
             and digest(value) == GMAIL_INSTANCE_DIGEST)
+
+
+def extra_mail_domains(value):
+    if not gmail_receive_policy(value):
+        return []
+    primary = value['mailDomain']
+    return [item for item in MAIN_EXTRA_MAIL_DOMAINS if item != primary]
 
 
 def release_providers(value):
@@ -123,6 +141,11 @@ def descriptor(value):
     if isolated(value):
         result['acceptance'] = {'workersDev': True}
     elif gmail_receive_policy(value):
+        domains = list(result['email']['domains'])
+        for item in extra_mail_domains(value):
+            if item not in domains:
+                domains.append(item)
+        result['email']['domains'] = domains
         # OAuth remains first; ordinary users can explicitly opt into app passwords for each protocol.
         result['platform']['imapEndpoints'] = [GMAIL_OAUTH.copy(), GMAIL_IMAP.copy()]
         result['platform']['smtpEndpoints'] = copy.deepcopy([GMAIL_SMTP, GMAIL_APP_SMTP])

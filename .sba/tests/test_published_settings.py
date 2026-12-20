@@ -9,7 +9,9 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from boundary import DeploymentError, digest
-from configuration import MAIN_EXTRA_PROVIDERS, MAIN_EXTRA_PROVIDER_ORIGINS, descriptor, release_providers
+from configuration import (MAIN_EXTRA_MAIL_DOMAINS, MAIN_EXTRA_PROVIDERS, MAIN_EXTRA_PROVIDER_ORIGINS,
+                           descriptor, extra_mail_domains, release_providers)
+from email_routing import bind_extra_routing, prepare_extra_routing
 from published_settings import verify_settings
 from fixtures import configuration
 from test_production_targets import production_configuration
@@ -36,7 +38,9 @@ class PublishedSettingsTests(unittest.TestCase):
         workers = {'email': {'JWT_SECRET': 'synthetic'}, 'platform': {'MAILBOX_KEYRING': 'synthetic'}}
         for role in ('email', 'platform'):
             directory = root / 'publish' / role; directory.mkdir(parents=True)
-            expected = {'vars': {'ORIGIN': config[role]['origin'], 'DISABLED': False, 'DOMAINS': [config['mailDomain']]},
+            expected = {'vars': {'ORIGIN': config[role]['origin'], 'DISABLED': False, 'DOMAINS': [config['mailDomain']],
+                                 'DEFAULT_DOMAINS': [config['mailDomain']],
+                                 **({'SEND_MAIL_DOMAINS': [config['mailDomain']]} if production and role == 'email' else {})},
                         'compatibility_date': '2026-10-23', 'compatibility_flags': ['nodejs_compat'],
                         'workers_dev': not production, 'triggers': {'crons': ['0 0 * * *'] if production else []}}
             if production and role == 'email':
@@ -110,11 +114,15 @@ class PublishedSettingsTests(unittest.TestCase):
             self.assertIs(platform['enableBuiltinMailEndpoints'], True)
             self.assertEqual(platform['providerEndpointOrigins'], MAIN_EXTRA_PROVIDER_ORIGINS)
             self.assertEqual(release_providers(config), MAIN_EXTRA_PROVIDERS)
+            self.assertEqual(descriptor(config)['email']['domains'], [config['mailDomain'], *MAIN_EXTRA_MAIL_DOMAINS])
+            self.assertEqual(extra_mail_domains(config), MAIN_EXTRA_MAIL_DOMAINS)
             self.assertEqual(config['settings']['smtpEndpoints'], [])
             self.assertEqual(config['settings']['imapEndpoints'], [])
             config['platform']['name'] = 'another-platform'
             self.assertEqual(descriptor(config)['platform']['imapEndpoints'], [])
             self.assertEqual(descriptor(config)['platform']['providerEndpointOrigins'], [])
+            self.assertEqual(descriptor(config)['email']['domains'], [config['mailDomain']])
+            self.assertEqual(extra_mail_domains(config), [])
             self.assertEqual(release_providers(config), [])
             self.assertNotIn('enableBuiltinMailEndpoints', descriptor(config)['platform'])
             config['settings']['imapEndpoints'] = [{'id': 'existing'}]
@@ -122,6 +130,7 @@ class PublishedSettingsTests(unittest.TestCase):
         with patch('configuration.GMAIL_INSTANCE_DIGEST', digest(configuration())):
             self.assertEqual(descriptor(configuration())['platform']['imapEndpoints'], [])
             self.assertEqual(release_providers(configuration()), [])
+            self.assertEqual(extra_mail_domains(configuration()), [])
 
     def test_gmail_rollout_checks_old_and_new_bindings_independently(self):
         fixture = self.fixture(production=True)
@@ -130,13 +139,20 @@ class PublishedSettingsTests(unittest.TestCase):
         previous = {'applicationVersion': '1.0.25', 'sourceSha': '1ac706437434e9b298a6de1a07b8737e473877dd'}
         release_1045 = {'applicationVersion': '1.0.45', 'sourceSha': 'c55deda20341a214778d63ea553ef85bd1ca8f53'}
         release_1049 = {'applicationVersion': '1.0.49', 'sourceSha': '9ef09c798eac485bddfb91a70a1f0036af39f45b'}
+        release_1051 = {'applicationVersion': '1.0.51', 'sourceSha': 'c58058ab24202f3e2b3b18b89287dbb44991089f'}
         path = root / 'publish/platform/wrangler.json'
+        email_path = root / 'publish/email/wrangler.json'
         expected = json.loads(path.read_text(encoding='utf8'))
+        email_expected = json.loads(email_path.read_text(encoding='utf8'))
         rows = api.rows['/workers/scripts/' + config['platform']['name'] + '/settings']['bindings']
+        email_rows = api.rows['/workers/scripts/' + config['email']['name'] + '/settings']['bindings']
+        all_domains = [config['mailDomain'], *MAIN_EXTRA_MAIL_DOMAINS]
         old = '[{"id":"gmail","label":"Gmail","hostname":"imap.gmail.com","port":993,"security":"tls","authentication":"password"}]'
-        self_provider = dict(id='self', type='cloudflare', baseUrl=config['email']['origin'], domains=[config['mailDomain']], enabled=True)
-        old_providers = json.dumps([self_provider], separators=(',', ':'))
-        new_providers = json.dumps([self_provider, *MAIN_EXTRA_PROVIDERS], separators=(',', ':'))
+        old_self = dict(id='self', type='cloudflare', baseUrl=config['email']['origin'], domains=[config['mailDomain']], enabled=True)
+        new_self = dict(id='self', type='cloudflare', baseUrl=config['email']['origin'], domains=all_domains, enabled=True)
+        old_providers = json.dumps([old_self], separators=(',', ':'))
+        v1050_providers = json.dumps([old_self, *MAIN_EXTRA_PROVIDERS], separators=(',', ':'))
+        new_providers = json.dumps([new_self, *MAIN_EXTRA_PROVIDERS], separators=(',', ':'))
         old_origins = json.dumps([config['email']['origin']], separators=(',', ':'))
         new_origins = json.dumps([config['email']['origin'], *MAIN_EXTRA_PROVIDER_ORIGINS], separators=(',', ':'))
         binding = dict(name='IMAP_ENDPOINTS', type='plain_text', text=old)
@@ -145,6 +161,9 @@ class PublishedSettingsTests(unittest.TestCase):
         origins_binding = dict(name='PROVIDER_ENDPOINT_ORIGINS', type='plain_text', text=old_origins)
         rows.extend([binding, smtp, providers_binding, origins_binding])
         with patch('configuration.GMAIL_INSTANCE_DIGEST', digest(config)):
+            for key in ('DOMAINS', 'DEFAULT_DOMAINS', 'SEND_MAIL_DOMAINS'):
+                email_expected['vars'][key] = list(all_domains)
+            email_path.write_text(json.dumps(email_expected), encoding='utf8')
             target = json.dumps(descriptor(config)['platform']['imapEndpoints'], separators=(',', ':'))
             expected['vars']['IMAP_ENDPOINTS'] = target
             sending = json.dumps(descriptor(config)['platform']['smtpEndpoints'], separators=(',', ':'))
@@ -177,13 +196,23 @@ class PublishedSettingsTests(unittest.TestCase):
                 verify_settings(*args, previous={**release_1049, 'sourceSha': '0' * 40})
             with self.assertRaises(DeploymentError):
                 verify_settings(*args)
-            providers_binding['text'] = new_providers
+            providers_binding['text'] = v1050_providers
             origins_binding['text'] = new_origins
+            verify_settings(*args, previous=release_1051)
+            with self.assertRaises(DeploymentError):
+                verify_settings(*args)
+            providers_binding['text'] = new_providers
+            for row in email_rows:
+                if row['name'] in ('DOMAINS', 'DEFAULT_DOMAINS', 'SEND_MAIL_DOMAINS'):
+                    row['json'] = list(all_domains)
             verify_settings(*args)
-            for old_release in (release_1049, release_1045, oauth_release, previous):
+            for old_release in (release_1051, release_1049, release_1045, oauth_release, previous):
                 with self.assertRaises(DeploymentError):
                     verify_settings(*args, previous=old_release)
             rows.pop()
+            for row in email_rows:
+                if row['name'] in ('DOMAINS', 'DEFAULT_DOMAINS', 'SEND_MAIL_DOMAINS'):
+                    row['json'] = [config['mailDomain']]
             providers_binding['text'] = old_providers
             origins_binding['text'] = old_origins
             binding['text'] = '[{"id":"unexpected"}]'
@@ -201,6 +230,56 @@ class PublishedSettingsTests(unittest.TestCase):
             path.write_text(json.dumps(expected), encoding='utf8')
             with self.assertRaises(DeploymentError):
                 verify_settings(*args, previous=previous)
+
+    def test_extra_mail_routing_migrates_legacy_and_drop_only_and_refuses_forward(self):
+        config = production_configuration()
+        class RoutingApi:
+            def __init__(self, rules, ready=True):
+                self.zones = [{'id': f'{i + 1:032x}', 'name': name, 'status': 'active', 'account': {'id': config['accountId']}}
+                              for i, name in enumerate(MAIN_EXTRA_MAIL_DOMAINS)]
+                self.rules = {z['id']: copy.deepcopy(rules[z['name']]) for z in self.zones}
+                self.ready = ready; self.writes = []
+            def account_zones(self): return copy.deepcopy(self.zones)
+            def get(self, suffix, zone=None):
+                name = next(z['name'] for z in self.zones if z['id'] == zone)
+                if suffix == '/email/routing':
+                    return {'id': zone, 'name': name, 'enabled': self.ready, 'status': 'ready' if self.ready else 'unconfigured'}
+                assert suffix == '/email/routing/rules/catch_all'
+                return copy.deepcopy(self.rules[zone])
+            def request(self, method, suffix, payload=None, write=None, zone=None):
+                assert method == 'PUT' and suffix == '/email/routing/rules/catch_all' and write
+                self.writes.append((zone, write, copy.deepcopy(payload)))
+                updated = {'id': self.rules[zone]['id'], **copy.deepcopy(payload)}
+                self.rules[zone] = updated
+                return {'result': copy.deepcopy(updated)}
+        base_rules = {
+            name: {'id': f'{i + 100:032x}', 'source': 'api', 'name': 'catch-all',
+                   'enabled': i != 1, 'matchers': [{'type': 'all'}],
+                   'actions': ([{'type': 'worker', 'value': [config['email']['name']]}] if i == 0
+                               else [{'type': 'drop'}] if i == 1
+                               else [{'type': 'worker', 'value': ['cloudflare_temp_email']}])}
+            for i, name in enumerate(MAIN_EXTRA_MAIL_DOMAINS)
+        }
+        with patch('configuration.GMAIL_INSTANCE_DIGEST', digest(config)):
+            api = RoutingApi(base_rules)
+            prepared = prepare_extra_routing(config, api)
+            self.assertEqual(len(prepared), len(MAIN_EXTRA_MAIL_DOMAINS))
+            self.assertEqual(api.writes, [])
+            bind_extra_routing(config, api, prepared)
+            self.assertEqual(len(api.writes), len(MAIN_EXTRA_MAIL_DOMAINS) - 1)
+            for zone in api.zones:
+                self.assertEqual(api.rules[zone['id']]['enabled'], True)
+                self.assertEqual(api.rules[zone['id']]['actions'], [{'type': 'worker', 'value': [config['email']['name']]}])
+            for bad_action in ([{'type': 'forward', 'value': ['me@gmail.com']}],
+                               [{'type': 'worker', 'value': ['other-worker']}]):
+                bad = copy.deepcopy(base_rules); bad[MAIN_EXTRA_MAIL_DOMAINS[0]]['actions'] = bad_action
+                with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_EXTRA_MAIL_ROUTE_UNSUPPORTED'):
+                    prepare_extra_routing(config, RoutingApi(bad))
+            with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_EXTRA_MAIL_ROUTING_NOT_READY'):
+                prepare_extra_routing(config, RoutingApi(base_rules, ready=False))
+            missing = RoutingApi(base_rules); missing.zones.pop()
+            with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_EXTRA_MAIL_ZONE_NOT_FOUND'):
+                prepare_extra_routing(config, missing)
 
     def test_formal_send_permission_cannot_expand_or_lose_declared_recipient(self):
         for change in ('recipient', 'unrestricted', 'extra-field'):

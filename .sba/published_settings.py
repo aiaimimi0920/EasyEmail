@@ -3,7 +3,8 @@ import json
 
 from boundary import digest, require
 from configuration import (GMAIL_APP_SMTP, GMAIL_IMAP, GMAIL_OAUTH, GMAIL_SMTP,
-                           MAIN_EXTRA_PROVIDERS, MAIN_EXTRA_PROVIDER_ORIGINS, gmail_receive_policy, isolated)
+                           MAIN_EXTRA_MAIL_DOMAINS, MAIN_EXTRA_PROVIDERS, MAIN_EXTRA_PROVIDER_ORIGINS,
+                           gmail_receive_policy, isolated)
 from production_domains import listed_domains
 
 
@@ -44,8 +45,30 @@ def verify_bindings(config, role, actual, expected, workers):
 
 
 def verify_settings(config, api, release, workers, domains=None, *, previous=None):
+    pre_1050 = (
+        {'applicationVersion': '1.0.49', 'sourceSha': '9ef09c798eac485bddfb91a70a1f0036af39f45b'},
+        {'applicationVersion': '1.0.45', 'sourceSha': 'c55deda20341a214778d63ea553ef85bd1ca8f53'},
+        {'applicationVersion': '1.0.26', 'sourceSha': '6c37d4d34be1a442970768bdb323dc9c57bac946'},
+        {'applicationVersion': '1.0.25', 'sourceSha': '1ac706437434e9b298a6de1a07b8737e473877dd'},
+    )
+    pre_1052 = (
+        {'applicationVersion': '1.0.51', 'sourceSha': 'c58058ab24202f3e2b3b18b89287dbb44991089f'},
+        {'applicationVersion': '1.0.50', 'sourceSha': '383ad3fccdb96374c5c619e3da1952ce2ac3d3cb'},
+        *pre_1050,
+    )
     for role in ('email', 'platform'):
         expected = json.loads((release / 'publish' / role / 'wrangler.json').read_text(encoding='utf8'))
+        if role == 'email' and gmail_receive_policy(config):
+            for key in ('DOMAINS', 'DEFAULT_DOMAINS', 'SEND_MAIL_DOMAINS'):
+                if key not in expected['vars']:
+                    require(key == 'SEND_MAIL_DOMAINS', 'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
+                    continue
+                values = expected['vars'][key]
+                require(isinstance(values, list) and config['mailDomain'] in values
+                        and all(item in values for item in MAIN_EXTRA_MAIL_DOMAINS),
+                        'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
+                if previous in pre_1052:
+                    expected['vars'][key] = [config['mailDomain']]
         if role == 'platform' and gmail_receive_policy(config):
             # Validate sealed allowlists, builtin catalog flag and main provider defaults before projecting exact previous releases for preflight.
             target = expected['vars'].get('IMAP_ENDPOINTS')
@@ -54,18 +77,20 @@ def verify_settings(config, api, release, workers, domains=None, *, previous=Non
             origins_raw = expected['vars'].get('PROVIDER_ENDPOINT_ORIGINS')
             providers = json.loads(providers_raw) if isinstance(providers_raw, str) else None
             origins = json.loads(origins_raw) if isinstance(origins_raw, str) else None
+            self_row = next((row for row in providers if isinstance(row, dict) and row.get('id') == 'self'), None) if isinstance(providers, list) else None
             require(isinstance(target, str) and json.loads(target) == [GMAIL_OAUTH, GMAIL_IMAP]
                     and isinstance(sending, str) and json.loads(sending) == [GMAIL_SMTP, GMAIL_APP_SMTP]
                     and expected['vars'].get('ENABLE_BUILTIN_MAIL_ENDPOINTS') == 'true'
                     and isinstance(providers, list) and all(row in providers for row in MAIN_EXTRA_PROVIDERS)
+                    and isinstance(self_row, dict) and isinstance(self_row.get('domains'), list)
+                    and config['mailDomain'] in self_row['domains']
+                    and all(item in self_row['domains'] for item in MAIN_EXTRA_MAIL_DOMAINS)
                     and isinstance(origins, list) and all(item in origins for item in MAIN_EXTRA_PROVIDER_ORIGINS),
                     'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
-            pre_1050 = (
-                {'applicationVersion': '1.0.49', 'sourceSha': '9ef09c798eac485bddfb91a70a1f0036af39f45b'},
-                {'applicationVersion': '1.0.45', 'sourceSha': 'c55deda20341a214778d63ea553ef85bd1ca8f53'},
-                {'applicationVersion': '1.0.26', 'sourceSha': '6c37d4d34be1a442970768bdb323dc9c57bac946'},
-                {'applicationVersion': '1.0.25', 'sourceSha': '1ac706437434e9b298a6de1a07b8737e473877dd'},
-            )
+            if previous in pre_1052:
+                providers = [{**row, 'domains': [config['mailDomain']]} if isinstance(row, dict) and row.get('id') == 'self' else row
+                             for row in providers]
+                expected['vars']['PROVIDER_CONFIG'] = json.dumps(providers, separators=(',', ':'))
             if previous in pre_1050:
                 base_ids = {row.get('id') for row in config['settings']['providers'] if isinstance(row, dict)}
                 extra_ids = {row['id'] for row in MAIN_EXTRA_PROVIDERS if row['id'] not in base_ids}
