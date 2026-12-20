@@ -80,7 +80,7 @@ export async function executeSend(env: Env, identity: Identity, mailboxId: strin
     ...(files.attachments.length ? { attachments: files.attachments } : {}) }, credential); }
   catch (error) {
     errorCode = error instanceof HttpError ? error.code : "send_outcome_unknown";
-    state = ["provider_auth_failed", "provider_rate_limited"].includes(errorCode) ? "rejected" : "unknown";
+    state = ["provider_auth_failed", "provider_rate_limited", "provider_recipient_rejected", "provider_sender_rejected"].includes(errorCode) ? "rejected" : "unknown";
   }
   try {
     const result = await env.DB.prepare(`UPDATE outgoing_messages SET state = ?, error_code = ?, updated_at = ?

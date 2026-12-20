@@ -1,10 +1,10 @@
 """Independently read back deployed bindings, schedules, exposure and declared HTTP domains."""
 import json
 
-from boundary import digest, require
+from boundary import digest, require, version
 from configuration import (GMAIL_APP_SMTP, GMAIL_IMAP, GMAIL_OAUTH, GMAIL_SMTP,
                            MAIN_EXTRA_MAIL_DOMAINS, MAIN_EXTRA_PROVIDERS, MAIN_EXTRA_PROVIDER_ORIGINS,
-                           gmail_receive_policy, isolated)
+                           gmail_receive_policy, isolated, unrestricted_self_send)
 from production_domains import listed_domains
 
 
@@ -29,10 +29,13 @@ def verify_bindings(config, role, actual, expected, workers):
         require(bindings[name].get('type') == 'secret_text', 'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
     for send in sends:
         row = bindings[send['name']]
-        require(row.get('type') == 'send_email' and set(row) == {'name', 'type', 'allowed_destination_addresses'}
-                    and isinstance(row.get('allowed_destination_addresses'), list)
-                    and sorted(row['allowed_destination_addresses']) == sorted(send['allowed_destination_addresses']),
-                    'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
+        if 'allowed_destination_addresses' in send:
+            require(row.get('type') == 'send_email' and set(row) == {'name', 'type', 'allowed_destination_addresses'}
+                        and isinstance(row.get('allowed_destination_addresses'), list)
+                        and sorted(row['allowed_destination_addresses']) == sorted(send['allowed_destination_addresses']),
+                        'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
+        else:
+            require(row == {'name': send['name'], 'type': 'send_email'}, 'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
     database = config[role]['database']['id']; row = bindings['DB']
     require(row.get('type') == 'd1' and row.get('id') == database and row.get('database_id', database) == database,
                 'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
@@ -56,9 +59,14 @@ def verify_settings(config, api, release, workers, domains=None, *, previous=Non
         {'applicationVersion': '1.0.50', 'sourceSha': '383ad3fccdb96374c5c619e3da1952ce2ac3d3cb'},
         *pre_1050,
     )
+    is_pre_1064 = isinstance(previous, dict) and isinstance(previous.get('applicationVersion'), str) and version(previous['applicationVersion']) < (1, 0, 64)
     for role in ('email', 'platform'):
         expected = json.loads((release / 'publish' / role / 'wrangler.json').read_text(encoding='utf8'))
         if role == 'email' and gmail_receive_policy(config):
+            if unrestricted_self_send(config):
+                require(expected.get('send_email') == [{'name': 'SEND_MAIL'}], 'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
+                if is_pre_1064:
+                    expected['send_email'] = [{'name': 'SEND_MAIL', 'allowed_destination_addresses': list(config['settings']['sendRecipients'])}]
             for key in ('DOMAINS', 'DEFAULT_DOMAINS', 'SEND_MAIL_DOMAINS'):
                 if key not in expected['vars']:
                     require(key == 'SEND_MAIL_DOMAINS', 'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
@@ -85,8 +93,14 @@ def verify_settings(config, api, release, workers, domains=None, *, previous=Non
                     and isinstance(self_row, dict) and isinstance(self_row.get('domains'), list)
                     and config['mailDomain'] in self_row['domains']
                     and all(item in self_row['domains'] for item in MAIN_EXTRA_MAIL_DOMAINS)
+                    and (not unrestricted_self_send(config) or (self_row.get('sendTransport') == 'binding' and self_row.get('sendRecipients') == ['*']))
                     and isinstance(origins, list) and all(item in origins for item in MAIN_EXTRA_PROVIDER_ORIGINS),
                     'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH')
+            if is_pre_1064 and unrestricted_self_send(config):
+                providers = [{**row, 'sendRecipients': list(config['settings']['sendRecipients'])}
+                             if isinstance(row, dict) and row.get('id') == 'self' else row
+                             for row in providers]
+                expected['vars']['PROVIDER_CONFIG'] = json.dumps(providers, separators=(',', ':'))
             if previous in pre_1052:
                 providers = [{**row, 'domains': [config['mailDomain']]} if isinstance(row, dict) and row.get('id') == 'self' else row
                              for row in providers]

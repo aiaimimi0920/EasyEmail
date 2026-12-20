@@ -292,6 +292,63 @@ class PublishedSettingsTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_PUBLISHED_SETTINGS_MISMATCH'):
                 verify_settings(*self.arguments(fixture))
 
+    def test_pinned_main_unrestricted_self_send_checks_pre_1064_and_post_1064_bindings(self):
+        fixture = self.fixture(production=True)
+        config, root, api, workers, domains = fixture
+        config['settings']['sendRecipients'] = ['synthetic@example.com']
+        args = self.arguments(fixture)
+        all_domains = [config['mailDomain'], *MAIN_EXTRA_MAIL_DOMAINS]
+        email_path = root / 'publish/email/wrangler.json'
+        platform_path = root / 'publish/platform/wrangler.json'
+        email_expected = json.loads(email_path.read_text(encoding='utf8'))
+        platform_expected = json.loads(platform_path.read_text(encoding='utf8'))
+        email_rows = api.rows['/workers/scripts/' + config['email']['name'] + '/settings']['bindings']
+        platform_rows = api.rows['/workers/scripts/' + config['platform']['name'] + '/settings']['bindings']
+        with patch('configuration.GMAIL_INSTANCE_DIGEST', digest(config)):
+            for key in ('DOMAINS', 'DEFAULT_DOMAINS', 'SEND_MAIL_DOMAINS'):
+                email_expected['vars'][key] = list(all_domains)
+                next(r for r in email_rows if r['name'] == key)['json'] = list(all_domains)
+            email_expected['send_email'] = [{'name': 'SEND_MAIL'}]
+            email_path.write_text(json.dumps(email_expected), encoding='utf8')
+
+            target = json.dumps(descriptor(config)['platform']['imapEndpoints'], separators=(',', ':'))
+            sending = json.dumps(descriptor(config)['platform']['smtpEndpoints'], separators=(',', ':'))
+            old_self = dict(id='self', type='cloudflare', baseUrl=config['email']['origin'], domains=all_domains,
+                            enabled=True, sendTransport='binding', sendRecipients=['synthetic@example.com'])
+            new_self = {**old_self, 'sendRecipients': ['*']}
+            old_providers = json.dumps([old_self, *MAIN_EXTRA_PROVIDERS], separators=(',', ':'))
+            new_providers = json.dumps([new_self, *MAIN_EXTRA_PROVIDERS], separators=(',', ':'))
+            new_origins = json.dumps([config['email']['origin'], *MAIN_EXTRA_PROVIDER_ORIGINS], separators=(',', ':'))
+            platform_expected['vars'].update(
+                IMAP_ENDPOINTS=target,
+                SMTP_ENDPOINTS=sending,
+                ENABLE_BUILTIN_MAIL_ENDPOINTS='true',
+                PROVIDER_CONFIG=new_providers,
+                PROVIDER_ENDPOINT_ORIGINS=new_origins,
+            )
+            platform_path.write_text(json.dumps(platform_expected), encoding='utf8')
+            providers_binding = dict(name='PROVIDER_CONFIG', type='plain_text', text=old_providers)
+            platform_rows.extend([
+                dict(name='IMAP_ENDPOINTS', type='plain_text', text=target),
+                dict(name='SMTP_ENDPOINTS', type='plain_text', text=sending),
+                dict(name='ENABLE_BUILTIN_MAIL_ENDPOINTS', type='plain_text', text='true'),
+                providers_binding,
+                dict(name='PROVIDER_ENDPOINT_ORIGINS', type='plain_text', text=new_origins),
+            ])
+
+            # Pre-1.0.64 preflight matches restricted SEND_MAIL + explicit sendRecipients
+            verify_settings(*args, previous={'applicationVersion': '1.0.63', 'sourceSha': '2de7d306a84210398776bc92aaa3165302e04e52'})
+            with self.assertRaises(DeploymentError):
+                verify_settings(*args)
+
+            # Post-1.0.64 readback matches unconstrained SEND_MAIL + self.sendRecipients == ['*']
+            send_binding = next(r for r in email_rows if r['name'] == 'SEND_MAIL')
+            del send_binding['allowed_destination_addresses']
+            providers_binding['text'] = new_providers
+            verify_settings(*args)
+            with self.assertRaises(DeploymentError):
+                verify_settings(*args, previous={'applicationVersion': '1.0.63', 'sourceSha': '2de7d306a84210398776bc92aaa3165302e04e52'})
+
     def test_formal_exposure_schedule_or_domain_drift_cannot_pass_readback(self):
         for change in ('workers-dev', 'preview', 'cron', 'extra-cron', 'missing-domain', 'extra-domain',
                        'hostname', 'zone_id', 'zone_name', 'service', 'environment', 'enabled', 'previews_enabled'):

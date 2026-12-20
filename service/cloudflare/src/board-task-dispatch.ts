@@ -49,7 +49,11 @@ async function sendTaskEmail(
 ): Promise<void> {
   if (row.sender_kind === "platform") {
     const input = sendInputData({ to: row.agent_email, subject, text }, idempotencyKey);
-    await executeSend(env, identity, row.sender_id, input);
+    const res = await executeSend(env, identity, row.sender_id, input);
+    const data = await res.json() as { outgoing?: { state?: string; error?: string | null } };
+    if (data.outgoing?.state !== "accepted") {
+      throw new HttpError(data.outgoing?.state === "rejected" ? 409 : 502, data.outgoing?.error || "send_outcome_unknown");
+    }
     return;
   }
   const acc = await normalAccount(env, identity.userId, row.sender_id);
@@ -65,7 +69,11 @@ async function sendTaskEmail(
     subject,
     text,
   }, idempotencyKey);
-  await executeNormalSend(env, identity, row.sender_id, input);
+  const res = await executeNormalSend(env, identity, row.sender_id, input);
+  const data = await res.json() as { outgoing?: { state?: string; error?: string | null } };
+  if (data.outgoing?.state !== "accepted") {
+    throw new HttpError(data.outgoing?.state === "rejected" ? 409 : 502, data.outgoing?.error || "smtp_outcome_unknown");
+  }
 }
 
 export async function dispatchBoardTaskEmail(

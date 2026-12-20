@@ -1,6 +1,6 @@
 import { Button, IconButton, Notice, Select, Textarea } from "@neuro/ui";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, dateText, errorMessage, type Message } from "./api";
+import { api, ApiError, dateText, errorMessage, type Message } from "./api";
 import {
   enableAccountSmtp,
   isAccountSmtpReady,
@@ -275,8 +275,10 @@ export function ConversationThreadReader({
     setReplyError("");
     const replySubject = /^re\s*:/i.test(subject) ? subject : `Re: ${subject}`;
     try {
+      interface OutgoingReply { outgoing?: { state: string; error: string | null } }
+      let outcome: OutgoingReply | null = null;
       if (replySource.kind === "platform" && replySource.mailboxId) {
-        await api(`/mailboxes/${replySource.mailboxId}/outgoing`, "POST", {
+        outcome = await api<OutgoingReply>(`/mailboxes/${replySource.mailboxId}/outgoing`, "POST", {
           to: [replyToAddress],
           subject: replySubject.slice(0, 200),
           text,
@@ -286,7 +288,7 @@ export function ConversationThreadReader({
         }, { "idempotency-key": key });
       } else if (replySource.kind === "normal" && replySource.accountId) {
         const acc = accounts.find(a => a.id === replySource.accountId);
-        await api(`/normal-accounts/${replySource.accountId}/send`, "POST", {
+        outcome = await api<OutgoingReply>(`/normal-accounts/${replySource.accountId}/send`, "POST", {
           expectedRevision: acc?.revision ?? replySource.accountRevision,
           smtpRevision: replySource.smtpRevision,
           to: [replyToAddress],
@@ -296,6 +298,13 @@ export function ConversationThreadReader({
             ? { replyToMessageId: latest.id }
             : {}),
         }, { "idempotency-key": key });
+      }
+      const state = outcome?.outgoing?.state;
+      if (state && state !== "accepted") {
+        const code = outcome?.outgoing?.error || (state === "rejected" ? "invalid_send_request" : "send_outcome_unknown");
+        if (state === "rejected") replyAttemptKey.current = null;
+        setReplyError(errorMessage(new ApiError(state === "rejected" ? 409 : 502, code)));
+        return;
       }
       replyAttemptKey.current = null;
       setReplyText("");

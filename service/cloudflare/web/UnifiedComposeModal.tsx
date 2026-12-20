@@ -1,6 +1,6 @@
 import { Button, Dialog, Input, Notice, SegmentedControl, Select, Textarea } from "@neuro/ui";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { api, errorMessage, type Mailbox } from "./api";
+import { api, ApiError, errorMessage, type Mailbox } from "./api";
 import type { AgentService } from "./agent-services-api";
 import type { AgentSendSource } from "./agent-hub-model";
 import type { CreateBoardTaskPayload } from "./board-tasks-api";
@@ -234,20 +234,29 @@ export function UnifiedComposeModal({
       attemptKey.current = key;
       setPending(true);
       try {
+        interface OutgoingReply { outgoing?: { state: string; error: string | null } }
+        let outcome: OutgoingReply | null = null;
         if (selectedSource.kind === "platform" && selectedSource.mailboxId) {
-          await api(`/mailboxes/${selectedSource.mailboxId}/outgoing`, "POST", {
+          outcome = await api<OutgoingReply>(`/mailboxes/${selectedSource.mailboxId}/outgoing`, "POST", {
             to: recipients,
             subject: subject.trim(),
             text: body.trim(),
           }, { "idempotency-key": key });
         } else if (selectedSource.kind === "normal" && selectedSource.accountId) {
-          await api(`/normal-accounts/${selectedSource.accountId}/send`, "POST", {
+          outcome = await api<OutgoingReply>(`/normal-accounts/${selectedSource.accountId}/send`, "POST", {
             expectedRevision: selectedSource.accountRevision,
             smtpRevision: selectedSource.smtpRevision,
             to: recipients,
             subject: subject.trim(),
             text: body.trim(),
           }, { "idempotency-key": key });
+        }
+        const state = outcome?.outgoing?.state;
+        if (state && state !== "accepted") {
+          const code = outcome?.outgoing?.error || (state === "rejected" ? "invalid_send_request" : "send_outcome_unknown");
+          if (state === "rejected") attemptKey.current = null;
+          setError(errorMessage(new ApiError(state === "rejected" ? 409 : 502, code)));
+          return;
         }
         attemptKey.current = null;
         onMailSent();

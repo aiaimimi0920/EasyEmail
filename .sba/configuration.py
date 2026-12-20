@@ -50,6 +50,10 @@ def gmail_receive_policy(value):
             and digest(value) == GMAIL_INSTANCE_DIGEST)
 
 
+def unrestricted_self_send(value):
+    return gmail_receive_policy(value) and bool(value['settings']['sendRecipients'])
+
+
 def extra_mail_domains(value):
     if not gmail_receive_policy(value):
         return []

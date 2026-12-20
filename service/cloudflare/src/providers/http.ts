@@ -11,7 +11,17 @@ export async function providerJson(base: string, path: string, headers: Record<s
       body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual", signal,
     });
     if (!response.ok) {
-      await response.body?.cancel();
+      if (response.status === 400 && path.endsWith("/send_mail_by_binding")) {
+        const errText = (await response.text().catch(() => "")).slice(0, 512);
+        if (/not a verified address|E_RECIPIENT_PLAN_RESTRICTED|E_RECIPIENT_NOT_ALLOWED|recipient.*not allowed/i.test(errText)) {
+          throw new HttpError(409, "provider_recipient_rejected");
+        }
+        if (/Enable SEND_MAIL|not enabled for domain|E_SENDER/i.test(errText)) {
+          throw new HttpError(409, "provider_sender_rejected");
+        }
+      } else {
+        await response.body?.cancel();
+      }
       if (response.status === 404 && options.notFoundCode) throw new HttpError(409, options.notFoundCode);
       const code = response.status === 401 || response.status === 403 ? "provider_auth_failed"
         : response.status === 429 ? "provider_rate_limited" : "provider_unavailable";

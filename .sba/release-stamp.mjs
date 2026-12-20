@@ -68,8 +68,16 @@ export async function stampRelease(candidate, destination, metadata, descriptor)
       external: [...builtinModules, 'node:*', 'cloudflare:*'], sourcemap: true, logLevel: 'silent',
       ...(descriptor.preview ? previewBuildOptions(component, descriptor.preview) : {}) });
     config.main = './' + path.relative(directory, entry).replaceAll('\\', '/');
+    if (component === 'email' && descriptor.unrestrictedSelfSend && !descriptor.preview) {
+      config.send_email = [{ name: 'SEND_MAIL' }];
+    }
     if (component === 'platform') {
-      config.vars.PROVIDER_CONFIG = JSON.stringify([...JSON.parse(config.vars.PROVIDER_CONFIG), ...descriptor.providers]);
+      const baseProviders = JSON.parse(config.vars.PROVIDER_CONFIG).map(row => (
+        descriptor.unrestrictedSelfSend && !descriptor.preview && row.id === 'self'
+          ? { ...row, sendTransport: 'binding', sendRecipients: ['*'] }
+          : row
+      ));
+      config.vars.PROVIDER_CONFIG = JSON.stringify([...baseProviders, ...descriptor.providers]);
       // The registration invitation is always required by this deployment adapter.
     }
     await fs.writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf8');

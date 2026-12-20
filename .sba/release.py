@@ -6,7 +6,7 @@ from pathlib import Path
 
 from boundary import digest, exact, matches, require
 from build_environment import BuildRunner
-from configuration import descriptor, preview_configuration, release_providers
+from configuration import descriptor, preview_configuration, release_providers, unrestricted_self_send
 from contract import validated_request
 
 
@@ -61,6 +61,8 @@ def prepare_release(request, output, *, fetch_source=False):
     public_input = {'descriptor': descriptor(runtime_config), 'providers': release_providers(runtime_config),
                     'metadata': {**{key: request[key] for key in ('applicationId', 'applicationVersion', 'sourceSha')},
                                  'configurationDigest': digest(request['configuration'])}}
+    if not preview and unrestricted_self_send(runtime_config):
+        public_input['unrestrictedSelfSend'] = True
     if preview: public_input['preview'] = True
     input_path = output / 'release-input.json'
     input_path.write_text(json.dumps(public_input, ensure_ascii=False) + '\n', encoding='utf8')
