@@ -31,8 +31,8 @@
   transition: border-color 120ms ease, background-color 120ms ease;
 }
 .task-lane[data-dragover="true"] {
-  border-color: var(--n-signal-line);
-  background: color-mix(in srgb, var(--n-signal) 5%, var(--n-rail));
+  border-color: color-mix(in srgb, var(--n-text) 28%, var(--n-line));
+  background: var(--n-surface);
 }
 .task-lane-head {
   height: 40px;
@@ -89,10 +89,12 @@
   transition: border-color 120ms ease;
 }
 .task-card:hover { border-color: color-mix(in srgb, var(--n-text) 20%, transparent); }
-.task-card[data-selected="true"] {
-  border-color: var(--n-signal-line);
-  box-shadow: inset 3px 0 0 var(--n-signal);
+.task-card[data-selected="true"],
+.task-card:has(.task-card-open:focus-visible) {
+  border-color: color-mix(in srgb, var(--n-text) 26%, var(--n-line));
+  background: var(--n-control);
 }
+.ee-ui .task-card-open:focus-visible { outline: none; }
 .ee-ui .task-card-open {
   width: 100%;
   min-height: 0;
@@ -172,7 +174,11 @@
   font-weight: 600;
   flex-shrink: 0;
 }
-.ee-ui .tc-quick-btn:hover:not(:disabled) { border-color: var(--n-signal-line); color: var(--n-signal); }
+.ee-ui .tc-quick-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--n-text) 24%, var(--n-line));
+  background: var(--n-control-hover);
+  color: var(--n-text);
+}
 .ee-ui .task-lane-add {
   width: 100%;
   height: 33px;
@@ -182,7 +188,11 @@
   color: var(--n-muted);
   font-size: .75rem;
 }
-.ee-ui .task-lane-add:hover:not(:disabled) { border-color: var(--n-signal-line); color: var(--n-text); }
+.ee-ui .task-lane-add:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--n-text) 24%, var(--n-line));
+  background: var(--n-hover);
+  color: var(--n-text);
+}
 
 /* Slide-over Task Detail Drawer */
 .task-drawer-backdrop {

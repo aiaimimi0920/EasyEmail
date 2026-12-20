@@ -35,6 +35,18 @@ const SecurityPrivacyFooter = lazy(() => import("./SecurityPrivacyFooter").then(
 function SessionBoundary() {
   const failure = useSyncExternalStore(subscribeSession, sessionFailure);
   useEffect(watchSession, []);
+  useEffect(() => {
+    const onPointer = () => { document.documentElement.dataset.modality = "pointer"; };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Tab") document.documentElement.dataset.modality = "keyboard";
+    };
+    window.addEventListener("pointerdown", onPointer, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, []);
   if (!failure) return <ConfirmationProvider><App /></ConfirmationProvider>;
   return (
     <main className="auth-page">

@@ -89,9 +89,8 @@
 .account-vault-header h3 small { display: inline; margin: 0 0 0 4px; }
 .ee-ui .account-vault-row[aria-pressed="true"] {
   color: var(--n-text);
-  border-color: var(--n-signal-line);
-  background: var(--n-signal-soft);
-  box-shadow: inset 3px 0 var(--n-signal);
+  border-color: var(--n-line);
+  background: var(--n-control-hover);
 }
 .account-vault-avatar {
   display: inline-grid;

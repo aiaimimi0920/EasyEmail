@@ -1,5 +1,21 @@
 body { margin: 0; }
 .ee-ui { min-height: 100dvh; }
+:root[data-modality="pointer"] .ee-ui :where(button, a, input, select, textarea, summary, [tabindex]):focus,
+.ee-ui :where([tabindex="-1"]):focus:not(:focus-visible) {
+  outline: none;
+}
+.ee-ui .n-button {
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.ee-ui .n-input:focus,
+.ee-ui .n-input:focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--n-text) 26%, var(--n-line));
+}
+.ee-ui .n-input[aria-invalid="true"]:focus,
+.ee-ui .n-input[aria-invalid="true"]:focus-visible {
+  border-color: var(--n-danger);
+}
 .ee-ui :where(h1, h2, h3, h4) { overflow-wrap: anywhere; }
 .ee-ui :where(.card, article) > :where(h2, h3, h4) { margin-bottom: 14px; }
 .ee-ui :where(form:not(.row), form > fieldset) { display: grid; gap: 12px; }

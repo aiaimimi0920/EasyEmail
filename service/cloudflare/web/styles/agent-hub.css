@@ -60,7 +60,10 @@
   border: 1px solid var(--n-line); font-size: .75rem;
 }
 :is(.ee-ui, .gw-agent-dialog) .agent-preset-pill.is-active {
-  border-color: var(--n-signal-line); background: var(--n-signal-soft); color: var(--n-signal);
+  border-color: color-mix(in srgb, var(--n-text) 24%, var(--n-line));
+  background: var(--n-control-hover);
+  color: var(--n-text);
+  font-weight: 600;
 }
 .agent-empty-callout {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;

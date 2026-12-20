@@ -239,9 +239,15 @@
 
 .ext-catalog-item-kind[data-bound="true"] { color: var(--n-success); }
 
-.ext-catalog-item[aria-pressed="true"] {
+.ee-ui .ext-catalog-item:hover:not(:disabled):not([aria-pressed="true"]) {
+  border-color: transparent;
+  background: var(--n-hover);
+  color: var(--n-text);
+}
+
+.ee-ui .ext-catalog-item[aria-pressed="true"] {
   border-color: var(--n-line);
-  background: var(--n-surface);
+  background: var(--n-control-hover);
   color: var(--n-text);
   font-weight: 600;
 }
@@ -315,8 +321,7 @@
 }
 
 .ext-capsule-row > .n-field:focus-within {
-  border-color: var(--n-signal-line);
-  box-shadow: 0 0 0 1px var(--n-signal-line);
+  border-color: color-mix(in srgb, var(--n-text) 26%, var(--n-line));
 }
 
 .ext-capsule-row > .n-field > .n-input:focus-visible { outline: none; }
@@ -387,8 +392,14 @@
   color: var(--n-muted);
 }
 
-.ext-inline-mode-btn[aria-pressed="true"] {
-  background: var(--n-surface);
+.ee-ui .ext-inline-mode-btn:hover:not(:disabled):not([aria-pressed="true"]) {
+  border-color: transparent;
+  background: var(--n-hover);
+  color: var(--n-text);
+}
+
+.ee-ui .ext-inline-mode-btn[aria-pressed="true"] {
+  background: var(--n-control-hover);
   border-color: var(--n-line);
   color: var(--n-text);
   font-weight: 600;
@@ -464,9 +475,9 @@
   justify-content: space-between;
   gap: 8px;
   padding: 4px 10px;
-  border: 1px solid var(--n-signal-line);
+  border: 1px solid color-mix(in srgb, var(--n-text) 20%, var(--n-line));
   border-radius: 8px;
-  background: var(--n-signal-soft);
+  background: var(--n-surface);
   color: var(--n-text);
   font-size: .75rem;
 }
@@ -475,7 +486,7 @@
   min-height: 22px;
   height: 22px;
   padding: 0 8px;
-  color: var(--n-signal);
+  color: var(--n-text);
 }
 
 .ext-bind-footer {

@@ -94,7 +94,34 @@
 .letter-tools .mail-assistant[open] { flex: 1 0 100%; }
 .letter-tools .mail-assistant summary { gap: 10px; padding: 8px 4px; font-size: .875rem; }
 .letter-tools > .row { margin: 0; gap: 2px; }
-.reader-mode-bar { padding: 2px; border: 1px solid var(--n-line); border-radius: 6px; background: var(--n-control); }
+.reader-mode-bar {
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--n-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--n-bg) 55%, var(--n-rail));
+}
+.ee-ui :is(.reader-mode-bar, .mail-translation-bar) .n-button {
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--n-muted);
+  font-size: .75rem;
+  font-weight: 500;
+}
+.ee-ui :is(.reader-mode-bar, .mail-translation-bar) .n-button:hover:not(:disabled):not([aria-pressed="true"]) {
+  background: var(--n-hover);
+  border-color: transparent;
+  color: var(--n-text);
+}
+.ee-ui :is(.reader-mode-bar, .mail-translation-bar) .n-button[aria-pressed="true"] {
+  background: var(--n-control-hover);
+  border-color: var(--n-line);
+  color: var(--n-text);
+  font-weight: 600;
+}
 .letter-actions svg { flex-shrink: 0; }
 .letter-actions .n-icon { width: 14px; height: 14px; }
 .letter-filing { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 18px; margin-top: 12px; padding: 14px 16px; border: 1px solid var(--n-line); border-radius: 8px; background: var(--n-surface); }

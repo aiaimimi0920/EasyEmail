@@ -16,9 +16,9 @@
   display: grid;
   gap: 8px;
   padding: 8px 10px;
-  border: 1px solid var(--n-signal-line);
+  border: 1px solid color-mix(in srgb, var(--n-text) 18%, var(--n-line));
   border-radius: 8px;
-  background: var(--n-signal-soft);
+  background: var(--n-surface);
 }
 .uc-smtp-row {
   display: flex;

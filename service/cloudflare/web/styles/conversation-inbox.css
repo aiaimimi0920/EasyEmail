@@ -45,10 +45,19 @@
   width: 100%;
   min-width: 0;
 }
-.ee-ui .conv-row-btn:hover:not(:disabled) { background: var(--n-hover); }
+.ee-ui .conv-row-btn:hover:not(:disabled) {
+  background: var(--n-hover);
+  border-color: transparent;
+}
 .ee-ui .conv-row-btn[aria-pressed="true"] {
   background: var(--n-panel);
-  box-shadow: inset 3px 0 0 var(--n-signal);
+  border-color: transparent;
+  color: var(--n-text);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--n-text) 48%, transparent);
+}
+.ee-ui .conv-row-btn:focus-visible {
+  outline: none;
+  background: var(--n-control);
 }
 
 .conv-row-line {
@@ -108,8 +117,8 @@
   height: 21px;
   padding: 0 7px;
   border-radius: 4px;
-  border: 1px solid var(--n-signal-line);
-  background: var(--n-signal-soft);
+  border: 1px solid color-mix(in srgb, var(--n-text) 20%, var(--n-line));
+  background: var(--n-control-hover);
   color: var(--n-text);
   font-family: var(--n-mono);
   font-size: .6875rem;
@@ -249,6 +258,14 @@
   justify-content: flex-start;
   background: transparent;
 }
+.ee-ui .conv-msg-head-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--n-text) 3.5%, transparent);
+  border-color: var(--quiet-line);
+}
+.ee-ui .conv-msg-head-btn:focus-visible {
+  outline: none;
+  background: var(--n-control);
+}
 .ee-ui .conv-msg-head-btn .n-button-label {
   display: flex;
   align-items: center;
@@ -318,9 +335,16 @@
   padding: 9px 12px;
   display: grid;
   gap: 8px;
+  transition: border-color 140ms ease;
 }
-.ee-ui .conv-reply-input {
+.conv-reply-box:focus-within {
+  border-color: color-mix(in srgb, var(--n-text) 24%, var(--n-line));
+}
+.ee-ui .conv-reply-input,
+.ee-ui .conv-reply-input:focus,
+.ee-ui .conv-reply-input:focus-visible {
   border: 0;
+  outline: none;
   background: transparent;
   padding: 0;
   min-height: 46px;

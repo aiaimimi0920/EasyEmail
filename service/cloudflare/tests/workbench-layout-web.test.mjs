@@ -47,12 +47,19 @@ test("Workbench: Plan B zero-sidebar NMail topbar, 3-color switcher, 4-lane swim
     assert.equal((await switcher.innerText()).trim(), "全部邮箱");
     assert.equal(await switcher.locator(".nm-dot").count(), 0);
 
-    // Create mailbox via Sparkles button (✦)
-    await button(page, "创建邮箱").click();
+    // Create mailbox via Sparkles button (✦) — closing modal after mouse click must not leave neon outline on trigger
+    const createTrigger = button(page, "创建邮箱");
+    await createTrigger.click();
     const createDialog = page.getByRole("dialog", { name: "创建邮箱", exact: true });
     await createDialog.waitFor();
     await page.keyboard.press("Escape");
     await createDialog.waitFor({ state: "hidden" });
+    assert.equal(await createTrigger.evaluate(el => getComputedStyle(el).outlineStyle), "none");
+
+    // Clicking search input with mouse must not draw a 2px outer neon outline ring
+    const searchInput = page.getByLabel("搜索会话", { exact: true });
+    await searchInput.click();
+    assert.equal(await searchInput.evaluate(el => getComputedStyle(el).outlineStyle), "none");
 
     // Dual-bind (+) popover -> Bind External Mail & Bind External Agent
     await button(page, "绑定外部邮箱或 Agent").click();
@@ -100,8 +107,11 @@ test("Workbench: Plan B zero-sidebar NMail topbar, 3-color switcher, 4-lane swim
     assert.equal(await composeDialog.getByRole("radio", { name: "编写任务", exact: true }).isChecked(), true);
     await composeDialog.getByRole("radiogroup", { name: "发信类型", exact: true }).getByText("编写邮件", { exact: true }).click();
     await composeDialog.getByLabel("收件人", { exact: true }).waitFor();
+    const activeSegSpan = composeDialog.locator(".n-segment input:checked + span").first();
+    assert.notEqual(await activeSegSpan.evaluate(el => getComputedStyle(el).color), "rgb(217, 255, 56)");
     await page.keyboard.press("Escape");
     await composeDialog.waitFor({ state: "hidden" });
+    assert.equal(await composeBtn.evaluate(el => getComputedStyle(el).outlineStyle), "none");
 
     // Settings view: NO 发信 FAB, Gateway tabs work
     await navigateWorkbench(page, "设置");

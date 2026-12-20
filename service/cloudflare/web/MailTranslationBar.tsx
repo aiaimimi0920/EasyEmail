@@ -94,7 +94,7 @@ export function MailTranslationBar({
   }
 
   return (
-    <div className="row" role="region" aria-label="保真段落翻译">
+    <div className="row mail-translation-bar" role="region" aria-label="保真段落翻译">
       <Select
         aria-label="翻译目标语言"
         value={targetLang}

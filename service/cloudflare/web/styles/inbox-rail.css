@@ -368,8 +368,8 @@
   margin-top: 12px;
   padding: 10px 14px;
   border-radius: 8px;
-  border: 1px solid var(--n-signal-line);
-  background: var(--n-signal-soft);
+  border: 1px solid color-mix(in srgb, var(--n-text) 18%, var(--n-line));
+  background: var(--n-surface);
 }
 
 .reader-otp-left {

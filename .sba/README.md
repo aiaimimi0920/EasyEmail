@@ -5,6 +5,8 @@
 
 ## 当前入口与边界
 
+1.0.66 全站逐界面交互与激活态精细优化（消除鼠标点击后残留的大片荧光描边）：新增全局指针/键盘输入模态追踪（`data-modality="pointer"` 下抑制鼠标点击、二级弹窗开闭焦点回退及 `#workspace-content` 容器产生的荧光外轮廓，按 `Tab` 键时完整保留无障碍键盘焦点环）；移除全站输入框、下拉框与多行文本框点击时的双层 2px 荧光外框，收敛为柔和 1px 边框抬升并补齐主按钮文字色同步过渡；统一全站 `SegmentedControl`、顶栏导航/切换器/下拉菜单、会话列表行、阅读器视图切换栏（`纯文本 / 安全 HTML / 保真排版`）与翻译栏、验证码提示条、任务卡片、创建邮箱/绑定外部邮箱/绑定外部 Agent 侧栏及胶囊输入组为中性高亮选中态，确保每个界面仅保留单一主操作按钮承载信号黄视觉重心。仅更新网页交互、样式与无头浏览器回归测试，无新增 D1 迁移或部署配置变更。
+
 1.0.65 修复发信后收件箱工作区出现上半屏空白排版错乱的问题：移除 `[data-view="inbox"] .workbench-content > div:not([hidden])` 通配选择器对 `.workbench-notices` 的误命中（避免通知容器被赋予 `flex: 1` 平分半屏高度），为收件箱挂载容器指定独立类名 `.workbench-inbox-stage`；将「邮件已发送」「回复已发送」「任务已创建」等瞬时操作状态统一改用 `@neuro/ui` 标准 `ToastViewport` 悬浮吐司（零布局位移、自动收起与点击关闭），同时将持久错误横幅移入 `WorkbenchShell` 顶栏下方的固定高度 `banner` 槽位并提供关闭按钮。仅更新网页交互、样式与回归测试，无新增 D1 迁移或部署配置变更。
 
 1.0.64 为生产实例 `easyemail-main` 解除自建平台邮箱（`self` 10 个域名）发信的初始 2 地址白名单限制（`recipient_not_allowed`）：在绑定完整实例配置摘要的 `gmail_receive_policy` 下，将 `easyemail-main-email` 的 `SEND_MAIL` Worker 绑定升级为无 `allowed_destination_addresses` 限制的原发绑定，并将 `easyemail-main-platform` 的 `self.sendRecipients` 升级为 `["*"]`（升级前预检精确兼容 `< 1.0.64` 既有受限绑定，发布后精确读回无限制绑定；隔离与预览实例保持不启用外部发信）；同时在发信弹窗、会话内联回复与任务派发中严格校验 `outgoing.state === "accepted"` 并精确分类回显上游发信拒绝原因，杜绝拒收/未知回执被误报为发送成功。无新增 D1 迁移。

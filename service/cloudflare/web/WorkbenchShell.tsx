@@ -67,7 +67,6 @@ export function WorkbenchShell({
               compact
               className="topbar-seg-btn"
               aria-current={view === "inbox" ? "page" : undefined}
-              aria-pressed={view === "inbox"}
               onClick={onSelectInboxHome}
             >
               <span>收件箱</span>
@@ -79,7 +78,6 @@ export function WorkbenchShell({
               compact
               className="topbar-seg-btn"
               aria-current={view === "tasks" ? "page" : undefined}
-              aria-pressed={view === "tasks"}
               onClick={onSelectTasksHome}
             >
               <span>任务</span>
@@ -120,7 +118,6 @@ export function WorkbenchShell({
             label="设置"
             title="设置"
             aria-current={view === "settings" ? "page" : undefined}
-            aria-pressed={view === "settings"}
             onClick={() => onNavigate("settings")}
           >
             <svg viewBox="0 0 24 24" width="15.5" height="15.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -138,7 +135,6 @@ export function WorkbenchShell({
               aria-label="账户"
               title={name}
               aria-current={view === "security" ? "page" : undefined}
-              aria-pressed={view === "security"}
               onClick={() => onNavigate("security")}
             >
               <span className="account-avatar" aria-hidden="true">{avatarLetter}</span>

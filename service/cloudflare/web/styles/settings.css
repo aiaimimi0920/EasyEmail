@@ -15,8 +15,7 @@
 
 /* Gateway V2 28px Pill-Track Tabs & Segmented Controls */
 .settings-heading .settings-tabs.n-tab-list,
-.settings-stage .n-segmented,
-.gw-key-dialog .n-segmented {
+.ee-ui .n-segmented {
   display: inline-flex; align-items: center; gap: 2px;
   height: 28px; min-height: 28px; padding: 2px;
   border: 1px solid var(--n-line); border-radius: 8px;
@@ -24,8 +23,7 @@
   overflow: visible;
 }
 .settings-heading .settings-tabs > button,
-.settings-stage .n-segment span,
-.gw-key-dialog .n-segment span {
+.ee-ui .n-segment span {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   height: 22px; min-height: 22px; padding: 0 10px;
   border: 1px solid transparent; border-radius: 6px;
@@ -33,13 +31,11 @@
   font-size: .75rem; font-weight: 500; line-height: 1; white-space: nowrap; box-shadow: none;
 }
 .settings-heading .settings-tabs > button:hover:not(:disabled):not([data-state="active"]),
-.settings-stage .n-segment:hover input:not(:checked):not(:disabled) + span,
-.gw-key-dialog .n-segment:hover input:not(:checked):not(:disabled) + span {
+.ee-ui .n-segment:hover input:not(:checked):not(:disabled) + span {
   background: var(--n-hover); color: var(--n-text);
 }
 .settings-heading .settings-tabs > button[data-state="active"],
-.settings-stage .n-segment input:checked + span,
-.gw-key-dialog .n-segment input:checked + span {
+.ee-ui .n-segment input:checked + span {
   background: var(--n-control-hover); color: var(--n-text);
   border-color: var(--n-line); font-weight: 600; box-shadow: none;
 }
@@ -87,7 +83,7 @@
   background: var(--n-control); overflow: hidden; font-size: .75rem;
   transition: border-color 140ms ease;
 }
-.gw-prefix-field:focus-within { border-color: var(--n-signal); }
+.gw-prefix-field:focus-within { border-color: color-mix(in srgb, var(--n-text) 26%, var(--n-line)); }
 .gw-prefix-label {
   display: inline-flex; align-items: center; align-self: stretch; padding: 0 9px;
   border-right: 1px solid var(--n-line);
