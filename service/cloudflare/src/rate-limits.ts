@@ -1,5 +1,6 @@
 import { unixNow, type Env } from "./contracts";
 import { HttpError } from "./http";
+import { isMissingTableError } from "./schema-capabilities";
 import { tokenHash } from "./security";
 
 export async function rateLimit(env: Env, category: string, subject: string, limit: number): Promise<void> {
@@ -15,20 +16,16 @@ export async function rateLimit(env: Env, category: string, subject: string, lim
 
 export async function cleanupIdentity(env: Env): Promise<void> {
   const now = unixNow();
-  const hasCodes = await env.DB.prepare(
-    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='naccount_auth_codes'",
-  ).first();
-  const statements = [
+  await env.DB.batch([
     env.DB.prepare(`DELETE FROM auth_rate_limits WHERE bucket IN
       (SELECT bucket FROM auth_rate_limits WHERE expires_at < ? LIMIT 5000)`).bind(now),
     env.DB.prepare(`DELETE FROM sessions WHERE token_hash IN
       (SELECT token_hash FROM sessions WHERE expires_at < ? LIMIT 5000)`).bind(now),
-  ];
-  if (hasCodes) {
-    statements.push(
-      env.DB.prepare(`DELETE FROM naccount_auth_codes WHERE code_hash IN
-        (SELECT code_hash FROM naccount_auth_codes WHERE expires_at < ? LIMIT 5000)`).bind(now),
-    );
+  ]);
+  try {
+    await env.DB.prepare(`DELETE FROM naccount_auth_codes WHERE code_hash IN
+      (SELECT code_hash FROM naccount_auth_codes WHERE expires_at < ? LIMIT 5000)`).bind(now).run();
+  } catch (error) {
+    if (!isMissingTableError(error, "naccount_auth_codes")) throw error;
   }
-  await env.DB.batch(statements);
 }

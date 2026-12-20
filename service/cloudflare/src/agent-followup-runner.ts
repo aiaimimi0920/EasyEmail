@@ -51,8 +51,7 @@ async function dispatchAgentFollowup(env: Env, row: AgentFollowupRow) {
   } catch { /* Durable pending guard remains; maintenance exposes unknown without another SMTP submission. */ }
 }
 export async function runAgentFollowups(env: Env) {
-  if (!await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_followups'").first()) return;
-  await maintainAgentFollowups(env);
+  if (!await maintainAgentFollowups(env)) return;
   const { results } = await env.DB.prepare(`${AGENT_FOLLOWUP_SELECT} WHERE f.state='queued' AND f.next_attempt_at<=unixepoch()
     ORDER BY f.next_attempt_at,f.id LIMIT 1`).all<AgentFollowupRow>();
   for (const row of results) {

@@ -8,6 +8,7 @@ import { normalAccount } from "./normal-account-store";
 import { smtpConfig } from "./smtp-config-store";
 import { computeNextRunAt, formatTaskCode, type BoardTaskRow } from "./board-task-model";
 import { appendBoardTaskEvent, findOwnedBoardTask } from "./board-task-store";
+import { isMissingTableError } from "./schema-capabilities";
 
 export async function resolveTaskSenderAddress(
   env: Env,
@@ -229,15 +230,21 @@ export async function syncBoardTaskReplies(env: Env, userId: string): Promise<nu
 
 export async function runBoardTaskSchedules(env: Env): Promise<void> {
   const now = unixNow();
-  const { results } = await env.DB.prepare(
-    `SELECT t.*, s.display_name AS agent_name, s.email_address AS agent_email, s.service_kind AS agent_kind,
-       0 AS event_count
-     FROM board_tasks t
-     JOIN agent_services s ON s.user_id = t.user_id AND s.id = t.agent_service_id
-     WHERE t.schedule_kind != 'none' AND t.next_run_at IS NOT NULL AND t.next_run_at <= ?
-       AND s.status = 'active' AND s.trust_level != 'blocked'
-     ORDER BY t.next_run_at ASC LIMIT 3`,
-  ).bind(now).all<BoardTaskRow>();
+  let results: BoardTaskRow[];
+  try {
+    ({ results } = await env.DB.prepare(
+      `SELECT t.*, s.display_name AS agent_name, s.email_address AS agent_email, s.service_kind AS agent_kind,
+         0 AS event_count
+       FROM board_tasks t
+       JOIN agent_services s ON s.user_id = t.user_id AND s.id = t.agent_service_id
+       WHERE t.schedule_kind != 'none' AND t.next_run_at IS NOT NULL AND t.next_run_at <= ?
+         AND s.status = 'active' AND s.trust_level != 'blocked'
+       ORDER BY t.next_run_at ASC LIMIT 3`,
+    ).bind(now).all<BoardTaskRow>());
+  } catch (error) {
+    if (isMissingTableError(error, "board_tasks")) return;
+    throw error;
+  }
 
   for (const row of results) {
     const nextRun = computeNextRunAt(row.schedule_kind, row.schedule_weekday, row.schedule_time, row.schedule_tz_offset_min, now + 60);

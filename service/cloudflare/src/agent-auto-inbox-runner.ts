@@ -7,17 +7,24 @@ import { AGENT_INBOX_CAPACITY } from "./agent-inbox-capacity";
 import { syncAgentInbox } from "./agent-inbox-sync";
 import type { AutoInboxRow } from "./agent-auto-inbox-model";
 import { imapEndpoint } from "./normal-account-input";
+import { isMissingTableError } from "./schema-capabilities";
 
 interface Candidate extends AutoInboxRow { endpoint_id: string; endpoint_hash: string; username: string; email_address: string }
 const activeAccount = `EXISTS(SELECT 1 FROM agent_accounts a JOIN users u ON u.id=a.user_id
   WHERE a.id=? AND a.user_id=? AND a.revision=? AND a.enabled=1 AND a.deleted_at IS NULL AND a.credential_cipher IS NOT NULL
     AND a.endpoint_hash=? AND a.username=? AND a.email_address=? AND u.status='active')`;
 const claimFree = `NOT EXISTS(SELECT 1 FROM agent_inbox_state WHERE account_id=? AND claim_token IS NOT NULL AND claim_lease_until>unixepoch())`;
-async function expireRuns(env: Env) {
-  const rows = (await env.DB.prepare(`SELECT c.account_id,c.revision,c.run_token,c.run_request_id,r.state AS request_state,r.error_code
-    FROM agent_inbox_automation c LEFT JOIN agent_inbox_requests r ON r.id=c.run_request_id AND r.account_id=c.account_id AND r.user_id=c.user_id
-    WHERE c.run_token IS NOT NULL AND c.lease_until<=unixepoch() ORDER BY c.lease_until,c.account_id LIMIT 20`)
-    .all<Pick<AutoInboxRow, "account_id" | "revision" | "run_token" | "run_request_id"> & { request_state: string | null; error_code: string | null }>()).results;
+async function expireRuns(env: Env): Promise<boolean> {
+  let rows;
+  try {
+    rows = (await env.DB.prepare(`SELECT c.account_id,c.revision,c.run_token,c.run_request_id,r.state AS request_state,r.error_code
+      FROM agent_inbox_automation c LEFT JOIN agent_inbox_requests r ON r.id=c.run_request_id AND r.account_id=c.account_id AND r.user_id=c.user_id
+      WHERE c.run_token IS NOT NULL AND c.lease_until<=unixepoch() ORDER BY c.lease_until,c.account_id LIMIT 20`)
+      .all<Pick<AutoInboxRow, "account_id" | "revision" | "run_token" | "run_request_id"> & { request_state: string | null; error_code: string | null }>()).results;
+  } catch (error) {
+    if (isMissingTableError(error, "agent_inbox_automation")) return false;
+    throw error;
+  }
   for (const row of rows) await env.DB.batch([
     env.DB.prepare(`UPDATE agent_inbox_requests SET state='failed',error_code='agent_inbox_interrupted',finished_at=unixepoch() WHERE id=? AND state='pending'
       AND EXISTS(SELECT 1 FROM agent_inbox_automation WHERE account_id=? AND revision=? AND run_token=? AND lease_until<=unixepoch())`)
@@ -28,6 +35,7 @@ async function expireRuns(env: Env) {
       .bind(row.request_state === "committed" ? "committed" : row.request_state === "failed" ? "failed" : "interrupted",
         row.request_state === "committed" ? null : row.error_code ?? "agent_inbox_interrupted", Number(row.request_state === "committed"), row.account_id, row.revision, row.run_token),
   ]);
+  return true;
 }
 async function reserve(env: Env, row: Candidate): Promise<AgentInboxAutomationAuthority | null> {
   let endpointReady = false;
@@ -89,8 +97,7 @@ async function receive(env: Env, authority: AgentInboxAutomationAuthority) {
 }
 export async function runAgentAutoInbox(env: Env) {
   // Older schema fixtures and overlapping pre-0050 deployments do not acquire implicit receive authority.
-  if (!await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_inbox_automation'").first()) return;
-  await expireRuns(env);
+  if (!await expireRuns(env)) return;
   const rows = (await env.DB.prepare(`SELECT c.*,a.endpoint_id,a.endpoint_hash,a.username,a.email_address FROM agent_inbox_automation c
     JOIN agent_accounts a ON a.id=c.account_id AND a.user_id=c.user_id JOIN users u ON u.id=c.user_id
     WHERE c.enabled=1 AND c.next_due_at IS NOT NULL AND c.next_due_at<=unixepoch() AND (c.run_token IS NULL OR c.lease_until<=unixepoch())

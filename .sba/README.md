@@ -5,6 +5,8 @@
 
 ## 当前入口与边界
 
+1.0.68 消除 Cloudflare Workers 定时任务重复扫描 D1 `sqlite_master` 的无效行读取开销：移除 `runAgentFollowups`（`agent-followup-runner.ts`）、`runAgentAutoInbox`（`agent-auto-inbox-runner.ts`）与 `cleanupIdentity`（`rate-limits.ts`）进入前的独立 `sqlite_master` 表存在探测查询（68 项迁移下每次无索引全表扫描约 482 个 schema 对象），统一通过封闭白名单 `isMissingTableError`（`schema-capabilities.ts`）直接执行首条业务索引查询并在旧库缺表时按精确表名安全跳过（同步覆盖 `runBoardTaskSchedules` 预迁移缺表保护）。冷启动与热实例下两条每分钟 `sqlite_master` 探测均降为 `0` 次调用、`0` 行读取；旧库缺表安全跳过、原地迁移后零重启即时恢复、跨库隔离与瞬态 D1 错误透传保持不变。不改变 Cron 触发频率、执行顺序、重试、租约、幂等、索引或部署配置，无新增 D1 迁移。
+
 1.0.67 修复 NMail 收件箱无法拉取外部绑定邮箱（如 Gmail/QQ/163 IMAP 与 OAuth2）及自建/临时平台邮箱新收验证码邮件的问题：新增统一收信同步控制器 `useInboxSync`（支持进入收件箱首屏自动同步、绑定新邮箱即刻同步、切换单邮箱筛选同步、切回浏览器标签页与 30 秒前台静默轮询同步，以及顶栏 `↻` 按钮与空状态「同步收信」显式全量同步，按并发与限流边界调用 `POST /api/v1/normal-accounts/:id/sync` 与 `POST /api/v1/mailboxes/:id/sync`）；在顶栏筛选下拉与空状态中明确区分「待授权」外部邮箱并引导认证；`useConversationPage` 新增会话/检索索引构建中（`*_index_pending`）自动重试与同路径无闪烁刷新；统一会话接口（`sources=*`）为平台邮箱补齐正文预览 `snippet` 与 `otpCode` 自动提取，使验证码胶囊与阅读器验证码复制横幅全渠道一致展示。无新增 D1 迁移或部署配置变更。
 
 1.0.66 全站逐界面交互与激活态精细优化（消除鼠标点击后残留的大片荧光描边）：新增全局指针/键盘输入模态追踪（`data-modality="pointer"` 下抑制鼠标点击、二级弹窗开闭焦点回退及 `#workspace-content` 容器产生的荧光外轮廓，按 `Tab` 键时完整保留无障碍键盘焦点环）；移除全站输入框、下拉框与多行文本框点击时的双层 2px 荧光外框，收敛为柔和 1px 边框抬升并补齐主按钮文字色同步过渡；统一全站 `SegmentedControl`、顶栏导航/切换器/下拉菜单、会话列表行、阅读器视图切换栏（`纯文本 / 安全 HTML / 保真排版`）与翻译栏、验证码提示条、任务卡片、创建邮箱/绑定外部邮箱/绑定外部 Agent 侧栏及胶囊输入组为中性高亮选中态，确保每个界面仅保留单一主操作按钮承载信号黄视觉重心。仅更新网页交互、样式与无头浏览器回归测试，无新增 D1 迁移或部署配置变更。

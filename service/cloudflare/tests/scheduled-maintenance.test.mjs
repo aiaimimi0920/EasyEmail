@@ -8,12 +8,12 @@ import { build } from 'esbuild';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const maintenance = ['cleanupIdentity', 'maintainGoogleOAuth', 'expirePendingSends', 'maintainNormalOutgoing',
   'scheduledOutboxCleanup', 'scheduledRetention', 'maintainNormalInbox', 'maintainAgentInbox'];
-const minute = ['runSendJobs', 'runAgentTasks', 'runAgentFollowups', 'runAgentAutoInbox'];
+const minute = ['runSendJobs', 'runAgentTasks', 'runBoardTaskSchedules', 'runAgentFollowups', 'runAgentAutoInbox'];
 const modules = { 'rate-limits': 'cleanupIdentity', 'google-oauth-maintenance': 'maintainGoogleOAuth',
   'outgoing-store': 'expirePendingSends', 'normal-outgoing-store': 'maintainNormalOutgoing',
   'outbox-cleanup': 'scheduledOutboxCleanup', 'retention-run': 'scheduledRetention',
   'normal-inbox-cleanup': 'maintainNormalInbox', 'agent-inbox-cleanup': 'maintainAgentInbox',
-  'send-job-runner': 'runSendJobs', 'agent-task-runner': 'runAgentTasks',
+  'send-job-runner': 'runSendJobs', 'agent-task-runner': 'runAgentTasks', 'board-task-dispatch': 'runBoardTaskSchedules',
   'agent-followup-runner': 'runAgentFollowups', 'agent-auto-inbox-runner': 'runAgentAutoInbox' };
 const sensitive = 'https://private.example.test/?token=must-not-be-logged';
 let worker;
