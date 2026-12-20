@@ -8,6 +8,7 @@ import type { MailSidebarSelection } from "./useMailSidebar";
 import { InboxMailboxStrip } from "./InboxMailboxStrip";
 import { InboxOutgoingViews, type OutgoingViewKind } from "./InboxOutgoingViews";
 import type { DraftOpenIntent } from "./InboxOutgoingDetail";
+import type { AgentDispatchPrefill } from "./agent-hub-model";
 import { loadLabels, type Label } from "./labels-api";
 import { LabelManager } from "./LabelManager";
 import { useOrganization } from "./useOrganization";
@@ -37,6 +38,7 @@ export function AggregateInbox({
   inboxRevision = 0,
   outgoingRevision = 0,
   onEditDraft,
+  onForwardToAgent,
   onOutgoingChanged,
 }: {
   onCompose: Compose;
@@ -56,6 +58,7 @@ export function AggregateInbox({
   inboxRevision?: number;
   outgoingRevision?: number;
   onEditDraft?: (intent: DraftOpenIntent) => void;
+  onForwardToAgent?: (prefill: AgentDispatchPrefill) => void;
   onOutgoingChanged?: () => void;
 }) {
   const [query, setQuery] = useState(initialQuery);
@@ -331,6 +334,7 @@ export function AggregateInbox({
             headerExtra={mailboxStrip}
             hasMailboxContext={Boolean(activeMailbox || activeAccount)}
             onCompose={onCompose}
+            onForwardToAgent={onForwardToAgent}
             labels={labels}
             folders={folders}
             action={action}

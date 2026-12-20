@@ -1,5 +1,5 @@
 import { Button, NeuroProvider, Notice } from '@neuro/ui';
-import { StrictMode, useEffect, useState, useSyncExternalStore } from "react";
+import { StrictMode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { Authentication } from "./Authentication";
 import { api, ApiError, errorMessage, type ApiKey, type Compose, type ComposeRequest, type Page, type User } from "./api";
@@ -11,6 +11,14 @@ import type { ComposeDockMode } from "./ComposeDock";
 import type { DraftOpenIntent } from "./InboxOutgoingDetail";
 import { AccountIdentityBar } from "./AccountIdentityBar";
 import { ExternalMailBindings } from "./ExternalMailBindings";
+import { ExternalAgentBindings } from "./ExternalAgentBindings";
+import { ExternalAgentBindDialog } from "./ExternalAgentBindDialog";
+import { AgentDispatchDialog } from "./AgentDispatchDialog";
+import { AgentHubWorkspace } from "./AgentHubWorkspace";
+import { QuickExternalMailBind } from "./QuickExternalMailBind";
+import { useAgentHub } from "./useAgentHub";
+import type { AgentDispatchPrefill, AgentNavKey } from "./agent-hub-model";
+import type { AgentService } from "./agent-services-api";
 import { SecurityPrivacyFooter } from "./SecurityPrivacyFooter";
 import { NormalAccounts } from "./NormalAccounts";
 import { NormalOrganizationProvider } from "./NormalOrganization";
@@ -19,9 +27,6 @@ import { MixedOrganizationProvider } from "./MixedOrganization";
 import { NormalReplyProvider } from "./NormalReply";
 import { completeGoogleReturn, discardGoogleReturn, hasGoogleReturn } from "./google-oauth-return";
 import { completeNaccountReturn, discardNaccountReturn, hasNaccountReturn, type AuthConfig } from "./naccount-auth";
-import { AgentServices } from "./AgentServices";
-import { AgentTasks } from "./AgentTasks";
-import { AgentThreads } from "./AgentThreads";
 import { NormalRemoteFlagsProvider } from "./NormalRemoteFlags";
 import { NormalRemoteMutationsProvider } from "./NormalRemoteMutations";
 import { WorkbenchShell } from "./WorkbenchShell";
@@ -53,6 +58,11 @@ function App() {
   const [keys, setKeys] = useState<Page<ApiKey> | null>(null);
   const [view, setView] = useState("inbox");
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("ai");
+  const [agentNav, setAgentNav] = useState<AgentNavKey>("all");
+  const [agentBindModal, setAgentBindModal] = useState<{ open: boolean; editing: AgentService | null }>({ open: false, editing: null });
+  const [dispatchModal, setDispatchModal] = useState<{ open: boolean; prefill: AgentDispatchPrefill | null }>({ open: false, prefill: null });
+  const [quickMailBindOpen, setQuickMailBindOpen] = useState(false);
+  const [mailBindingsRevision, setMailBindingsRevision] = useState(0);
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeMode, setComposeMode] = useState<ComposeDockMode>("docked");
   const [composeRequest, setComposeRequest] = useState<ComposeRequest | null>(null);
@@ -61,6 +71,27 @@ function App() {
   const [outgoingRevision, setOutgoingRevision] = useState(0);
   const [authorizedId, setAuthorizedId] = useState<string>();
   const sidebar = useMailSidebar(user?.id, outgoingRevision, () => setInboxRevision(value => value + 1));
+  const agentHub = useAgentHub({
+    userId: user?.id,
+    providers: sidebar.providers,
+    mailboxes: sidebar.mailboxes,
+    accounts: sidebar.accounts,
+    loadWorkspace: view === "agent" || dispatchModal.open,
+    outgoingRevision,
+    inboxRevision,
+    onOutgoingChanged: () => { sidebar.bumpCatalog(); setOutgoingRevision(value => value + 1); },
+  });
+  const agentCounts = useMemo(() => {
+    const byAgent: Record<string, number> = {};
+    let open = 0;
+    let completed = 0;
+    for (const thread of agentHub.threads) {
+      if (thread.state === "completed") completed++;
+      else open++;
+      byAgent[thread.agent.id] = (byAgent[thread.agent.id] ?? 0) + 1;
+    }
+    return { all: agentHub.threads.length, open, completed, byAgent };
+  }, [agentHub.threads]);
   const openComposeDock = () => {
     setComposeOpen(true);
     setComposeMode(prev => (prev === "minimized" ? "docked" : prev));
@@ -160,6 +191,10 @@ function App() {
     setNotice(message);
     setView("inbox");
     setSettingsTab("ai");
+    setAgentNav("all");
+    setAgentBindModal({ open: false, editing: null });
+    setDispatchModal({ open: false, prefill: null });
+    setQuickMailBindOpen(false);
     setComposeOpen(false);
     setComposeMode("docked");
     setComposeRequest(null);
@@ -193,34 +228,39 @@ function App() {
     user={user}
     naccount={authConfig.mode === "naccount"}
     view={view}
-    composeOpen={composeOpen}
-    onComposeOpen={openComposeDock}
-    onOpenCreate={() => sidebar.setCreateOpen(true)}
     onSelectInboxHome={() => { setView("inbox"); sidebar.selectView("inbox"); }}
-    hasUnresolvedCreation={Boolean(sidebar.creation.unresolved)}
+    onSelectAgentHome={() => { setView("agent"); setAgentNav("all"); }}
     drawerOpen={sidebar.drawerOpen}
     onDrawerOpenChange={sidebar.setDrawerOpen}
     sidebarNav={
       <InboxMailboxRail
         inInboxView={view === "inbox"}
+        inAgentView={view === "agent"}
         activeView={sidebar.selection.view}
         activeMailboxId={sidebar.selection.mailboxId}
         activeAccountId={sidebar.selection.accountId}
+        activeAgentNav={agentNav}
         mailboxes={sidebar.mailboxes}
         accounts={sidebar.accounts}
         providers={sidebar.providers}
+        agents={agentHub.agents}
         counts={sidebar.railCounts}
+        agentCounts={agentCounts}
+        hasUnresolvedCreation={Boolean(sidebar.creation.unresolved)}
         syncingId={sidebar.syncingId}
         onSelectView={nextView => { setView("inbox"); sidebar.selectView(nextView); }}
         onSelectMailbox={box => { setView("inbox"); sidebar.selectMailbox(box); }}
         onSelectAccount={acc => { setView("inbox"); sidebar.selectAccount(acc); }}
+        onSelectAgentNav={nextNav => { setView("agent"); setAgentNav(nextNav); }}
+        onOpenCreate={() => sidebar.setCreateOpen(true)}
+        onOpenBindMail={() => setQuickMailBindOpen(true)}
+        onOpenBindAgent={() => setAgentBindModal({ open: true, editing: null })}
         onSyncMailbox={box => void sidebar.syncMailbox(box)}
         onCloseDrawer={() => sidebar.setDrawerOpen(false)}
       />
     }
     onNavigate={setView}
     leaving={exit.leaving}
-    onLogout={() => void exit.leave(logout)}
   >
     {notices}<OrganizationGateProvider key={user.id}>
       <MixedOrganizationProvider><NormalOrganizationProvider><NormalRemoteFlagsProvider><NormalRemoteMutationsProvider><NormalReplyProvider view={view} onOpen={() => { if (view !== "inbox") setView("inbox"); setComposeOpen(true); setComposeMode("docked"); }}>
@@ -251,11 +291,17 @@ function App() {
         inboxRevision={inboxRevision}
         outgoingRevision={outgoingRevision}
         onEditDraft={editDraft}
+        onForwardToAgent={prefill => setDispatchModal({ open: true, prefill })}
         onOutgoingChanged={() => { sidebar.bumpCatalog(); setOutgoingRevision(value => value + 1); }}
       /></div>
-      <div hidden={view !== "agents"}><AgentServices key={user.id} visible={view === "agents"} /></div>
-      <AgentTasks key={`agent-tasks:${user.id}`} visible={view === "agent-tasks"} />
-      <AgentThreads key={`agent-threads:${user.id}`} visible={view === "agent-threads"} />
+      {view === "agent" && (
+        <AgentHubWorkspace
+          navKey={agentNav}
+          hub={agentHub}
+          onOpenDispatch={prefill => setDispatchModal({ open: true, prefill: prefill ?? null })}
+          onOpenManage={() => setView("security")}
+        />
+      )}
       {view === "settings" && (
         <SettingsWorkspace
           key={`settings:${user.id}`}
@@ -272,7 +318,21 @@ function App() {
             naccount={authConfig.mode === "naccount"}
             onLogout={() => void exit.leave(logout)}
           />
-          <ExternalMailBindings key={`external-mail:${user.id}`} userId={user.id} leaving={exit.leaving} />
+          <ExternalMailBindings
+            key={`external-mail:${user.id}`}
+            userId={user.id}
+            leaving={exit.leaving}
+            refreshRevision={mailBindingsRevision}
+            onChanged={sidebar.refreshAccounts}
+          />
+          <ExternalAgentBindings
+            agents={agentHub.agents}
+            leaving={exit.leaving}
+            onOpenBind={() => setAgentBindModal({ open: true, editing: null })}
+            onOpenEdit={agent => setAgentBindModal({ open: true, editing: agent })}
+            onDispatch={agent => setDispatchModal({ open: true, prefill: { agentId: agent.id } })}
+            onChanged={() => agentHub.refresh()}
+          />
           <SecurityPrivacyFooter key={`privacy:${user.id}`} userId={user.id} leaving={exit.leaving} />
         </section>
       )}
@@ -284,6 +344,38 @@ function App() {
           onClose={() => { sidebar.setCreateOpen(false); sidebar.setLastCreated(null); }}
         />
       )}
+      <QuickExternalMailBind
+        open={quickMailBindOpen}
+        userId={user.id}
+        leaving={exit.leaving}
+        onClose={() => setQuickMailBindOpen(false)}
+        onChanged={msg => {
+          setNotice(msg);
+          sidebar.refreshAccounts();
+          setMailBindingsRevision(v => v + 1);
+        }}
+      />
+      <ExternalAgentBindDialog
+        open={agentBindModal.open}
+        editing={agentBindModal.editing}
+        onClose={() => setAgentBindModal({ open: false, editing: null })}
+        onSaved={msg => { setNotice(msg); agentHub.refreshAgents(); }}
+      />
+      <AgentDispatchDialog
+        open={dispatchModal.open}
+        prefill={dispatchModal.prefill}
+        agents={agentHub.agents}
+        sendSources={agentHub.sendSources}
+        onClose={() => setDispatchModal({ open: false, prefill: null })}
+        onOpenBindAgent={() => setAgentBindModal({ open: true, editing: null })}
+        onOpenBindMail={() => setQuickMailBindOpen(true)}
+        onSubmitTask={agentHub.dispatchTask}
+        onDispatched={agentId => {
+          setView("agent");
+          setAgentNav(prev => (prev.startsWith("agent:") ? `agent:${agentId}` : "all"));
+          setNotice("任务已通过邮件发送给外部 Agent");
+        }}
+      />
       </NormalReplyProvider></NormalRemoteMutationsProvider></NormalRemoteFlagsProvider></NormalOrganizationProvider></MixedOrganizationProvider>
     </OrganizationGateProvider>
   </WorkbenchShell></>;

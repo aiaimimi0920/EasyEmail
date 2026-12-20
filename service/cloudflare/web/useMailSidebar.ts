@@ -32,6 +32,12 @@ export function useMailSidebar(userId: string | undefined, outgoingRevision: num
   const [lastCreated, setLastCreated] = useState<Mailbox | null>(null);
 
   const bumpCatalog = useCallback(() => setCatalogRevision(value => value + 1), []);
+  const refreshAccounts = useCallback(() => {
+    if (!userId) return;
+    api<Page<NormalAccount>>("/normal-accounts")
+      .then(res => setAccounts(res.items))
+      .catch(() => {});
+  }, [userId]);
 
   const handleMailboxCreated = useCallback((mailbox: Mailbox) => {
     setLastCreated(mailbox);
@@ -150,6 +156,7 @@ export function useMailSidebar(userId: string | undefined, outgoingRevision: num
     setLastCreated,
     creation,
     bumpCatalog,
+    refreshAccounts,
     selectView,
     selectMailbox,
     selectAccount,

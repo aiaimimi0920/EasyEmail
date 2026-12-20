@@ -15,6 +15,7 @@ import { useNormalOrganization } from "./NormalOrganization";
 import { useMixedOrganization } from "./MixedOrganization";
 import { canOrganizeMessage, messageSelectionKey } from "./mixed-organization-plan";
 import { MessageWorkspace } from "./MessageWorkspace";
+import type { AgentDispatchPrefill } from "./agent-hub-model";
 
 type InboxPage = Page<UnifiedMessageSummary>;
 const pageSize = 25;
@@ -42,11 +43,11 @@ async function refreshWindow(path: string, depth: number, reading: string | null
   return { items, nextCursor };
 }
 
-export function UnifiedInboxResults({ query, onCompose, labels, folders, action, revision, refresh, defaultView, headerExtra, hasMailboxContext }: {
+export function UnifiedInboxResults({ query, onCompose, onForwardToAgent, labels, folders, action, revision, refresh, defaultView, headerExtra, hasMailboxContext }: {
   defaultView?: boolean;
   headerExtra?: ReactNode;
   hasMailboxContext?: boolean;
-  query: string; onCompose: Compose; labels: Label[]; folders: Folder[]; action: OrganizationController; revision: number; refresh: () => void;
+  query: string; onCompose: Compose; onForwardToAgent?: (prefill: AgentDispatchPrefill) => void; labels: Label[]; folders: Folder[]; action: OrganizationController; revision: number; refresh: () => void;
 }) {
   const [page, setPage] = useState<InboxPage | null>(null), [selected, setSelected] = useState<UnifiedMessageSummary | null>(null);
   const [error, setError] = useState(""), [pending, setPending] = useState(true), [selection, setSelection] = useState<string[]>([]);
@@ -148,8 +149,9 @@ export function UnifiedInboxResults({ query, onCompose, labels, folders, action,
     {page?.nextCursor && <div className="inbox-load-more"><Button disabled={pending || locked} onClick={() => void more()} variant="quiet" compact wrap>加载更多聚合邮件</Button></div>}
   </>}>
     {selected?.sourceKind === "normal" ? <NormalMessageDetail key={`${messageSelectionKey(selected)}:${revision}`} {...selected}
+      onForwardToAgent={onForwardToAgent}
       filingControl={{ open: filingKey === messageSelectionKey(selected), onOpenChange: open => setFilingKey(open ? messageSelectionKey(selected) : null) }} />
       : selected && <MessageDetail key={`temporary:${selected.id}:${revision}`} mailboxId={selected.mailboxId} id={selected.id}
-        onStateChanged={refresh} onLabelsChanged={refresh} onRemoved={() => { setSelected(null); refresh(); }} onCompose={onCompose} />}
+        onStateChanged={refresh} onLabelsChanged={refresh} onRemoved={() => { setSelected(null); refresh(); }} onCompose={onCompose} onForwardToAgent={onForwardToAgent} />}
   </MessageWorkspace>;
 }

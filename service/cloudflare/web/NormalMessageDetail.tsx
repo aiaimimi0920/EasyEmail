@@ -5,9 +5,13 @@ import { normalMessagePath, type NormalMail, type NormalMailSummary } from "./no
 import { NormalMessageContent, type FilingDisclosure } from "./NormalMessageContent";
 import { useNormalOrganization } from "./NormalOrganization";
 import { useNormalRemoteFlags } from "./NormalRemoteFlags";
+import type { AgentDispatchPrefill } from "./agent-hub-model";
 
-export function NormalMessageDetail({ accountId, id, serverFolderId, serverFolderName, filingControl }:
-  Pick<NormalMailSummary, "accountId" | "id" | "serverFolderId" | "serverFolderName"> & { filingControl?: FilingDisclosure }) {
+export function NormalMessageDetail({ accountId, id, serverFolderId, serverFolderName, filingControl, onForwardToAgent }:
+  Pick<NormalMailSummary, "accountId" | "id" | "serverFolderId" | "serverFolderName"> & {
+    filingControl?: FilingDisclosure;
+    onForwardToAgent?: (prefill: AgentDispatchPrefill) => void;
+  }) {
   const [message, setMessage] = useState<NormalMail | null>(null), [error, setError] = useState("");
   const [readAttempt, setReadAttempt] = useState(0);
   const action = useNormalOrganization(), remoteFlags = useNormalRemoteFlags();
@@ -24,5 +28,5 @@ export function NormalMessageDetail({ accountId, id, serverFolderId, serverFolde
     <Notice role="alert" tone="danger">{error}</Notice>
     <Button type="button" variant="quiet" onClick={() => setReadAttempt(value => value + 1)} wrap>重新读取邮件</Button>
   </>}{!message && !error && <Notice role="status" tone="info">读取邮件…</Notice>}
-    {message && <NormalMessageContent message={message} reading filingControl={filingControl} />}</article>;
+    {message && <NormalMessageContent message={message} reading filingControl={filingControl} onForwardToAgent={onForwardToAgent} />}</article>;
 }

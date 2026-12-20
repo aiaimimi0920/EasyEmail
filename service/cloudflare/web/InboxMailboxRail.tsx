@@ -1,6 +1,8 @@
 import { Button, IconButton, NavigationItem } from "@neuro/ui";
 import { useEffect, useRef, useState } from "react";
 import type { Mailbox } from "./api";
+import type { AgentService } from "./agent-services-api";
+import { presetForAgent, type AgentNavKey } from "./agent-hub-model";
 import type { NormalAccount } from "./normal-accounts";
 import { providerMeta } from "./CreateMailboxRail";
 
@@ -12,25 +14,42 @@ export interface InboxRailCounts {
   queue?: number;
 }
 
+export interface AgentRailCounts {
+  all: number;
+  open: number;
+  completed: number;
+  byAgent: Record<string, number>;
+}
+
 export interface InboxProviderInfo {
   id: string;
   type?: string;
+  capabilities?: { send?: boolean };
 }
 
 export interface InboxMailboxRailProps {
   inInboxView: boolean;
+  inAgentView: boolean;
   activeView: InboxNavView | null;
   activeMailboxId: string;
   activeAccountId: string;
+  activeAgentNav: AgentNavKey;
   mailboxes: readonly Mailbox[];
   accounts: readonly NormalAccount[];
   providers: readonly InboxProviderInfo[];
+  agents: readonly AgentService[];
   counts?: InboxRailCounts;
+  agentCounts?: AgentRailCounts;
+  hasUnresolvedCreation?: boolean;
   syncingId: string | null;
   locked?: boolean;
   onSelectView(view: InboxNavView): void;
   onSelectMailbox(mailbox: Mailbox): void;
   onSelectAccount(account: NormalAccount): void;
+  onSelectAgentNav(nav: AgentNavKey): void;
+  onOpenCreate(): void;
+  onOpenBindMail(): void;
+  onOpenBindAgent(): void;
   onSyncMailbox(mailbox: Mailbox): void;
   onCloseDrawer(): void;
 }
@@ -45,20 +64,35 @@ const FOLDERS: readonly { id: InboxNavView; label: string; ariaLabel?: string; d
   { id: "trash", label: "回收站", d: "M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" },
 ];
 
+const AGENT_VIEWS: readonly { id: "all" | "open" | "completed"; label: string; d: string }[] = [
+  { id: "all", label: "全部任务", d: "M12 8V4H8M4 10h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM9 15h.01M15 15h.01" },
+  { id: "open", label: "进行中", d: "M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 5v5l3 2" },
+  { id: "completed", label: "已完成", d: "M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14.01l-3-3" },
+];
+
 export function InboxMailboxRail({
   inInboxView,
+  inAgentView,
   activeView,
   activeMailboxId,
   activeAccountId,
+  activeAgentNav,
   mailboxes,
   accounts,
   providers,
+  agents,
   counts,
+  agentCounts,
+  hasUnresolvedCreation = false,
   syncingId,
   locked = false,
   onSelectView,
   onSelectMailbox,
   onSelectAccount,
+  onSelectAgentNav,
+  onOpenCreate,
+  onOpenBindMail,
+  onOpenBindAgent,
   onSyncMailbox,
   onCloseDrawer,
 }: InboxMailboxRailProps) {
@@ -91,7 +125,40 @@ export function InboxMailboxRail({
 
   return (
     <div className="inbox-rail-scroll">
-      <div className="inbox-rail-group">
+      <section className="inbox-rail-group" aria-label="邮箱">
+        <div className="rail-zone-head">
+          <span>邮箱</span>
+          <div className="rail-zone-actions">
+            <IconButton
+              type="button"
+              variant="quiet"
+              compact
+              className="rail-zone-btn"
+              data-unresolved={hasUnresolvedCreation ? "true" : undefined}
+              label="创建邮箱"
+              title="创建邮箱"
+              onClick={() => { onCloseDrawer(); onOpenCreate(); }}
+            >
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+                <path d="M19 3v3M17.5 4.5h3" />
+              </svg>
+            </IconButton>
+            <IconButton
+              type="button"
+              variant="quiet"
+              compact
+              className="rail-zone-btn"
+              label="绑定外部邮箱"
+              title="绑定外部邮箱"
+              onClick={() => { onCloseDrawer(); onOpenBindMail(); }}
+            >
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </IconButton>
+          </div>
+        </div>
         {FOLDERS.map(item => {
           const count = item.countKey ? counts?.[item.countKey] : undefined;
           const active = inInboxView && activeView === item.id && !activeMailboxId && !activeAccountId;
@@ -112,7 +179,7 @@ export function InboxMailboxRail({
             </NavigationItem>
           );
         })}
-      </div>
+      </section>
 
       {totalSources > 0 && (
         <section className="inbox-rail-group" aria-label="我的邮箱">
@@ -206,6 +273,88 @@ export function InboxMailboxRail({
                         : <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>}
                     </IconButton>
                   </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      <div className="rail-zone-divider" aria-hidden="true" />
+
+      <section className="inbox-rail-group" aria-label="Agent">
+        <div className="rail-zone-head">
+          <span>Agent</span>
+          <div className="rail-zone-actions">
+            <IconButton
+              type="button"
+              variant="quiet"
+              compact
+              className="rail-zone-btn"
+              label="绑定外部 Agent"
+              title="绑定外部 Agent"
+              onClick={() => { onCloseDrawer(); onOpenBindAgent(); }}
+            >
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </IconButton>
+          </div>
+        </div>
+        {AGENT_VIEWS.map(item => {
+          const count = agentCounts?.[item.id] ?? 0;
+          const active = inAgentView && activeAgentNav === item.id;
+          return (
+            <NavigationItem
+              key={item.id}
+              type="button"
+              disabled={locked}
+              active={active}
+              className="inbox-rail-nav"
+              aria-pressed={active}
+              onClick={() => { onSelectAgentNav(item.id); onCloseDrawer(); }}
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={item.d} /></svg>
+              <span className="inbox-rail-label">{item.label}</span>
+              {count > 0 && <span className="inbox-rail-badge">{count}</span>}
+            </NavigationItem>
+          );
+        })}
+      </section>
+
+      {agents.length > 0 && (
+        <section className="inbox-rail-group" aria-label="我的 Agent">
+          <div className="inbox-rail-group-head">
+            <span>我的 Agent</span>
+            <span className="inbox-rail-total">{agents.length}</span>
+          </div>
+          <ul className="rail-agent-list">
+            {agents.map(agent => {
+              const navKey: AgentNavKey = `agent:${agent.id}`;
+              const active = inAgentView && activeAgentNav === navKey;
+              const preset = presetForAgent(agent.serviceKind, agent.emailAddress);
+              const count = agentCounts?.byAgent[agent.id] ?? 0;
+              return (
+                <li key={agent.id}>
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    compact
+                    disabled={locked}
+                    className="rail-agent-pick"
+                    aria-current={active ? "page" : undefined}
+                    title={`${agent.displayName} <${agent.emailAddress}>`}
+                    onClick={() => { onSelectAgentNav(navKey); onCloseDrawer(); }}
+                  >
+                    <span className="agent-mini-badge" style={{ background: preset.bg, color: preset.color }} aria-hidden="true">
+                      {preset.badge}
+                    </span>
+                    <span className="rail-agent-meta">
+                      <span className="rail-agent-name"><bdi>{agent.displayName}</bdi></span>
+                      <span className="rail-agent-email"><bdi>{agent.emailAddress}</bdi></span>
+                    </span>
+                    {count > 0 && <span className="inbox-rail-badge">{count}</span>}
+                  </Button>
                 </li>
               );
             })}

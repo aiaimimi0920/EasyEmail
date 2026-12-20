@@ -2,13 +2,6 @@ import assert from "node:assert/strict";
 
 const rail = page => page.getByRole("navigation", { name: "邮件工作台", exact: true });
 
-export async function openTools(page) {
-  await rail(page).getByRole("button", { name: "更多", exact: true }).click();
-  const tools = page.getByRole("dialog", { name: "更多功能", exact: true });
-  await tools.waitFor();
-  return tools;
-}
-
 export async function navigateWorkbench(page, name) {
   if (name === "设置") {
     await rail(page).getByRole("button", { name: "设置", exact: true }).click();
@@ -23,14 +16,15 @@ export async function navigateWorkbench(page, name) {
     await page.locator(".workbench-account").getByRole("button", { name: "账户", exact: true }).click();
     return;
   }
-  const tools = await openTools(page);
-  await tools.getByRole("button", { name, exact: true }).click();
-  await tools.waitFor({ state: "hidden" });
+  if (name === "Agent" || name === "全部任务" || name === "进行中" || name === "已完成") {
+    const target = name === "Agent" ? "全部任务" : name;
+    await rail(page).getByRole("button", { name: target, exact: true }).click();
+    return;
+  }
+  await rail(page).getByRole("button", { name, exact: true }).click();
 }
 
 export async function checkAdminEntry(page, allowed) {
-  const settings = await openTools(page);
-  assert.equal(await settings.getByRole("button", { name: "平台管理", exact: true }).count(), allowed ? 1 : 0);
-  await page.keyboard.press("Escape");
-  await settings.waitFor({ state: "hidden" });
+  assert.equal(await rail(page).getByRole("button", { name: "更多", exact: true }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "平台管理", exact: true }).count(), allowed ? 1 : 0);
 }

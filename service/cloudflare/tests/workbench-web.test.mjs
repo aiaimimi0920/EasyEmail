@@ -61,6 +61,12 @@ test('Web workbench: real owned cache, split reading, scoped settings, retained 
     await action('清除筛选').click();
     await action(samples[0][1]).click();
     await inbox.getByTestId('mail-body').waitFor();
+    await inbox.getByRole('button', { name: '转给 Agent', exact: true }).click();
+    const handoffDialog = page.getByRole('dialog', { name: '派发任务给 Agent', exact: true });
+    await handoffDialog.waitFor();
+    assert.ok((await handoffDialog.getByLabel('任务主题', { exact: true }).inputValue()).includes(samples[0][1]));
+    await page.keyboard.press('Escape');
+    await handoffDialog.waitFor({ state: 'hidden' });
     assert.equal(await inbox.getByRole('button', { name: '生成要点摘要与待办' }).count(), 0);
     await page.screenshot({ path: path.join(h.directory, 'home-reading.png') });
     await inbox.getByText('AI 摘要与回复', { exact: true }).click();
@@ -91,7 +97,9 @@ test('Web workbench: real owned cache, split reading, scoped settings, retained 
     await composeDock.getByLabel('纯文本正文', { exact: true }).fill('Never send this UI test draft.');
     await composeDock.getByRole('button', { name: '关闭写信窗口', exact: true }).click();
     await composeDock.waitFor({ state: 'hidden' });
-    await navigateWorkbench(page, "Agent 任务");
+    await navigateWorkbench(page, "全部任务");
+    await page.getByRole('heading', { name: 'Agent工作区', exact: true }).waitFor();
+    await action('聚合收件箱').click();
     await page.getByRole('button', { name: '写信', exact: true }).click();
     await composeDock.waitFor();
     assert.equal(await composeDock.getByLabel('邮件主题', { exact: true }).inputValue(), 'Retained local workbench draft');

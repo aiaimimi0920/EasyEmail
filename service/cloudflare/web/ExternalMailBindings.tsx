@@ -30,9 +30,13 @@ function boundStatus(account: NormalAccount): { label: string; tone: "success" |
 export function ExternalMailBindings({
   userId,
   leaving,
+  refreshRevision = 0,
+  onChanged,
 }: {
   userId: string;
   leaving: boolean;
+  refreshRevision?: number;
+  onChanged?: () => void;
 }) {
   const [page, setPage] = useState<Page<NormalAccount> | null>(null);
   const [endpoints, setEndpoints] = useState<ImapEndpoint[] | null>(null);
@@ -114,7 +118,7 @@ export function ExternalMailBindings({
       controllerRef.current?.abort();
       controllerRef.current = null;
     };
-  }, [userId]);
+  }, [userId, refreshRevision]);
 
   function handleBound(account: NormalAccount, message: string) {
     setNotice(message);
@@ -124,12 +128,14 @@ export function ExternalMailBindings({
       const rest = current.items.filter(row => row.id !== account.id);
       return { ...current, items: [account, ...rest] };
     });
+    onChanged?.();
   }
 
   function handleWorkBuddyBound(account: WorkBuddyAccountSummary, message: string) {
     setNotice(message);
     setError("");
     setWorkbuddyAccounts(current => [account, ...current.filter(row => row.id !== account.id)]);
+    onChanged?.();
   }
 
   async function unbindWorkBuddy(account: WorkBuddyAccountSummary) {
@@ -144,6 +150,7 @@ export function ExternalMailBindings({
       if (!alive.current) return;
       setWorkbuddyAccounts(current => current.filter(row => row.id !== account.id));
       setNotice(`已解绑 ${account.emailAddress}`);
+      onChanged?.();
     } catch (failure) {
       if (alive.current) setError(`解绑邮箱失败：${errorMessage(failure)}`);
     } finally {
@@ -244,6 +251,7 @@ export function ExternalMailBindings({
       pendingRowOp.current = null;
       setNotice(`已解绑 ${account.emailAddress}`);
       setPage(current => current ? { ...current, items: current.items.filter(row => row.id !== account.id) } : current);
+      onChanged?.();
     } catch (failure) {
       if (!alive.current) return;
       if (failure instanceof ApiError && failure.status < 500 && ![408, 429].includes(failure.status)) {

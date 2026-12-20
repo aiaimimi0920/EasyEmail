@@ -9,10 +9,12 @@ import { MessageLifecycle } from "./MessageLifecycle";
 import { RemoteDeletion } from "./RemoteDeletion";
 import { MessageLabels } from "./MessageLabels";
 import { MessageFolder } from "./MessageFolder";
+import type { AgentDispatchPrefill } from "./agent-hub-model";
 
-export function MessageDetail({ mailboxId, id, onStateChanged, onRemoved, onCompose, onLabelsChanged }: {
+export function MessageDetail({ mailboxId, id, onStateChanged, onRemoved, onCompose, onLabelsChanged, onForwardToAgent }: {
   mailboxId: string; id: string; onStateChanged: (state: MessageState) => void; onRemoved: () => void; onCompose: Compose;
   onLabelsChanged?: () => void;
+  onForwardToAgent?: (prefill: AgentDispatchPrefill) => void;
 }) {
   const [message, setMessage] = useState<Message | null>(null);
   const [readAttempt, setReadAttempt] = useState(0);
@@ -51,10 +53,32 @@ export function MessageDetail({ mailboxId, id, onStateChanged, onRemoved, onComp
     {message && <>
       <MessageHeader {...message} />
       <div className="row letter-actions">
-        <Button disabled={!message.replyAddress} onClick={() => onCompose(mailboxId, message)} variant="secondary" compact wrap>
-          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 17 4 12l5-5M4 12h11a5 5 0 0 1 5 5v2" /></svg>
-          回复
-        </Button>
+        <div className="letter-primary-actions">
+          <Button disabled={!message.replyAddress} onClick={() => onCompose(mailboxId, message)} variant="secondary" compact wrap>
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 17 4 12l5-5M4 12h11a5 5 0 0 1 5 5v2" /></svg>
+            回复
+          </Button>
+          {onForwardToAgent && (
+            <Button
+              type="button"
+              variant="secondary"
+              compact
+              wrap
+              onClick={() => {
+                const body = message.textBody?.trim()
+                  || message.htmlBody?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+                  || "";
+                onForwardToAgent({
+                  subject: `转交处理：${message.subject || "邮件"}`,
+                  text: `请处理以下来信并回复结果：\n\n发件人：${message.sender}\n主题：${message.subject || "（无主题）"}\n\n${body}`.slice(0, 5800),
+                });
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 8V4H8M4 10h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM9 15h.01M15 15h.01" /></svg>
+              转给 Agent
+            </Button>
+          )}
+        </div>
         <div className="letter-icon-actions">
           <Button disabled={pending} onClick={() => patch({ isRead: !message.isRead })} variant="quiet" compact className="inbox-icon-btn"
             aria-label={message.isRead ? "标为未读" : "标为已读"} title={message.isRead ? "标为未读" : "标为已读"}>

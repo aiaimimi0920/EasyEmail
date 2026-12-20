@@ -85,7 +85,8 @@
 .letter-byline small { font-size: .8125rem; }
 .letter-byline > small { font-family: var(--n-mono); font-variant-numeric: tabular-nums; }
 .letter-actions { margin: 0; border-top: 0; border-bottom: 1px solid var(--quiet-line); padding: 8px 0; align-items: center; gap: 6px; }
-.letter-actions > button:first-child { margin-right: auto; }
+.letter-actions > :first-child { margin-right: auto; }
+.letter-primary-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .letter-icon-actions { display: flex; align-items: center; gap: 2px; }
 .letter-actions .platform-actions { margin-top: 0; gap: 2px; }
 .letter-tools { display: flex; align-items: center; gap: 6px; justify-content: space-between; flex-wrap: wrap; margin-top: 8px; }
@@ -171,7 +172,7 @@
   .letter-byline > small { margin: 0 0 0 44px; }
   .message-reading-pane .letter-actions { gap: 4px; margin-top: 4px; padding: 6px 0; }
   .message-reading-pane .letter-actions button { min-height: 30px; padding-inline: 8px; font-size: .8125rem; }
-  .letter-actions button:first-child { margin-right: auto; }
+  .letter-actions > :first-child { margin-right: auto; }
   .message-workspace { display: block; }
   .message-list-pane { border: 0; min-height: 0; max-height: none; padding-right: 0; }
   .message-reading-pane { max-height: none; min-height: 300px; padding: 12px; }

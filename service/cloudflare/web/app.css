@@ -12,4 +12,5 @@
 @import "./styles/compose.css";
 @import "./styles/compose-dock.css";
 @import "./styles/external-bindings.css";
+@import "./styles/agent-hub.css";
 @import "./styles/public.css";
