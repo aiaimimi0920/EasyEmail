@@ -130,6 +130,46 @@ async function verifyIdToken(config: NaccountRuntimeConfig, idToken: string): Pr
   return payload.sub;
 }
 
+export async function verifyDelegationToken(
+  config: NaccountRuntimeConfig,
+  expectedAudience: string,
+  token: string,
+): Promise<{ sub: string; scopes: string[] }> {
+  const segments = token.split(".");
+  if (segments.length !== 3 || segments.some((part) => !part)) throw new HttpError(401, "naccount_token_invalid");
+  let header: Record<string, unknown>;
+  let payload: Record<string, unknown>;
+  let signature: Uint8Array;
+  try {
+    header = decodeJwtObject(segments[0]);
+    payload = decodeJwtObject(segments[1]);
+    signature = decodeBase64Url(segments[2]);
+  } catch {
+    throw new HttpError(401, "naccount_token_invalid");
+  }
+  if (header.alg !== "RS256" || header.typ !== "naccount-delegation+jwt"
+    || typeof header.kid !== "string" || !header.kid || header.kid.length > 128) {
+    throw new HttpError(401, "naccount_token_invalid");
+  }
+  const now = unixNow();
+  const aud = payload.aud;
+  const audMatches = aud === expectedAudience || (Array.isArray(aud) && aud.includes(expectedAudience));
+  if (payload.iss !== config.issuer || !audMatches || payload.tokenType !== "delegation"
+    || typeof payload.sub !== "string" || payload.sub.length < 3 || payload.sub.length > 128
+    || typeof payload.scope !== "string"
+    || typeof payload.exp !== "number" || payload.exp <= now - 15
+    || typeof payload.iat !== "number" || payload.iat > now + 60
+    || (payload.nbf !== undefined && (typeof payload.nbf !== "number" || payload.nbf > now + 60))) {
+    throw new HttpError(401, "naccount_token_invalid");
+  }
+  const key = await loadSigningKey(config.issuer, header.kid);
+  const signedBytes = new TextEncoder().encode(`${segments[0]}.${segments[1]}`);
+  const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, signature, signedBytes);
+  if (!valid) throw new HttpError(401, "naccount_token_invalid");
+  const scopes = payload.scope.split(/\s+/).map((item) => item.trim()).filter(Boolean);
+  return { sub: payload.sub, scopes };
+}
+
 export async function exchangeNaccountCode(
   config: NaccountRuntimeConfig,
   code: string,

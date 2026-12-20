@@ -174,6 +174,38 @@ export async function naccountFixture({ browser = false, through = null, binding
       });
       return { code, codeVerifier: pkce.verifier, redirectUri: customRedirectUri };
     },
+    issueDelegationToken({
+      sub = "e7b183d6-a81f-485a-9c89-32750b1346d0",
+      aud = h.appOrigin,
+      iss = ISSUER,
+      typ = "naccount-delegation+jwt",
+      tokenType = "delegation",
+      scope = "mailboxes:read messages:read messages:send mail-accounts:read mail-accounts:sync mail-accounts:send",
+      expOffset = 120,
+      wrongSig = false,
+    } = {}) {
+      const now = Math.floor(Date.now() / 1000);
+      const signer = wrongSig ? wrongKey : activeSigner;
+      return signJwt(
+        { alg: "RS256", typ, kid: signer.kid },
+        {
+          iss,
+          sub,
+          aud,
+          azp: "orchestrator-hub-spa",
+          client_id: CLIENT_ID,
+          appKey: "easyemail",
+          tokenType,
+          act: { sub: "orchestrator-hub-spa" },
+          scope,
+          iat: now,
+          nbf: now,
+          exp: now + expOffset,
+          jti: crypto.randomUUID(),
+        },
+        signer.privateKey,
+      );
+    },
     async complete(payload, options = {}) {
       return h.request("/api/v1/auth/naccount/complete", {
         method: "POST",

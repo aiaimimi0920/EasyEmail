@@ -48,5 +48,27 @@ class UpdatePreservationTests(unittest.TestCase):
         self.store.seed('INBOX', 'new-business-object', b'changed')
         with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_UPDATE_OBJECTS_NOT_PRESERVED'): self.prove('changed')
 
+    def test_transient_rate_limits_and_expired_sessions_can_be_swept_while_active_sessions_are_preserved(self):
+        before_platform = (
+            self.platform
+            + " CREATE TABLE auth_rate_limits(bucket TEXT PRIMARY KEY,attempts INTEGER,expires_at INTEGER);"
+            + " INSERT INTO auth_rate_limits VALUES('b1',1,100);"
+            + " CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,expires_at INTEGER,revoked_at INTEGER);"
+            + " INSERT INTO sessions VALUES('expired_tok',100,NULL),('active_tok',9999999999,NULL);"
+        )
+        (self.root / 'platform.sql').unlink()
+        self.manifest['databases']['platform'] = exported_sql(self.root / 'platform.sql', before_platform)
+        self.backup['createdAt'] = 200_000
+        swept_platform = (
+            self.platform
+            + " CREATE TABLE auth_rate_limits(bucket TEXT PRIMARY KEY,attempts INTEGER,expires_at INTEGER);"
+            + " CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,expires_at INTEGER,revoked_at INTEGER);"
+            + " INSERT INTO sessions VALUES('active_tok',9999999999,NULL);"
+        )
+        self.prove('transient-swept', None, swept_platform)
+        lost_active = swept_platform.replace("INSERT INTO sessions VALUES('active_tok',9999999999,NULL);", '')
+        with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED'):
+            self.prove('lost-active-session', None, lost_active)
+
 
 if __name__ == '__main__': unittest.main()

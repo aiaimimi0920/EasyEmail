@@ -26,7 +26,8 @@ ALLOWED_PREWRITE_ERRORS = (
     'EASYEMAIL_SOURCE_OBJECTS_CHANGED',
     'EASYEMAIL_BUILD_FAILED',
 )
-ALLOWED_REPAIR_ERRORS = (*ALLOWED_PREWRITE_ERRORS, 'SBA_RESULT_INVALID')
+POST_PUBLISH_REPAIR_ERRORS = ('SBA_RESULT_INVALID', 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED')
+ALLOWED_REPAIR_ERRORS = (*ALLOWED_PREWRITE_ERRORS, *POST_PUBLISH_REPAIR_ERRORS)
 
 
 def active_live_release(request, read=None):
@@ -42,7 +43,7 @@ def active_live_release(request, read=None):
     require(found['email'] == found['platform'], 'EASYEMAIL_UPDATE_REPAIR_NOT_SUPPORTED')
     active_version, active_sha = found['email']
     require(active_sha != request['sourceSha'], 'EASYEMAIL_UPDATE_REPAIR_NOT_SUPPORTED')
-    if request['context']['errorCode'] == 'SBA_RESULT_INVALID':
+    if request['context']['errorCode'] in POST_PUBLISH_REPAIR_ERRORS:
         require(active_version == request['previous']['applicationVersion']
                 and active_sha == request['previous']['sourceSha'], 'EASYEMAIL_UPDATE_REPAIR_NOT_SUPPORTED')
     else:
@@ -69,7 +70,7 @@ def repair_prewrite_update(request, directory):
             'EASYEMAIL_UPDATE_REPAIR_NOT_SUPPORTED')
     material = deployment_secrets(config)
     directory = private_directory(directory); state = OperationState(directory, request['taskId']); checks = []
-    parent_published = context['errorCode'] == 'SBA_RESULT_INVALID'
+    parent_published = context['errorCode'] in POST_PUBLISH_REPAIR_ERRORS
     try:
         release = prepare_release(request, directory / 'build')
         api = CloudApi(config['accountId'], material.token, state); runtime = RuntimeClient(config, state)

@@ -8,6 +8,17 @@ from object_snapshot import business_inventory
 from snapshot_bundle import private_directory
 
 
+PLATFORM_TRANSIENT_TABLES = (
+    'auth_rate_limits',
+    'naccount_auth_codes',
+    'normal_inbox_cleanup_state',
+    'agent_inbox_cleanup_state',
+    'outbox_cleanup_state',
+    'google_oauth_attempts',
+    'agent_google_oauth_attempts',
+)
+
+
 def prove_update_preserved(backup, api, store, config, directory, *, exporter=export_database):
     directory = private_directory(directory)
     manifest, original = backup['manifest'], Path(backup['directory'])
@@ -21,6 +32,18 @@ def prove_update_preserved(backup, api, store, config, directory, *, exporter=ex
                 # Only db_version is migration metadata; all other settings and their full old cells remain protected.
                 entry['rows'] = row_hashes(database, 'settings', entry['columns'], ' WHERE key IS NOT ?', ('db_version',))
             finally: database.close()
+        elif role == 'platform':
+            for transient in PLATFORM_TRANSIENT_TABLES:
+                if transient in before['tables']:
+                    before['tables'][transient]['rows'] = {}
+            if 'sessions' in before['tables'] and 'expires_at' in before['tables']['sessions']['columns'] and 'revoked_at' in before['tables']['sessions']['columns']:
+                database = open_snapshot(original / 'platform.sql')
+                try:
+                    cutoff = int(backup.get('createdAt', 0) // 1000) + 600
+                    entry = before['tables']['sessions']
+                    entry['rows'] = row_hashes(database, 'sessions', entry['columns'],
+                                               ' WHERE expires_at > ? AND revoked_at IS NULL', (cutoff,))
+                finally: database.close()
         current = exporter(api, config[role]['database']['id'], role, directory, phase='postupdate')
         prove_preserved(before, current['path'])
     inventory = {bucket: sorted([row['source'] for row in manifest['objects'] if row['bucket'] == bucket], key=lambda row: row['key'])
