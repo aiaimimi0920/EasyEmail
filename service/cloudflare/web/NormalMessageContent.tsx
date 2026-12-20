@@ -1,4 +1,5 @@
 import { MessageHeader } from './MessageHeader';
+import { OtpBanner } from "./OtpBanner";
 import { Disclosure } from '@neuro/ui';
 import { useEffect, useState } from 'react';
 import { normalMessagePath, type NormalMail } from "./normal-inbox";
@@ -40,6 +41,7 @@ export function NormalMessageContent({ message, disabled = false, reading = fals
         disabled={disabled || message.platformState.trashedAt !== null} />
       <NormalMessageActions message={message} disabled={disabled} />
     </div>
+    <OtpBanner code={message.otpCode} />
     <NormalCachedMessage path={path} message={message} />
     {reading ? <>
       <Disclosure title="标签与文件夹" {...filingControl}>{filing}</Disclosure>

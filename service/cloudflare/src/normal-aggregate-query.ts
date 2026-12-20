@@ -3,9 +3,11 @@ import type { inboxQuery } from "./inbox-query";
 import type { NormalSearchContext } from "./normal-search-index";
 import { normalPlatformState, type NormalPlatformColumns } from "./normal-message-state";
 import { normalMessageSelection } from "./normal-message-selection";
+import { messagePreview } from "./message-preview";
 
 export interface NormalAggregateRow extends NormalPlatformColumns {
   id: string; account_id: string; epoch_id: string; uid: number; sender: string; recipient: string; subject: string;
+  preview_text?: string; preview_html?: string;
   received_at: number; observed_at: number; flags: string; display_name: string; email_address: string; sortTime: number;
   source_folder_id: string | null; source_folder_name: string | null;
 }
@@ -29,5 +31,6 @@ export function normalAggregateView(row: NormalAggregateRow) {
   return { sourceKind: "normal" as const, id: row.id, accountId: row.account_id, epochId: row.epoch_id, uid: row.uid,
     ...(row.source_folder_id ? { serverFolderId: row.source_folder_id, serverFolderName: row.source_folder_name } : {}),
     sender: row.sender, recipient: row.recipient, subject: row.subject, receivedAt: row.received_at, observedAt: row.observed_at,
+    ...messagePreview({ sender: row.sender, subject: row.subject, textBody: row.preview_text ?? "", htmlBody: row.preview_html ?? "" }),
     remoteFlags: JSON.parse(row.flags) as string[], platformState: normalPlatformState(row), mailboxAddress: row.email_address, mailboxDisplayName: row.display_name };
 }

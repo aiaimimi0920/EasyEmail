@@ -39,7 +39,8 @@ test("Chrome: ordinary labels, shared filters and custom folder navigation use t
     const placement = inbox.getByRole("region", { name: "邮件文件夹", exact: true });
     await combo(placement, "移动到文件夹").selectOption(t.folder); await button(placement, "移动此邮件").click();
     await inbox.getByRole("status").filter({ hasText: "已加载 1 封" }).waitFor();
-    await inbox.getByTestId("message-reading-pane").waitFor({ state: "hidden" });
+    await inbox.getByRole("heading", { name: "选择一封邮件", exact: true }).waitFor();
+    assert.equal(await inbox.getByTestId("mail-body").count(), 0);
     await button(inbox, "更多筛选").click();
     await combo(inbox, "标签筛选").selectOption(t.label); await combo(inbox, "自定义文件夹筛选").selectOption(t.folder);
     await button(inbox, "搜索邮件").click(); await button(inbox, "收件验收").click();

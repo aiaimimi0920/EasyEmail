@@ -1,8 +1,7 @@
 import type { Env, Identity } from "./contracts";
 import { json } from "./http";
 import { requireScope } from "./identity";
-import { queryInboxRows } from "./aggregate-inbox";
-import { messageView } from "./message-view";
+import { aggregateMessageView, queryInboxRows } from "./aggregate-inbox";
 import { assertNormalSearchCurrent, ensureNormalSearch, normalSearchContexts } from "./normal-search-index";
 import { normalAggregateRows, normalAggregateView } from "./normal-aggregate-query";
 import { sourceWindow, unifiedCursor, unifiedQuery, unifiedSourceParams } from "./unified-inbox-query";
@@ -17,7 +16,7 @@ export async function unifiedInbox(request: Request, env: Env, identity: Identit
   const temporary = sources === "normal" || accountId ? [] : await queryInboxRows(env, identity, filters, limit, sourceWindow("temporary", cursor));
   const normal = sources === "temporary" ? [] : await normalAggregateRows(env, identity, contexts, filters, limit, sourceWindow("normal", cursor));
   const rows = [
-    ...temporary.map(({ sortTime, ...row }) => ({ sortTime, item: { ...messageView(row), sourceKind: "temporary" as const } })),
+    ...temporary.map(row => ({ sortTime: row.sortTime, item: { ...aggregateMessageView(row), sourceKind: "temporary" as const } })),
     ...normal.map(row => ({ sortTime: row.sortTime, item: normalAggregateView(row) })),
   ].sort((a, b) => b.sortTime - a.sortTime || (a.item.sourceKind < b.item.sourceKind ? 1 : a.item.sourceKind > b.item.sourceKind ? -1 : a.item.id < b.item.id ? 1 : a.item.id > b.item.id ? -1 : 0));
   if (sources !== "temporary") await assertNormalSearchCurrent(env, identity, contexts, accountId);

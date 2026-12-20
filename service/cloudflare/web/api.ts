@@ -13,6 +13,7 @@ export interface MessageState { id: string; isRead: boolean; starred: boolean; a
 export interface MessageSummary extends MessageState {
   sourceKind?: "temporary";
   mailboxId: string; subject: string; sender: string; recipient: string; receivedAt: number | null; observedAt: number;
+  snippet?: string; otpCode?: string | null;
   mailboxAddress?: string; mailboxDisplayName?: string; providerId?: string;
 }
 export interface Attachment { filename: string; size: number; downloadAvailable: boolean }

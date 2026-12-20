@@ -128,7 +128,7 @@
 .inbox-batch[data-empty="true"] .inbox-list-meta small { opacity: 0; }
 .unified-inbox [data-list-first="true"] {
   flex: 1; min-height: 0; border-top: 0;
-  grid-template-columns: minmax(310px, 376px) minmax(0, 1fr);
+  grid-template-columns: minmax(300px, 368px) minmax(0, 1fr);
 }
 .unified-inbox [data-list-first="true"] :is(.message-list-pane, .message-reading-pane) {
   max-height: none; height: 100%; min-height: 0;
@@ -137,12 +137,12 @@
   display: flex; flex-direction: column; padding: 0; background: var(--n-surface);
   border-right: 1px solid var(--n-line);
 }
-.unified-inbox [data-list-first="true"][data-open="false"] { display: flex; flex-direction: column; }
-.unified-inbox [data-list-first="true"][data-open="false"] .message-list-pane { border-right: 0; }
+.unified-inbox [data-list-first="true"][data-open="false"][data-has-items="false"] { display: flex; flex-direction: column; }
+.unified-inbox [data-list-first="true"][data-open="false"][data-has-items="false"] .message-list-pane { border-right: 0; }
 .unified-inbox [data-list-first="true"][data-open="true"] .inbox-source { display: none; }
 .unified-inbox [data-list-first="true"] .message-list { margin: 0; }
 .unified-inbox [data-list-first="true"] .message-list li {
-  padding: 0 16px 0 12px; gap: 6px; border-bottom: 1px solid var(--quiet-line);
+  padding: 0 12px 0 10px; gap: 6px; border-bottom: 1px solid var(--quiet-line);
   transition: background .1s ease;
 }
 .unified-inbox [data-list-first="true"] .message-list li:hover {
@@ -152,17 +152,23 @@
   background: var(--n-signal-soft); box-shadow: inset 3px 0 0 var(--n-signal);
 }
 .unified-inbox [data-list-first="true"] .message-list .message-open {
-  border-radius: 0; padding: 0 4px; background: transparent; border-color: transparent;
+  border-radius: 0; padding: 0 2px; background: transparent; border-color: transparent;
 }
 .unified-inbox [data-list-first="true"] .message-list .message-open[aria-pressed="true"] {
   background: transparent; box-shadow: none;
 }
-.unified-inbox [data-list-first="true"] .message-open > span { padding-block: 10px; gap: 10px; }
+.unified-inbox [data-list-first="true"] .message-open > span { padding-block: 10px; gap: 9px; align-items: flex-start; }
+.unified-inbox [data-list-first="true"] .message-open .message-unread-dot { margin-top: 6px; }
+.unified-inbox [data-list-first="true"] .message-open .sender-mark { display: none; }
 .unified-inbox [data-list-first="true"] .reader-back {
   display: inline-flex; margin: 0 0 14px; padding-inline: 4px; color: var(--n-muted); font-size: .8125rem;
 }
 .unified-inbox [data-list-first="true"] .message-reading-pane {
-  padding: 18px clamp(20px, 3vw, 44px) 36px; background: var(--n-panel);
+  padding: 20px clamp(20px, 3vw, 40px) 36px; background: var(--n-bg);
+}
+.unified-inbox [data-list-first="true"] .message-reading-pane [data-testid="mail-body"] {
+  margin-top: 10px; padding: 18px 20px; border: 1px solid var(--quiet-line); border-radius: 8px;
+  background: var(--n-panel); max-width: none; min-height: clamp(140px, 18vh, 260px);
 }
 .unified-inbox [data-list-first="true"] .message-reading-pane[hidden] { display: none; }
 .inbox-load-more {
@@ -199,35 +205,25 @@
 .conversation-sub time { font: 400 .75rem/1 var(--n-mono); color: var(--n-muted); white-space: nowrap; flex-shrink: 0; }
 .inbox-conv-empty { color: var(--n-muted); text-align: center; padding: 48px 16px; margin: 0; }
 .conversation-detail-wrap { padding: 16px 20px; border-top: 1px solid var(--n-line); background: var(--n-panel); }
-@media (min-width: 940px) {
-  [data-list-first="true"][data-open="false"] .message-summary {
-    display: grid; grid-template-columns: minmax(0, 22%) minmax(0, 1fr) minmax(0, 20%) 76px;
-    align-items: center; gap: 12px;
-  }
-  [data-list-first="true"][data-open="false"] .message-from { display: contents; }
-  [data-list-first="true"][data-open="false"] .message-from bdi { grid-area: 1 / 1; }
-  [data-list-first="true"][data-open="false"] .message-from time { grid-area: 1 / 4; text-align: right; }
-  [data-list-first="true"][data-open="false"] .message-from svg { grid-area: 1 / 4; justify-self: start; }
-  [data-list-first="true"][data-open="false"] .message-subject { grid-area: 1 / 2; margin-top: 0; }
-  [data-list-first="true"][data-open="false"] [data-single-source="true"] .message-subject { grid-column-end: 4; }
-  [data-list-first="true"][data-open="false"] .message-source { grid-area: 1 / 3; margin-top: 0; }
-  [data-list-first="true"][data-open="false"] .message-state { grid-column: 2 / -1; }
-}
-@media (max-width: 920px) {
-  .inbox-search { flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
-  .inbox-query { order: -1; flex-basis: 100%; max-width: none; }
+@media (max-width: 900px) {
+  .inbox-search { flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
+  .inbox-query { flex: 1 1 120px; max-width: none; }
   .inbox-quick { margin-left: 0; width: 100%; justify-content: flex-end; flex-wrap: wrap; row-gap: 6px; }
   .inbox-quick > button:first-child { margin-right: auto; }
+  .unified-inbox [data-list-first="true"] { grid-template-columns: minmax(0, 1fr); }
+  .unified-inbox [data-list-first="true"][data-open="false"] .message-reading-pane { display: none; }
+  .unified-inbox [data-list-first="true"][data-open="true"] .message-list-pane { display: none; }
+  .unified-inbox [data-list-first="true"] .message-list-pane { border-right: 0; }
 }
 @media (max-width: 700px) {
-  .inbox-controls h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .inbox-header-divider { display: none; }
-  .unified-inbox:has([data-list-first="true"][data-open="true"]) > :is(.inbox-controls, .inbox-tools) { display: none; }
+  .unified-inbox:has([data-list-first="true"][data-open="true"]) .inbox-main > :is(.inbox-controls, .inbox-tools) { display: none; }
   .unified-inbox [data-list-first="true"][data-open="true"] .message-list-pane { display: none; }
   .unified-inbox [data-list-first="true"] :is(.message-list-pane, .message-reading-pane) { max-height: none; height: auto; }
   .unified-inbox [data-list-first="true"] .message-list-pane { border-right: 0; }
   .unified-inbox [data-list-first="true"] .message-list li { padding: 0 10px; }
   .unified-inbox [data-list-first="true"] .message-reading-pane { padding: 14px; }
+  .unified-inbox [data-list-first="true"] .message-reading-pane [data-testid="mail-body"] { padding: 14px 16px; }
   .inbox-batch > .row { padding: 4px 10px; }
   .inbox-batch-icons { border: 0; padding: 0; }
   #advanced-filters:not([hidden]) { padding: 12px 14px; }

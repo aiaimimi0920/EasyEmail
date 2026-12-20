@@ -4,6 +4,7 @@ import { downloadBlob } from "./download-blob";
 
 export interface NormalMailSummary {
   id: string; accountId: string; epochId: string; uid: number; sender: string; recipient: string; subject: string;
+  snippet?: string; otpCode?: string | null;
   receivedAt: number; observedAt: number; remoteFlags: string[]; serverFolderId?: string; serverFolderName?: string;
   platformState: { isRead: boolean; starred: boolean; archived: boolean; trashedAt: number | null };
 }

@@ -47,7 +47,8 @@ test('Web workbench: real owned cache, split reading, scoped settings, retained 
     const inbox = page.getByRole('region', { name: '聚合邮件' });
     await inbox.getByText('已加载 7 封', { exact: true }).waitFor();
     assert.equal(await inbox.getByTestId('mail-body').count(), 0);
-    assert.equal(await inbox.getByTestId('message-reading-pane').isVisible(), false);
+    assert.equal(await inbox.getByTestId('message-reading-pane').isVisible(), true);
+    await inbox.getByRole('heading', { name: '选择一封邮件', exact: true }).waitFor();
     await page.screenshot({ path: path.join(h.directory, 'home.png') });
     await action('未读').click();
     await inbox.getByText('已加载 7 封', { exact: true }).waitFor();

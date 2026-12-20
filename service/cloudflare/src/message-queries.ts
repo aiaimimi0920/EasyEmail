@@ -3,6 +3,7 @@ import { HttpError, json, pageOptions } from "./http";
 import { requireScope } from "./identity";
 import { ownedMailbox } from "./mailbox-sync";
 import { MESSAGE_SUMMARY, messageView, type MessageStateRow } from "./message-view";
+import { messagePreview } from "./message-preview";
 import { replyAddress } from "./mail-address";
 import { downloadable } from "./attachment-policy";
 import type { MailAttachment } from "./providers/contracts";
@@ -37,7 +38,8 @@ export async function getMessage(env: Env, identity: Identity, mailboxId: string
   if (!row) throw new HttpError(404, "not_found");
   const { text_body, html_body, attachments, attachments_truncated, trashed_at, mailbox_usable, source_version, remote_delete_enabled, ...summary } = row;
   const metadata = (JSON.parse(attachments) as MailAttachment[]).map((item) => ({ ...item, downloadAvailable: mailbox_usable === 1 && downloadable(item) }));
-  return json({ message: { ...messageView(summary), textBody: text_body, htmlBody: html_body,
+  return json({ message: { ...messageView(summary), ...messagePreview({ sender: row.sender, subject: row.subject, textBody: text_body, htmlBody: html_body }),
+    textBody: text_body, htmlBody: html_body,
     replyAddress: trashed_at === null && mailbox_usable === 1 ? replyAddress(row.sender) : null, trashedAt: trashed_at,
     attachments: metadata, attachmentsTruncated: attachments_truncated === 1,
     remoteDeleteAvailable: mailbox_usable === 1 && trashed_at !== null && !!source_version && remote_delete_enabled === 1,

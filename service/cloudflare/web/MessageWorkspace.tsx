@@ -2,8 +2,8 @@ import { Button } from '@neuro/ui';
 import { MailArtwork } from './MailArtwork';
 import { useEffect, useRef, type ReactNode } from 'react';
 
-export function MessageWorkspace({ selected, onBack, list, children, tools, active = true, listFirst = false, readingKey }: {
-  listFirst?: boolean; readingKey?: string | null;
+export function MessageWorkspace({ selected, onBack, list, children, tools, active = true, listFirst = false, hasItems = false, readingKey }: {
+  listFirst?: boolean; hasItems?: boolean; readingKey?: string | null;
   selected: boolean; onBack: () => void; list: ReactNode; children: ReactNode; tools?: ReactNode; active?: boolean;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -26,9 +26,9 @@ export function MessageWorkspace({ selected, onBack, list, children, tools, acti
     }
     wasSelected.current = selected;
   }, [active, selected, listFirst]);
-  return <div className="message-workspace" data-open={selected} data-tools={!!tools} data-list-first={listFirst}>
+  return <div className="message-workspace" data-open={selected} data-tools={!!tools} data-list-first={listFirst} data-has-items={hasItems}>
     <div ref={listRef} className="message-list-pane" data-testid="message-list-pane">{list}</div>
-    <div ref={readingRef} className="message-reading-pane" hidden={listFirst && !selected} data-testid="message-reading-pane" tabIndex={-1}>
+    <div ref={readingRef} className="message-reading-pane" hidden={listFirst && !selected && !hasItems} data-testid="message-reading-pane" tabIndex={-1}>
       <div className="reader-content">
         {selected ? <><Button className="reader-back" aria-label="返回邮件列表" onClick={() => {
           previous.current = listRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]') ?? null;

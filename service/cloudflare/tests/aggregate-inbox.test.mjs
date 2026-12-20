@@ -89,3 +89,29 @@ test("valid pre-epoch receipt times remain traversable in timeline cursors", asy
   assert.notEqual(second.body.items[0].id, first.body.items[0].id);
   assert.equal(second.body.nextCursor, null);
 });
+
+test("aggregate summaries and detail responses include clean plain-text snippets and extracted OTP codes", async () => {
+  const otpMsgId = crypto.randomUUID();
+  await h.db.prepare(`INSERT INTO messages
+    (id,user_id,mailbox_id,remote_id,fingerprint,sender,recipient,subject,text_body,html_body,attachments,received_at,observed_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,'[]',?,?)`)
+    .bind(
+      otpMsgId, alice.id, a, "remote-otp", "fingerprint-otp",
+      "River Console <no-reply@email.river.ai>", "alpha@example.test",
+      "Verify your email address",
+      "Your   River Console\n\nverification code is 847291. Valid for 10 minutes.",
+      "<p>Your River Console verification code is <strong>847291</strong>.</p>",
+      300, 300,
+    ).run();
+  const list = await query({ q: "847291" });
+  assert.equal(list.status, 200, list.text);
+  assert.equal(list.body.items.length, 1);
+  assert.equal(list.body.items[0].otpCode, "847291");
+  assert.equal(list.body.items[0].snippet, "Your River Console verification code is 847291. Valid for 10 minutes.");
+  assert.equal(list.body.items[0].text_body, undefined);
+  assert.equal(list.body.items[0].html_body, undefined);
+  const detail = await h.request(`/api/v1/mailboxes/${a}/messages/${otpMsgId}`, { cookie: alice.cookie });
+  assert.equal(detail.status, 200, detail.text);
+  assert.equal(detail.body.message.otpCode, "847291");
+  assert.equal(detail.body.message.snippet, "Your River Console verification code is 847291. Valid for 10 minutes.");
+});

@@ -2,6 +2,7 @@ import { Button, Icon, Notice } from '@neuro/ui';
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage, type Compose, type Message, type MessageState } from "./api";
 import { MessageHeader } from './MessageHeader';
+import { OtpBanner } from "./OtpBanner";
 import { SafeMailBody } from "./SafeMailBody";
 import { AttachmentList } from "./AttachmentList";
 import { MessageLifecycle } from "./MessageLifecycle";
@@ -77,6 +78,7 @@ export function MessageDetail({ mailboxId, id, onStateChanged, onRemoved, onComp
         <MessageLabels key={`labels-${path}`} path={path} id={id} onChanged={onLabelsChanged} />
         <MessageFolder key={`folder-${path}`} path={path} id={id} onChanged={onLabelsChanged} />
       </div>
+      <OtpBanner code={message.otpCode} />
       <SafeMailBody key={path} subject={message.subject} text={message.textBody} html={message.htmlBody} sender={message.sender} replyAddress={message.replyAddress} attachmentFilenames={message.attachments.map(a => a.filename)} />
       <AttachmentList key={`attachments-${path}`} path={path} items={message.attachments} truncated={message.attachmentsTruncated} />
       <MessageLifecycle key={`lifecycle-${path}`} path={path} id={id} trashed={message.trashedAt !== null} onRemoved={onRemoved} />

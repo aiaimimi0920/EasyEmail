@@ -5,6 +5,8 @@
 
 ## 当前入口与边界
 
+1.0.53 重构「聚合收件箱」为 NeuroDesign 三栏工作台（桌面端左栏 `224px` 视图与「我的邮箱」导航含悬停一键复制/实时收信、移动端 `<= 900px` 抽屉；中栏单邮箱上下文操作条与三行富摘要卡片含解析后发件人、正文预览片段及一键复制验证码胶囊；右栏有邮件时桌面常驻分屏阅读、键盘 `↑`/`↓` 切换及顶部验证码高亮复制横幅），并在后端临时与普通邮箱列表/详情接口补充 `snippet` 与 `otpCode` 字段。不修改部署配置或允许名单，无新增 D1 迁移。
+
 1.0.52 为生产实例 `easyemail-main` 扩充自建邮箱 `self` 可用根域名至 10 个（`aiaimimi.com`、`yamiyu.com`、`aiaimimi.pp.ua`、`aiaimimi.cc.cd`、`aiaimimi.us.ci`、`yamiyu.pp.ua`、`yamiyu.cc.cd`、`yamiyu.us.ci`、`neuroloom.pp.ua`、`artloom.cc.cd`），同步下发至 `easyemail-main-email`（`DOMAINS`/`DEFAULT_DOMAINS`/`SEND_MAIL_DOMAINS`）与 `easyemail-main-platform`（`self.domains`）；更新前只读校验新增 9 个 Zone 的归属、Email Routing 就绪态与可迁移 Catch-All（仅允许已指向本 Worker、旧 `cloudflare_temp_email` 或 `drop`，拒绝覆盖个人转发规则），发布并确认数据保全后再切换并回读确认各 Zone 的 Catch-All 路由。隔离与预览实例不继承上述多域名；无新增 D1 迁移。
 
 1.0.51 在后端将 `moemail`、`gptmail`、`im215` 设为仅管理员可见且仅管理员可分配（普通用户的目录查询、域名查询、前缀查询与手动/自动分配均隔离，管理端保持独立可见与配置）；并在「创建邮箱」弹窗、成功横幅与「已创建邮箱」列表中明确标示 `self` 为无有效期自管理邮箱、`temporam`/`duckmail`/`guerrillamail` 为带有效期临时邮箱（以及管理员专属分组与徽章）。不修改部署配置或允许名单，无新增 D1 迁移。

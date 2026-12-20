@@ -4,6 +4,7 @@ import { normalInboxContext, type NormalStoredMessage } from "./normal-inbox-acc
 import { normalContent, normalSummary } from "./normal-inbox-objects";
 import type { NormalMimeContent } from "./normal-mime-content";
 import { downloadable } from "./attachment-policy";
+import { messagePreview } from "./message-preview";
 import { normalFolderCondition, normalPlatformState, normalStateJoin, normalStateColumns } from "./normal-message-state";
 import { normalTaxonomySelection } from "./normal-message-taxonomy";
 import { TAXONOMY_UUID } from "./taxonomy-input";
@@ -52,7 +53,8 @@ export async function getNormalMessage(env: Env, identity: Identity, accountId: 
   const row = await folderStoredMessage(env, context, id);
   const content = await normalContent(env, row);
   if (content.recipient !== context.account.email_address) throw new HttpError(503, "normal_content_unavailable");
-  const message = { ...(await summary(env, row, content)), ...(serverFolderId ? { serverFolderId } : {}), accountRevision: context.account.revision, textBody: content.textBody, htmlBody: content.htmlBody,
+  const message = { ...(await summary(env, row, content)), ...messagePreview({ sender: content.sender, subject: content.subject, textBody: content.textBody, htmlBody: content.htmlBody }),
+    ...(serverFolderId ? { serverFolderId } : {}), accountRevision: context.account.revision, textBody: content.textBody, htmlBody: content.htmlBody,
     ...(content.authenticationResults ? { authenticationResults: content.authenticationResults } : {}),
     ...(content.replyToHeader ? { replyAddress: content.replyToHeader } : {}),
     attachmentsTruncated: content.attachmentsTruncated, attachments: content.attachments.map(part => ({ filename: part.filename,
