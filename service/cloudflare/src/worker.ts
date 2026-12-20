@@ -42,6 +42,7 @@ import { isWorkBuddyPath, workBuddyRoute } from "./workbuddy-routes";
 import { inboxRulesRoute, isInboxRulesPath } from "./inbox-rules-routes";
 import { contactToolsRoute, isContactToolsPath } from "./contact-tools-routes";
 import { calendarInviteRoute, isCalendarPath } from "./calendar-invite-routes";
+import { isOrchPath, orchRoute } from "./orch-routes";
 import { publicInformation } from "./public-information";
 import { mailDataRequest } from "./mail-data-requests";
 
@@ -65,6 +66,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed");
     return signIn(request, env, path.endsWith("/register"));
   }
+  if (isOrchPath(path)) return orchRoute(request, env);
   const known = ["/api/v1/me", "/api/v1/auth/logout", "/api/v1/account/password", "/api/v1/account/revoke-credentials",
     "/api/v1/api-keys", "/api/v1/mailboxes", "/api/v1/account/data-request", "/api/v1/admin/data-requests"];
   const keyMatch = /^\/api\/v1\/api-keys\/([0-9a-f-]{36})$/.exec(path);

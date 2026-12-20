@@ -23,7 +23,7 @@ export interface Env {
 export interface Identity {
   userId: string;
   username: string;
-  kind: "session" | "apiKey";
+  kind: "session" | "apiKey" | "naccount";
   credentialId: string;
   scopes: string[];
 }

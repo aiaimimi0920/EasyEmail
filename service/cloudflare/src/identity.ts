@@ -48,7 +48,7 @@ export function requireSession(identity: Identity, request: Request, env: Env): 
 }
 
 export function requireScope(identity: Identity, scope: string): void {
-  if (identity.kind === "apiKey" && !identity.scopes.includes(scope)) throw new HttpError(403, "insufficient_scope");
+  if (identity.kind !== "session" && !identity.scopes.includes(scope)) throw new HttpError(403, "insufficient_scope");
 }
 
 export function requireWriteScope(request: Request, env: Env, identity: Identity, scope: string): void {
@@ -57,6 +57,10 @@ export function requireWriteScope(request: Request, env: Env, identity: Identity
 }
 
 export function identityCredentialFence(identity: Identity) {
+  if (identity.kind === "naccount") {
+    return `EXISTS (SELECT 1 FROM naccount_owner_bindings b JOIN users u ON u.id=b.user_id
+      WHERE (b.issuer || ':' || b.subject)=? AND b.user_id=? AND u.status='active')`;
+  }
   const table = identity.kind === "session" ? "sessions" : "api_keys", credential = identity.kind === "session" ? "token_hash" : "id";
   return `EXISTS (SELECT 1 FROM ${table} c JOIN users u ON u.id=c.user_id WHERE c.${credential}=? AND c.user_id=?
     AND c.revoked_at IS NULL AND c.expires_at>unixepoch() AND u.status='active')`;

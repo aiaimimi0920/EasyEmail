@@ -201,3 +201,5 @@ destroy-preview 只允许成功且未消费的 preview 来源记录。消费记�
 账号邮件引用扫描要求独立的 `Email Routing Account Rules Read`，Zone 级 `Email Routing Rules Read/Write` 不替代它。权限不足或列表不完整时拒绝清理，不将 403/404 视作空列表。普通正式实例及旧手动实例的实际删除仍必须先列准确清单和数据影响，再获用户明确批准。
 
 下一步和清理批准边界见 [应用接入进度](../docs/cloudflare-springbok.md)。
+
+- 1.0.55：开放 NAccount 同主体委托邮箱调度接口（`/api/v1/orch/*`），支持 Orchestrator 受限 JWT 列举邮箱、触发同步、检索收件与发送回信。
