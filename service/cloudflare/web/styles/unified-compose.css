@@ -12,6 +12,28 @@
   flex-wrap: wrap;
 }
 .uc-callout-acts { display: inline-flex; align-items: center; gap: 6px; }
+.uc-smtp-bar {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--n-signal-line);
+  border-radius: 8px;
+  background: var(--n-signal-soft);
+}
+.uc-smtp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.uc-smtp-meta {
+  font-family: var(--n-mono);
+  font-size: .75rem;
+  color: var(--n-text);
+}
+.uc-smtp-acts { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.uc-smtp-custom { display: grid; gap: 6px; }
 .uc-foot {
   display: flex;
   align-items: center;

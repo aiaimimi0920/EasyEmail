@@ -3,7 +3,14 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { AgentMailBindPane } from "./AgentMailBindPane";
 import { api, ApiError, errorMessage } from "./api";
 import { ExternalMailCatalogRail } from "./ExternalMailCatalogRail";
+import { ExternalMailModeBars, ExternalMailServerStrip } from "./ExternalMailEndpointStrip";
 import { ExternalProviderIcon } from "./ExternalMailIcons";
+import {
+  enableAccountSmtp,
+  matchPairedSmtpEndpoint,
+  useSmtpEndpoints,
+  type SmtpEndpointInfo,
+} from "./external-mail-smtp";
 import { GmailPermissions } from "./GoogleAuthorization";
 import { openGoogleConsent } from "./google-oauth-return";
 import type { NormalAccount } from "./normal-accounts";
@@ -12,7 +19,6 @@ import {
   validateExternalEmail,
 } from "./external-mail-provider-specs";
 import {
-  endpointShortLabel,
   resolveProviderEndpoint,
   suggestProviderForEmail,
   verifyNormalAccountWriteReceipt,
@@ -25,6 +31,9 @@ interface PendingWrite {
   key: string;
   expectedRevision: number;
   body: Record<string, unknown>;
+  wantSmtp: boolean;
+  smtpEndpoint: SmtpEndpointInfo | null;
+  smtpPassword?: string;
 }
 
 export interface ExternalMailBindDialogProps {
@@ -32,6 +41,7 @@ export interface ExternalMailBindDialogProps {
   initialProviderId: string;
   initialAccount?: NormalAccount | null;
   accounts: NormalAccount[];
+  smtpEndpoints?: readonly SmtpEndpointInfo[];
   userId: string;
   leaving: boolean;
   onClose(): void;
@@ -44,6 +54,7 @@ export function ExternalMailBindDialog({
   initialProviderId,
   initialAccount = null,
   accounts,
+  smtpEndpoints: passedSmtpEndpoints,
   userId,
   leaving,
   onClose,
@@ -51,6 +62,8 @@ export function ExternalMailBindDialog({
   onWorkBuddyBound,
 }: ExternalMailBindDialogProps) {
   const formId = useId();
+  const fetchedSmtp = useSmtpEndpoints(userId, passedSmtpEndpoints === undefined);
+  const smtpEndpoints = passedSmtpEndpoints ?? fetchedSmtp.smtpEndpoints;
   const [selectedId, setSelectedId] = useState(initialProviderId);
   const [selectedEndpointId, setSelectedEndpointId] = useState<string | null>(
     initialAccount ? initialAccount.endpointId : null,
@@ -62,6 +75,9 @@ export function ExternalMailBindDialog({
   );
   const [usePassword, setUsePassword] = useState(
     Boolean(initialAccount && initialProviderId === "google-official" && initialAccount.authentication !== "google-oauth2"),
+  );
+  const [enableSmtp, setEnableSmtp] = useState(
+    initialAccount?.smtp ? initialAccount.smtp.enabled : true,
   );
   const [pending, setPending] = useState(false);
   const [agentPending, setAgentPending] = useState(false);
@@ -88,6 +104,15 @@ export function ExternalMailBindDialog({
   const normalizedEmail = email.trim().toLowerCase();
   const existing = savedAccount
     ?? (normalizedEmail ? accounts.find(row => row.emailAddress.toLowerCase() === normalizedEmail) ?? null : null);
+  const matchedSmtp = !isOAuth && activeEndpoint
+    ? matchPairedSmtpEndpoint(
+        smtpEndpoints,
+        activeEndpoint.id,
+        normalizedEmail || existing?.emailAddress || "",
+        false,
+        activeEndpoint.hostname,
+      )
+    : null;
   const locked = pending || agentPending || leaving;
   const railLocked = locked || uncertain || !!savedAccount;
   const suggestedProvider = !savedAccount ? suggestProviderForEmail(email, providers, provider.id) : null;
@@ -146,18 +171,33 @@ export function ExternalMailBindDialog({
         account: NormalAccount;
         operation: { accountId: string; revision: number; deleted: boolean };
       }>(`/normal-accounts/${op.id}`, "PUT", op.body, { ...headers, "idempotency-key": op.key });
-      const account = verifyNormalAccountWriteReceipt(result, op.id, op.expectedRevision);
+      const verified = verifyNormalAccountWriteReceipt(result, op.id, op.expectedRevision);
       if (!alive.current) return;
       writeOp.current = null;
       setUncertain(false);
+      let account: NormalAccount = verified;
+      let smtpNote = "";
+      if (account.authentication !== "google-oauth2" && op.wantSmtp && op.smtpEndpoint) {
+        try {
+          const smtp = await enableAccountSmtp({
+            userId,
+            account,
+            endpoint: op.smtpEndpoint,
+            password: op.smtpPassword,
+            reuseAccountCredential: !op.smtpPassword,
+          });
+          account = { ...account, smtp };
+        } catch (smtpFailure) {
+          smtpNote = `；发信待启用（${errorMessage(smtpFailure)}）`;
+        }
+      }
+      if (!alive.current) return;
       setSavedAccount(account);
       onBound(
         account,
         account.authentication === "google-oauth2"
           ? "已保存 Google 邮箱地址，等待授权完成"
-          : op.expectedRevision > 0
-            ? `已更新 ${account.emailAddress}`
-            : `已绑定 ${account.emailAddress}`,
+          : `${op.expectedRevision > 0 ? `已更新 ${account.emailAddress}` : `已绑定 ${account.emailAddress}`}${smtpNote}`,
       );
       if (account.authentication === "google-oauth2") {
         // Never auto-open Google consent after an uncertain write recovery; leave an explicit button.
@@ -245,7 +285,15 @@ export function ExternalMailBindDialog({
       ...(password !== undefined && { password }),
       ...(usingGmailPassword && password !== undefined && { gmailAppPassword: true }),
     };
-    const nextOp: PendingWrite = { id: targetId, key: crypto.randomUUID(), expectedRevision, body };
+    const nextOp: PendingWrite = {
+      id: targetId,
+      key: crypto.randomUUID(),
+      expectedRevision,
+      body,
+      wantSmtp: !isOAuth && enableSmtp && Boolean(matchedSmtp),
+      smtpEndpoint: !isOAuth && enableSmtp ? matchedSmtp : null,
+      smtpPassword: password,
+    };
     writeOp.current = nextOp;
     void commitWrite(nextOp, false);
   }
@@ -259,7 +307,6 @@ export function ExternalMailBindDialog({
         : canOAuthExisting ? "授权 Google 邮箱" : "前往 Google 授权"
       : canUpdateExistingPassword ? "保存凭据更新" : "确认绑定邮箱";
 
-  const showVariantNodes = provider.id !== "google-official" && provider.variantEndpoints.length > 1;
   const activeBadge = isOAuth ? "OAuth 2.0" : usingGmailPassword ? "16 位应用密码" : provider.badge;
 
   return <Dialog
@@ -305,57 +352,15 @@ export function ExternalMailBindDialog({
             <Notice role="alert" tone="danger">保存结果尚未确认，请核对原请求，勿重复提交。{error}</Notice>
           ) : (
             <form id={formId} key={`${provider.id}:${activeEndpoint.id}`} onSubmit={handleSubmit} className="ext-bind-sheet">
-              {provider.id === "google-official" && provider.fallbackEndpoint && !savedAccount && (
-                <div className="ext-inline-bar">
-                  <span className="ext-inline-bar-prefix">方式</span>
-                  <div className="ext-inline-mode-bar" role="group" aria-label="Google 认证方式">
-                    <Button
-                      type="button"
-                      variant="quiet"
-                      compact
-                      disabled={locked}
-                      aria-pressed={!usePassword}
-                      className="ext-inline-mode-btn"
-                      onClick={() => { setUsePassword(false); setError(""); setNotice(""); }}
-                    >
-                      OAuth 2.0
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="quiet"
-                      compact
-                      disabled={locked}
-                      aria-pressed={usePassword}
-                      className="ext-inline-mode-btn"
-                      onClick={() => { setUsePassword(true); setError(""); setNotice(""); }}
-                    >
-                      应用专用密码
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {showVariantNodes && (
-                <div className="ext-inline-bar">
-                  <span className="ext-inline-bar-prefix">节点</span>
-                  <div className="ext-inline-mode-bar" role="group" aria-label="服务器节点">
-                    {provider.variantEndpoints.map(ep => (
-                      <Button
-                        key={ep.id}
-                        type="button"
-                        variant="quiet"
-                        compact
-                        disabled={locked}
-                        aria-pressed={activeEndpoint.id === ep.id}
-                        className="ext-inline-mode-btn"
-                        onClick={() => { setSelectedEndpointId(ep.id); setError(""); setNotice(""); }}
-                      >
-                        {endpointShortLabel(ep)}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <ExternalMailModeBars
+                provider={provider}
+                activeEndpoint={activeEndpoint}
+                usePassword={usePassword}
+                savedAccount={Boolean(savedAccount)}
+                locked={locked}
+                onUsePasswordChange={next => { setUsePassword(next); setError(""); setNotice(""); }}
+                onSelectEndpointId={id => { setSelectedEndpointId(id); setError(""); setNotice(""); }}
+              />
 
               <div className="ext-capsule-row">
                 <Field label="外部邮箱地址">
@@ -459,19 +464,14 @@ export function ExternalMailBindDialog({
                       />
                     </Field>
                   </div>
-                  <div className="ext-server-strip">
-                    <span>IMAP</span>
-                    <code>{activeEndpoint.hostname}:{activeEndpoint.port}</code>
-                    <span className="ext-server-meta">
-                      {(activeEndpoint.security ?? "tls").toUpperCase()}
-                      {spec.protocolTag ? ` · ${spec.protocolTag}` : ""}
-                    </span>
-                    {spec.consoleUrl && spec.consoleLabel && (
-                      <a href={spec.consoleUrl} target="_blank" rel="noopener noreferrer">
-                        {spec.consoleLabel}
-                      </a>
-                    )}
-                  </div>
+                  <ExternalMailServerStrip
+                    activeEndpoint={activeEndpoint}
+                    matchedSmtp={matchedSmtp}
+                    spec={spec}
+                    enableSmtp={enableSmtp}
+                    locked={locked}
+                    onEnableSmtpChange={setEnableSmtp}
+                  />
                 </>
               )}
             </form>

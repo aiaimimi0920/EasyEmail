@@ -5,6 +5,12 @@ import { useConfirmation } from "./Confirmation";
 import { ExternalMailBindDialog } from "./ExternalMailBindDialog";
 import { ExternalProviderIcon } from "./ExternalMailIcons";
 import {
+  enableAccountSmtp,
+  isAccountSmtpReady,
+  matchSmtpEndpointForAccount,
+  type SmtpEndpointInfo,
+} from "./external-mail-smtp";
+import {
   buildExternalProviders,
   providerIconForAccount,
   providerIdForAccount,
@@ -40,10 +46,12 @@ export function ExternalMailBindings({
 }) {
   const [page, setPage] = useState<Page<NormalAccount> | null>(null);
   const [endpoints, setEndpoints] = useState<ImapEndpoint[] | null>(null);
+  const [smtpEndpoints, setSmtpEndpoints] = useState<SmtpEndpointInfo[]>([]);
   const [workbuddyAccounts, setWorkbuddyAccounts] = useState<WorkBuddyAccountSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [actingId, setActingId] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [enablingSmtpId, setEnablingSmtpId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [modal, setModal] = useState<{ providerId: string; account?: NormalAccount } | null>(null);
@@ -56,7 +64,7 @@ export function ExternalMailBindings({
   const providers = buildExternalProviders(endpoints, accounts, workbuddyAccounts);
   const googleProvider = providers[0]!;
   const firstAvailableId = providers.find(item => item.endpoint || item.protocol === "workbuddy")?.id ?? googleProvider.id;
-  const busy = loading || leaving || actingId !== null || testingId !== null;
+  const busy = loading || leaving || actingId !== null || testingId !== null || enablingSmtpId !== null;
   const confirm = useConfirmation([userId, leaving]);
 
   async function load() {
@@ -68,9 +76,10 @@ export function ExternalMailBindings({
     setError("");
     try {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
-      const [accountsResult, endpointsResult, workbuddyResult] = await Promise.allSettled([
-        api<Page<NormalAccount>>("/normal-accounts", "GET", undefined, headers, signal),
+      const [accountsResult, endpointsResult, smtpResult, workbuddyResult] = await Promise.allSettled([
+        api<Page<NormalAccount>>("/normal-accounts?limit=100&includeSmtp=1", "GET", undefined, headers, signal),
         api<{ items: ImapEndpoint[] }>("/normal-accounts/endpoints", "GET", undefined, headers, signal),
+        api<{ items: SmtpEndpointInfo[] }>("/normal-accounts/smtp-endpoints", "GET", undefined, headers, signal),
         api<{ items: WorkBuddyAccountSummary[] }>("/workbuddy/accounts", "GET", undefined, headers, signal),
       ]);
       if (controller.signal.aborted) return;
@@ -79,6 +88,8 @@ export function ExternalMailBindings({
       else problems.push(`读取已绑定邮箱失败：${errorMessage(accountsResult.reason)}`);
       if (endpointsResult.status === "fulfilled") setEndpoints(endpointsResult.value.items);
       else problems.push(`读取外部接入方式失败：${errorMessage(endpointsResult.reason)}`);
+      if (smtpResult.status === "fulfilled") setSmtpEndpoints(smtpResult.value.items);
+      else setSmtpEndpoints([]);
       if (workbuddyResult.status === "fulfilled") setWorkbuddyAccounts(workbuddyResult.value.items);
       else setWorkbuddyAccounts([]);
       if (problems.length) setError(problems.join("；"));
@@ -95,7 +106,7 @@ export function ExternalMailBindings({
     setLoading(true);
     setError("");
     try {
-      const next = await api<Page<NormalAccount>>(`/normal-accounts?cursor=${page.nextCursor}`, "GET", undefined, headers);
+      const next = await api<Page<NormalAccount>>(`/normal-accounts?limit=100&includeSmtp=1&cursor=${encodeURIComponent(page.nextCursor)}`, "GET", undefined, headers);
       setPage(current => current ? { ...next, items: [...current.items, ...next.items] } : next);
     } catch (failure) {
       setError(`读取更多已绑定邮箱失败：${errorMessage(failure)}`);
@@ -169,7 +180,7 @@ export function ExternalMailBindings({
         account: NormalAccount;
       }>(`/normal-accounts/${account.id}/test`, "POST", { expectedRevision: account.revision }, headers);
       if (!alive.current) return;
-      handleBound(result.account, `连接正常：${account.emailAddress}（INBOX ${result.test.inbox.messages} 封）`);
+      handleBound({ ...result.account, smtp: account.smtp }, `连接正常：${account.emailAddress}（INBOX ${result.test.inbox.messages} 封）`);
     } catch (failure) {
       if (!alive.current) return;
       setError(`测试连接失败：${errorMessage(failure)}`);
@@ -183,6 +194,27 @@ export function ExternalMailBindings({
       }
     } finally {
       if (alive.current) setTestingId(null);
+    }
+  }
+
+  async function handleEnableSmtp(account: NormalAccount, endpoint: SmtpEndpointInfo) {
+    if (busy) return;
+    setEnablingSmtpId(account.id);
+    setError("");
+    setNotice("");
+    try {
+      const smtp = await enableAccountSmtp({
+        userId,
+        account,
+        endpoint,
+        reuseAccountCredential: account.authentication !== "google-oauth2",
+      });
+      if (!alive.current) return;
+      handleBound({ ...account, smtp }, `已启用发信：${account.emailAddress}`);
+    } catch (failure) {
+      if (alive.current) setError(`启用发信失败：${errorMessage(failure)}`);
+    } finally {
+      if (alive.current) setEnablingSmtpId(null);
     }
   }
 
@@ -294,6 +326,11 @@ export function ExternalMailBindings({
           const activeOAuth = isGoogleOAuth && account.credentialConfigured && account.enabled;
           const matchedProviderId = providerIdForAccount(account, providers);
           const canOpenModal = isGoogleOAuth ? !!googleProvider.endpoint : providers.some(p => p.id === matchedProviderId && p.endpoint);
+          const smtpReady = isAccountSmtpReady(account);
+          const imapHost = endpoints?.find(ep => ep.id === account.endpointId)?.hostname;
+          const pairedSmtp = !smtpReady && account.enabled && account.credentialConfigured
+            ? matchSmtpEndpointForAccount(account, smtpEndpoints, imapHost)
+            : null;
           return <li key={account.id}>
             <div className="bound-mail-identity">
               <span className="bound-mail-icon" aria-hidden="true">
@@ -310,6 +347,18 @@ export function ExternalMailBindings({
             </div>
             <div className="bound-mail-actions">
               <Badge tone={state.tone}>{state.label}</Badge>
+              {smtpReady && <Badge tone="info">可发信</Badge>}
+              {pairedSmtp && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  compact
+                  disabled={busy}
+                  onClick={() => void handleEnableSmtp(account, pairedSmtp)}
+                >
+                  {enablingSmtpId === account.id ? "启用中…" : "启用发信"}
+                </Button>
+              )}
               {account.enabled && account.credentialConfigured && (
                 <Button
                   type="button"
@@ -397,6 +446,7 @@ export function ExternalMailBindings({
       initialProviderId={modal.providerId}
       initialAccount={modal.account ?? null}
       accounts={accounts}
+      smtpEndpoints={smtpEndpoints}
       userId={userId}
       leaving={leaving}
       onClose={() => setModal(null)}

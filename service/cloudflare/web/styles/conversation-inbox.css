@@ -335,6 +335,7 @@
   flex-wrap: wrap;
 }
 .conv-reply-from { font-family: var(--n-mono); font-size: .71875rem; color: var(--n-muted); }
+.conv-reply-select-wrap { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .conv-reply-btns { display: inline-flex; align-items: center; gap: 8px; }
 
 @media (max-width: 900px) {

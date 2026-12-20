@@ -1,10 +1,21 @@
+import { listMailProviderPresets } from "../../base/src/domain/mail-provider-presets";
 import { unixNow, type Env, type Identity } from "./contracts";
 import { HttpError } from "./http";
-import { credentialRequestHash, encryptCredential, sealVault } from "./mailbox-vault";
-import { normalAccount } from "./normal-account-store";
-import { imapEndpoint, legacyGmail } from "./normal-account-input";
+import { credentialRequestHash, decryptCredential, encryptCredential, sealVault } from "./mailbox-vault";
+import { normalAccount, normalContext } from "./normal-account-store";
+import { imapEndpoint, legacyGmail, type ImapEndpoint } from "./normal-account-input";
 import { smtpEndpoint, type smtpConfigInput } from "./smtp-config-input";
 import { rateLimit } from "./rate-limits";
+
+const PRESETS = listMailProviderPresets(true);
+function pairedImapAndSmtp(imap: ImapEndpoint, smtp: { id: string; hostname: string }): boolean {
+  if (imap.id === smtp.id || imap.hostname === smtp.hostname) return true;
+  if (legacyGmail(imap) && smtp.hostname === "smtp.gmail.com") return true;
+  if (PRESETS.some(p => p.defaultImapHost === imap.hostname && p.defaultSmtpHost === smtp.hostname)) return true;
+  const imapBase = imap.hostname.replace(/^(?:imaps?|imappro|imaphz|mail)\./, "");
+  const smtpBase = smtp.hostname.replace(/^(?:smtps?|smtppro|smtphz|mail)\./, "");
+  return imapBase !== imap.hostname && smtpBase !== smtp.hostname && imapBase.includes(".") && imapBase === smtpBase;
+}
 
 export interface SmtpConfig {
   account_id: string; user_id: string; account_revision: number; revision: number; endpoint_id: string; endpoint_hash: string;
@@ -50,6 +61,17 @@ export async function saveSmtpConfig(env: Env, identity: Identity, id: string, k
   const changedIdentity = current && (current.endpoint_hash !== endpoint.hash || current.username !== input.username || current.account_revision !== account.revision);
   let cipher = input.forgetCredential || changedIdentity ? null : current?.credential_cipher ?? null;
   if (input.password) cipher = await encryptCredential(env, context, { token: input.password });
+  else if (input.reuseAccountCredential) {
+    if (identity.kind !== "session" || oauth || input.username !== account.username) throw new HttpError(400, "invalid_smtp_request");
+    const imap = await imapEndpoint(env, account.endpoint_id);
+    if (!account.enabled || !account.credential_cipher || imap.hash !== account.endpoint_hash || !pairedImapAndSmtp(imap, endpoint)) {
+      throw new HttpError(409, "smtp_credential_required");
+    }
+    const saved = await decryptCredential(env, normalContext(id, identity.userId), account.credential_cipher);
+    if (!saved.token) throw new HttpError(409, "smtp_credential_required");
+    if (endpoint.hostname === "smtp.gmail.com" && !/^[a-zA-Z0-9]{16}$/.test(saved.token)) throw new HttpError(400, "invalid_gmail_app_password");
+    cipher = await encryptCredential(env, context, { token: saved.token });
+  }
   if (oauth && !input.forgetCredential) cipher = account.oauth_grant_id && account.credential_cipher
     ? await sealVault(env, context, { oauthGrantId: account.oauth_grant_id }) : null;
   if (input.enabled && (!account.enabled || !cipher)) throw new HttpError(409, "smtp_credential_required");

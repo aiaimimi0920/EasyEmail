@@ -175,6 +175,8 @@ function App() {
             const result = await completeGoogleReturn(response.user.id);
             if (active) {
               if (result.account.scope !== "agent") setView("security");
+              sidebar.bumpCatalog();
+              setMailBindingsRevision(v => v + 1);
               setNotice("Google 邮箱授权已保存；SMTP 发信仍须单独启用");
             }
           } catch (failure) { if (active) setError(errorMessage(failure)); }
@@ -315,6 +317,7 @@ function App() {
             <ConversationInbox
               key={user.id}
               visible={view === "inbox"}
+              userId={user.id}
               filter={inboxFilter}
               searchQuery={inboxQuery}
               revision={inboxRevision}
@@ -324,6 +327,7 @@ function App() {
               sendSources={sendSources}
               onCountChange={setInboxCount}
               onRefresh={refreshInbox}
+              onAccountsChanged={() => { sidebar.refreshAccounts(); setMailBindingsRevision(v => v + 1); }}
               onForwardToTask={prefill => openComposeModal({ tab: "task", ...prefill })}
               onOpenTaskCode={code => { setView("tasks"); void boardTasks.openTask(code); }}
               onSentReply={() => setOutgoingRevision(v => v + 1)}
@@ -388,12 +392,16 @@ function App() {
             <UnifiedComposeModal
               open={composeModal.open}
               prefill={composeModal.prefill}
+              userId={user.id}
               agents={agents}
               sendSources={sendSources}
+              mailboxes={sidebar.mailboxes}
+              accounts={sidebar.accounts}
               onClose={() => setComposeModal({ open: false, prefill: null })}
               onOpenCreateMailbox={() => sidebar.setCreateOpen(true)}
               onOpenBindMail={() => setQuickMailBindOpen(true)}
               onOpenBindAgent={() => setAgentBindModal({ open: true, editing: null })}
+              onAccountsChanged={() => { sidebar.refreshAccounts(); setMailBindingsRevision(v => v + 1); }}
               onCreateTask={boardTasks.createTask}
               onMailSent={() => { setNotice("邮件已发送"); setOutgoingRevision(v => v + 1); refreshInbox(); }}
               onTaskCreated={() => { setNotice("任务已创建"); setView("tasks"); }}

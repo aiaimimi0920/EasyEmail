@@ -74,3 +74,81 @@ test("temporary and ordinary sends share recipient quota atomically and rejected
     assert.equal(await t.h.db.prepare("SELECT SUM(recipient_count) n FROM send_recipient_charges WHERE user_id=?").bind(t.alice.id).first("n"), 3);
   } finally { await t.close(); }
 });
+
+test("session-only reuseAccountCredential requires paired server and matching login, re-seals under SMTP vault, and sends", async () => {
+  const unrelated = { id: "unrelated", label: "Unrelated SMTP", hostname: "smtp.unrelated.test", port: 465, recipients: ["*"] };
+  const t = await normalSendFixture();
+  try {
+    await t.h.restart({ SMTP_ENDPOINTS: JSON.stringify([smtpEndpoint, unrelated]) });
+    const accId = crypto.randomUUID(), accPath = `/api/v1/normal-accounts/${accId}`;
+    const created = await t.h.request(accPath, {
+      method: "PUT",
+      cookie: t.alice.cookie,
+      headers: { "idempotency-key": crypto.randomUUID() },
+      body: {
+        expectedRevision: 0,
+        emailAddress: "shared@example.test",
+        displayName: "复用凭据测试",
+        endpointId: "example",
+        username: "Alice",
+        password: SMTP_PASSWORD,
+        enabled: true,
+      },
+    });
+    assert.equal(created.status, 201, created.text);
+    const writeKey = await newKey(t.h, t.alice.cookie, { scopes: ["mail-accounts:write"] });
+    const baseReuse = { expectedRevision: 1, smtpRevision: 0, endpointId: "example", username: "Alice", enabled: true, reuseAccountCredential: true };
+
+    // API keys cannot copy IMAP credentials to SMTP
+    assert.equal((await t.h.request(`${accPath}/smtp`, {
+      method: "PUT", token: writeKey.token, headers: { "idempotency-key": crypto.randomUUID() }, body: baseReuse,
+    })).status, 400);
+
+    // Different username or password+reuseAccountCredential or disabled+reuseAccountCredential rejected
+    for (const bad of [
+      { ...baseReuse, username: "Other" },
+      { ...baseReuse, password: SMTP_PASSWORD },
+      { ...baseReuse, enabled: false },
+      { ...baseReuse, forgetCredential: true, enabled: false },
+    ]) {
+      assert.equal((await t.h.request(`${accPath}/smtp`, {
+        method: "PUT", cookie: t.alice.cookie, headers: { "idempotency-key": crypto.randomUUID() }, body: bad,
+      })).status, 400);
+    }
+
+    // Unpaired SMTP server rejected
+    const crossHost = await t.h.request(`${accPath}/smtp`, {
+      method: "PUT", cookie: t.alice.cookie, headers: { "idempotency-key": crypto.randomUUID() },
+      body: { ...baseReuse, endpointId: "unrelated" },
+    });
+    assert.equal(crossHost.status, 409);
+    assert.equal(crossHost.body.error.code, "smtp_credential_required");
+
+    // Paired session activation succeeds, re-seals under normal-smtp-v1, replays idempotently, and dispatches mail
+    const key = crypto.randomUUID();
+    const enabled = await t.h.request(`${accPath}/smtp`, {
+      method: "PUT", cookie: t.alice.cookie, headers: { "idempotency-key": key }, body: baseReuse,
+    });
+    assert.equal(enabled.status, 200, enabled.text);
+    assert.equal(enabled.body.smtp.enabled, true);
+    assert.equal(enabled.body.smtp.credentialConfigured, true);
+    assert.equal(enabled.body.smtp.current, true);
+    const replay = await t.h.request(`${accPath}/smtp`, {
+      method: "PUT", cookie: t.alice.cookie, headers: { "idempotency-key": key }, body: baseReuse,
+    });
+    assert.equal(replay.status, 200);
+    assert.equal(replay.body.replayed, true);
+
+    const imapCipher = await t.h.db.prepare("SELECT credential_cipher FROM normal_accounts WHERE id=?").bind(accId).first("credential_cipher");
+    const smtpCipher = await t.h.db.prepare("SELECT credential_cipher FROM normal_smtp_configs WHERE account_id=?").bind(accId).first("credential_cipher");
+    assert.ok(imapCipher && smtpCipher && imapCipher !== smtpCipher);
+    assert.equal(smtpCipher.includes(SMTP_PASSWORD), false);
+
+    const sent = await t.h.request(`${accPath}/send`, {
+      method: "POST", cookie: t.alice.cookie, headers: { "idempotency-key": crypto.randomUUID() }, body: mailInput,
+    });
+    assert.equal(sent.status, 201, sent.text);
+    assert.equal(sent.body.outgoing.state, "accepted");
+    assert.equal(t.messages.length, 1);
+  } finally { await t.close(); }
+});

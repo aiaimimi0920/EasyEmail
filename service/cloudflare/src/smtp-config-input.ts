@@ -43,13 +43,24 @@ export function smtpRevision(value: unknown) {
   return value as number;
 }
 export function smtpConfigInput(body: Record<string, unknown>) {
-  if (Object.keys(body).some(key => !["expectedRevision", "smtpRevision", "endpointId", "username", "password", "enabled", "forgetCredential"].includes(key))) throw new HttpError(400, "invalid_smtp_request");
+  if (Object.keys(body).some(key => !["expectedRevision", "smtpRevision", "endpointId", "username", "password", "enabled", "forgetCredential", "reuseAccountCredential"].includes(key))) throw new HttpError(400, "invalid_smtp_request");
   const expectedRevision = normalRevision(body), revision = smtpRevision(body.smtpRevision);
   const endpointId = textField(body, "endpointId", 1, 32), username = textField(body, "username", 1, 255);
   const password = body.password;
   const valid = (value: string) => !/[\x00-\x1f\x7f]/.test(value) && new TextDecoder().decode(new TextEncoder().encode(value)) === value;
   if (!valid(username) || typeof body.enabled !== "boolean" || (body.forgetCredential !== undefined && typeof body.forgetCredential !== "boolean")
+    || (body.reuseAccountCredential !== undefined && typeof body.reuseAccountCredential !== "boolean")
     || (password !== undefined && (typeof password !== "string" || !password.length || password.length > 1024 || !valid(password)))
-    || (body.forgetCredential && (body.enabled || password !== undefined))) throw new HttpError(400, "invalid_smtp_request");
-  return { expectedRevision, revision, endpointId, username, password: password as string | undefined, enabled: body.enabled, forgetCredential: body.forgetCredential === true };
+    || (body.forgetCredential && (body.enabled || password !== undefined))
+    || (body.reuseAccountCredential && (!body.enabled || body.forgetCredential || password !== undefined))) throw new HttpError(400, "invalid_smtp_request");
+  return {
+    expectedRevision,
+    revision,
+    endpointId,
+    username,
+    password: password as string | undefined,
+    enabled: body.enabled,
+    forgetCredential: body.forgetCredential === true,
+    ...(body.reuseAccountCredential === true ? { reuseAccountCredential: true as const } : {}),
+  };
 }

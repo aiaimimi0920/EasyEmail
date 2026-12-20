@@ -11,6 +11,20 @@ export interface MailSidebarSelection {
   nonce: string;
 }
 
+async function fetchAllPages<T>(basePath: string): Promise<T[]> {
+  const items: T[] = [];
+  let cursor = "";
+  const sep = basePath.includes("?") ? "&" : "?";
+  for (let page = 0; page < 20; page++) {
+    const path = `${basePath}${sep}limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+    const res = await api<Page<T>>(path);
+    items.push(...res.items);
+    if (!res.nextCursor || res.items.length === 0) break;
+    cursor = res.nextCursor;
+  }
+  return items;
+}
+
 export function useMailSidebar(userId: string | undefined, outgoingRevision: number, onInboxRefresh: () => void) {
   const [providers, setProviders] = useState<InboxProviderInfo[]>([]);
   const [mailboxes, setMailboxes] = useState<Mailbox[]>([]);
@@ -34,13 +48,14 @@ export function useMailSidebar(userId: string | undefined, outgoingRevision: num
   const bumpCatalog = useCallback(() => setCatalogRevision(value => value + 1), []);
   const refreshAccounts = useCallback(() => {
     if (!userId) return;
-    api<Page<NormalAccount>>("/normal-accounts?includeSmtp=1")
-      .then(res => setAccounts(res.items))
+    fetchAllPages<NormalAccount>("/normal-accounts?includeSmtp=1")
+      .then(items => setAccounts(items))
       .catch(() => {});
   }, [userId]);
 
   const handleMailboxCreated = useCallback((mailbox: Mailbox) => {
     setLastCreated(mailbox);
+    setMailboxes(prev => [mailbox, ...prev.filter(item => item.id !== mailbox.id)]);
     bumpCatalog();
     onInboxRefresh();
   }, [bumpCatalog, onInboxRefresh]);
@@ -52,14 +67,14 @@ export function useMailSidebar(userId: string | undefined, outgoingRevision: num
     let active = true;
     Promise.allSettled([
       api<{ items: InboxProviderInfo[] }>("/providers"),
-      api<Page<Mailbox>>("/mailboxes?limit=50"),
-      api<Page<NormalAccount>>("/normal-accounts?includeSmtp=1"),
+      fetchAllPages<Mailbox>("/mailboxes"),
+      fetchAllPages<NormalAccount>("/normal-accounts?includeSmtp=1"),
     ]).then(([providerRes, mailboxRes, accountRes]) => {
       if (!active) return;
       if (providerRes.status === "fulfilled") { setProviders(providerRes.value.items); setLoadError(""); }
       else setLoadError(errorMessage(providerRes.reason));
-      if (mailboxRes.status === "fulfilled") setMailboxes(mailboxRes.value.items);
-      if (accountRes.status === "fulfilled") setAccounts(accountRes.value.items);
+      if (mailboxRes.status === "fulfilled") setMailboxes(mailboxRes.value);
+      if (accountRes.status === "fulfilled") setAccounts(accountRes.value);
     });
     return () => { active = false; };
   }, [userId, catalogRevision]);

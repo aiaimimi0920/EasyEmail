@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage, type Page } from "./api";
 import { ExternalMailBindDialog } from "./ExternalMailBindDialog";
 import { buildExternalProviders, type WorkBuddyAccountSummary } from "./external-mail-providers";
+import type { SmtpEndpointInfo } from "./external-mail-smtp";
 import type { ImapEndpoint, NormalAccount } from "./normal-accounts";
 
 export function QuickExternalMailBind({
@@ -20,6 +21,7 @@ export function QuickExternalMailBind({
 }) {
   const [accounts, setAccounts] = useState<NormalAccount[]>([]);
   const [endpoints, setEndpoints] = useState<ImapEndpoint[] | null>(null);
+  const [smtpEndpoints, setSmtpEndpoints] = useState<SmtpEndpointInfo[]>([]);
   const [workbuddyAccounts, setWorkbuddyAccounts] = useState<WorkBuddyAccountSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -33,14 +35,17 @@ export function QuickExternalMailBind({
     setError("");
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
     Promise.allSettled([
-      api<Page<NormalAccount>>("/normal-accounts", "GET", undefined, headers, signal),
+      api<Page<NormalAccount>>("/normal-accounts?limit=100&includeSmtp=1", "GET", undefined, headers, signal),
       api<{ items: ImapEndpoint[] }>("/normal-accounts/endpoints", "GET", undefined, headers, signal),
+      api<{ items: SmtpEndpointInfo[] }>("/normal-accounts/smtp-endpoints", "GET", undefined, headers, signal),
       api<{ items: WorkBuddyAccountSummary[] }>("/workbuddy/accounts", "GET", undefined, headers, signal),
-    ]).then(([accountsRes, endpointsRes, workbuddyRes]) => {
+    ]).then(([accountsRes, endpointsRes, smtpRes, workbuddyRes]) => {
       if (controller.signal.aborted) return;
       if (accountsRes.status === "fulfilled") setAccounts(accountsRes.value.items);
       if (endpointsRes.status === "fulfilled") setEndpoints(endpointsRes.value.items);
       else setError(`读取外部邮箱服务商失败：${errorMessage(endpointsRes.reason)}`);
+      if (smtpRes.status === "fulfilled") setSmtpEndpoints(smtpRes.value.items);
+      else setSmtpEndpoints([]);
       if (workbuddyRes.status === "fulfilled") setWorkbuddyAccounts(workbuddyRes.value.items);
       else setWorkbuddyAccounts([]);
     }).finally(() => {
@@ -81,6 +86,7 @@ export function QuickExternalMailBind({
       providers={providers}
       initialProviderId={firstAvailableId}
       accounts={accounts}
+      smtpEndpoints={smtpEndpoints}
       userId={userId}
       leaving={leaving}
       onClose={onClose}

@@ -1,9 +1,13 @@
 import { Button, Dialog, Input, Notice, SegmentedControl, Select, Textarea } from "@neuro/ui";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, errorMessage } from "./api";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { api, errorMessage, type Mailbox } from "./api";
 import type { AgentService } from "./agent-services-api";
 import type { AgentSendSource } from "./agent-hub-model";
 import type { CreateBoardTaskPayload } from "./board-tasks-api";
+import { ComposeSmtpActivationBar } from "./ComposeSmtpActivationBar";
+import { useSmtpEndpoints, type SmtpConfigState } from "./external-mail-smtp";
+import { mailboxExpired } from "./mailbox-expiry";
+import type { NormalAccount } from "./normal-accounts";
 
 export type UnifiedComposeTab = "mail" | "task";
 
@@ -43,29 +47,83 @@ const SCHEDULE_PRESETS = [
 export function UnifiedComposeModal({
   open,
   prefill,
+  userId,
   agents,
   sendSources,
+  mailboxes = [],
+  accounts = [],
   onClose,
   onOpenCreateMailbox,
   onOpenBindMail,
   onOpenBindAgent,
+  onAccountsChanged,
   onCreateTask,
   onMailSent,
   onTaskCreated,
 }: {
   open: boolean;
   prefill: UnifiedComposePrefill | null;
+  userId?: string;
   agents: readonly AgentService[];
   sendSources: readonly AgentSendSource[];
+  mailboxes?: readonly Mailbox[];
+  accounts?: readonly NormalAccount[];
   onClose: () => void;
   onOpenCreateMailbox: () => void;
   onOpenBindMail: () => void;
   onOpenBindAgent: () => void;
+  onAccountsChanged?: () => void;
   onCreateTask: (payload: CreateBoardTaskPayload, idempotencyKey: string) => Promise<unknown>;
   onMailSent: () => void;
   onTaskCreated: () => void;
 }) {
   const activeAgents = agents.filter(a => a.status === "active" && a.trustLevel !== "blocked");
+  const [activatedSmtp, setActivatedSmtp] = useState<Record<string, SmtpConfigState>>({});
+
+  const effectiveSendSources = useMemo(() => {
+    const existingIds = new Set(sendSources.map(s => s.id));
+    const extras: AgentSendSource[] = [];
+    for (const acc of accounts) {
+      if (acc.deleted || !acc.enabled || existingIds.has(`normal:${acc.id}`)) continue;
+      const local = activatedSmtp[acc.id];
+      if (local && local.enabled && local.credentialConfigured && local.accountRevision === acc.revision) {
+        extras.push({
+          id: `normal:${acc.id}`,
+          kind: "normal",
+          address: acc.emailAddress,
+          label: `${acc.emailAddress}（外部 SMTP）`,
+          accountId: acc.id,
+          accountRevision: acc.revision,
+          smtpRevision: local.revision,
+        });
+      }
+    }
+    return extras.length ? [...sendSources, ...extras] : sendSources;
+  }, [sendSources, accounts, activatedSmtp]);
+
+  const pendingAccounts = useMemo(() => {
+    const readyNormalIds = new Set(effectiveSendSources.filter(s => s.kind === "normal").map(s => s.accountId));
+    return accounts.filter(acc => !acc.deleted && acc.enabled && acc.credentialConfigured && !readyNormalIds.has(acc.id));
+  }, [accounts, effectiveSendSources]);
+
+  const receiveOnlyMailboxes = useMemo(() => {
+    const readyBoxIds = new Set(effectiveSendSources.filter(s => s.kind === "platform").map(s => s.mailboxId));
+    return mailboxes.filter(
+      box => box.releasedAt === null && box.status === "active" && !box.disabled && !box.paused && !mailboxExpired(box) && !readyBoxIds.has(box.id),
+    );
+  }, [mailboxes, effectiveSendSources]);
+
+  const unverifiedAccounts = useMemo(
+    () => accounts.filter(acc => !acc.deleted && (!acc.enabled || !acc.credentialConfigured)),
+    [accounts],
+  );
+
+  const selectableIds = useMemo(
+    () => [...effectiveSendSources.map(s => s.id), ...pendingAccounts.map(a => `activate:${a.id}`)],
+    [effectiveSendSources, pendingAccounts],
+  );
+  const selectableKey = selectableIds.join(",");
+  const smtpDiscovery = useSmtpEndpoints(userId, open && pendingAccounts.length > 0);
   const [tab, setTab] = useState<UnifiedComposeTab>("mail");
   const [sourceId, setSourceId] = useState("");
   const [to, setTo] = useState("");
@@ -89,7 +147,14 @@ export function UnifiedComposeModal({
     if (!open) return;
     const nextTab = prefill?.tab ?? "mail";
     setTab(nextTab);
-    setSourceId(prefill?.sourceId && sendSources.some(s => s.id === prefill.sourceId) ? prefill.sourceId : (sendSources[0]?.id ?? ""));
+    const preferred = prefill?.sourceId;
+    const pendingPreferred = preferred?.startsWith("normal:") ? `activate:${preferred.slice(7)}` : "";
+    const initialSource = preferred && selectableIds.includes(preferred)
+      ? preferred
+      : pendingPreferred && selectableIds.includes(pendingPreferred)
+        ? pendingPreferred
+        : (selectableIds[0] ?? "");
+    setSourceId(initialSource);
     setTo(prefill?.to ?? "");
     setSubject(prefill?.subject ?? "");
     setBody(prefill?.body ?? "");
@@ -105,12 +170,53 @@ export function UnifiedComposeModal({
 
   useEffect(() => {
     if (!open) return;
-    if (!sourceId && sendSources[0]) setSourceId(sendSources[0].id);
-    if (!agentId && activeAgents[0]) setAgentId(activeAgents[0].id);
-  }, [open, sourceId, agentId, sendSources.length, activeAgents.length]);
+    if (!selectableIds.includes(sourceId)) {
+      if (sourceId.startsWith("activate:")) {
+        const promoted = `normal:${sourceId.slice(9)}`;
+        if (effectiveSendSources.some(s => s.id === promoted)) {
+          setSourceId(promoted);
+          return;
+        }
+      }
+      setSourceId(selectableIds[0] ?? "");
+    }
+    if (!activeAgents.some(a => a.id === agentId) && activeAgents[0]) setAgentId(activeAgents[0].id);
+  }, [open, sourceId, agentId, selectableKey, activeAgents.length]);
 
-  const selectedSource = sendSources.find(s => s.id === sourceId) ?? null;
+  const selectedSource = effectiveSendSources.find(s => s.id === sourceId) ?? null;
+  const activatingAccount = sourceId.startsWith("activate:")
+    ? (pendingAccounts.find(acc => acc.id === sourceId.slice(9)) ?? null)
+    : null;
   const selectedAgent = activeAgents.find(a => a.id === agentId) ?? null;
+
+  function renderSenderOptions() {
+    return (
+      <>
+        {effectiveSendSources.map(src => <option key={src.id} value={src.id}>{src.label}</option>)}
+        {pendingAccounts.map(acc => (
+          <option key={`activate:${acc.id}`} value={`activate:${acc.id}`}>
+            {`${acc.emailAddress}（外部邮箱 · 待启用发信）`}
+          </option>
+        ))}
+        {receiveOnlyMailboxes.length > 0 && (
+          <optgroup label="仅收信临时邮箱" disabled>
+            {receiveOnlyMailboxes.map(box => (
+              <option key={`ro:${box.id}`} value={`ro:${box.id}`} disabled>{`${box.address}（仅收信）`}</option>
+            ))}
+          </optgroup>
+        )}
+        {unverifiedAccounts.length > 0 && (
+          <optgroup label="待完成认证" disabled>
+            {unverifiedAccounts.map(acc => (
+              <option key={`unauth:${acc.id}`} value={`unauth:${acc.id}`} disabled>
+                {`${acc.emailAddress}（${acc.authentication === "google-oauth2" && !acc.credentialConfigured ? "待授权" : "已停用"}）`}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </>
+    );
+  }
 
   const canSubmitMail = !pending && !!selectedSource && !!to.trim() && !!subject.trim() && !!body.trim();
   const canSubmitTask = !pending && !!selectedSource && !!selectedAgent && !!taskTitle.trim() && !!taskPrompt.trim();
@@ -208,7 +314,7 @@ export function UnifiedComposeModal({
           />
         </div>
 
-        {sendSources.length === 0 && (
+        {selectableIds.length === 0 && (
           <div className="uc-callout">
             <Notice role="status" tone="warning">暂无可发信邮箱</Notice>
             <div className="uc-callout-acts">
@@ -230,8 +336,8 @@ export function UnifiedComposeModal({
             <div className="uc-grid-2">
               <label className="uc-field">
                 <span>发件邮箱</span>
-                <Select aria-label="发件邮箱" value={sourceId} onChange={e => setSourceId(e.target.value)} disabled={!sendSources.length || pending}>
-                  {sendSources.map(src => <option key={src.id} value={src.id}>{src.label}</option>)}
+                <Select aria-label="发件邮箱" value={sourceId} onChange={e => setSourceId(e.target.value)} disabled={!selectableIds.length || pending}>
+                  {renderSenderOptions()}
                 </Select>
               </label>
               <label className="uc-field">
@@ -239,6 +345,26 @@ export function UnifiedComposeModal({
                 <Input ref={toRef} aria-label="收件人" placeholder="name@example.com" value={to} onChange={e => setTo(e.target.value)} disabled={pending} />
               </label>
             </div>
+            {activatingAccount && (
+              <ComposeSmtpActivationBar
+                userId={userId}
+                account={activatingAccount}
+                pendingAccounts={pendingAccounts}
+                smtpEndpoints={smtpDiscovery.smtpEndpoints}
+                loadingEndpoints={smtpDiscovery.loading}
+                disabled={pending}
+                onActivated={items => {
+                  setActivatedSmtp(prev => {
+                    const next = { ...prev };
+                    for (const item of items) next[item.accountId] = item.smtp;
+                    return next;
+                  });
+                  const first = items.find(i => i.accountId === activatingAccount.id) ?? items[0];
+                  if (first) setSourceId(`normal:${first.accountId}`);
+                  onAccountsChanged?.();
+                }}
+              />
+            )}
             <label className="uc-field">
               <span>主题</span>
               <Input aria-label="邮件主题" placeholder="输入邮件主题" value={subject} onChange={e => setSubject(e.target.value)} disabled={pending} />
@@ -259,11 +385,31 @@ export function UnifiedComposeModal({
               </label>
               <label className="uc-field">
                 <span>发件身份</span>
-                <Select aria-label="发件身份" value={sourceId} onChange={e => setSourceId(e.target.value)} disabled={!sendSources.length || pending}>
-                  {sendSources.map(src => <option key={src.id} value={src.id}>{src.label}</option>)}
+                <Select aria-label="发件身份" value={sourceId} onChange={e => setSourceId(e.target.value)} disabled={!selectableIds.length || pending}>
+                  {renderSenderOptions()}
                 </Select>
               </label>
             </div>
+            {activatingAccount && (
+              <ComposeSmtpActivationBar
+                userId={userId}
+                account={activatingAccount}
+                pendingAccounts={pendingAccounts}
+                smtpEndpoints={smtpDiscovery.smtpEndpoints}
+                loadingEndpoints={smtpDiscovery.loading}
+                disabled={pending}
+                onActivated={items => {
+                  setActivatedSmtp(prev => {
+                    const next = { ...prev };
+                    for (const item of items) next[item.accountId] = item.smtp;
+                    return next;
+                  });
+                  const first = items.find(i => i.accountId === activatingAccount.id) ?? items[0];
+                  if (first) setSourceId(`normal:${first.accountId}`);
+                  onAccountsChanged?.();
+                }}
+              />
+            )}
             <label className="uc-field">
               <span>任务标题</span>
               <Input ref={titleRef} aria-label="任务标题" placeholder="例如：每日检查 10 个自建域名 MX 路由" value={taskTitle} onChange={e => setTaskTitle(e.target.value)} disabled={pending} />

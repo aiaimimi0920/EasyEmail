@@ -1,6 +1,12 @@
-import { Button, IconButton, Notice, Textarea } from "@neuro/ui";
+import { Button, IconButton, Notice, Select, Textarea } from "@neuro/ui";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, dateText, errorMessage, type Message } from "./api";
+import {
+  enableAccountSmtp,
+  isAccountSmtpReady,
+  matchSmtpEndpointForAccount,
+  useSmtpEndpoints,
+} from "./external-mail-smtp";
 import type { NormalAccount } from "./normal-accounts";
 import { normalMessagePath, type NormalMail, type UnifiedMessageSummary } from "./normal-inbox";
 import type { Conversation } from "./conversations-api";
@@ -99,10 +105,12 @@ export function ConversationThreadReader({
   conversation,
   memberQuery,
   revision,
+  userId,
   accounts,
   sendSources,
   onClose,
   onRefresh,
+  onAccountsChanged,
   onForwardToTask,
   onOpenTaskCode,
   onSentReply,
@@ -111,10 +119,12 @@ export function ConversationThreadReader({
   conversation: Conversation;
   memberQuery: string;
   revision: number;
+  userId?: string;
   accounts: readonly NormalAccount[];
   sendSources: readonly AgentSendSource[];
   onClose: () => void;
   onRefresh: () => void;
+  onAccountsChanged?: () => void;
   onForwardToTask: (prefill: { title: string; prompt: string; agentId?: string }) => void;
   onOpenTaskCode: (code: string) => void;
   onSentReply: () => void;
@@ -127,7 +137,9 @@ export function ConversationThreadReader({
   const [details, setDetails] = useState<Record<string, LoadedMail>>({});
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
   const [replyText, setReplyText] = useState("");
+  const [replySourceId, setReplySourceId] = useState("");
   const [sending, setSending] = useState(false);
+  const [enablingSmtp, setEnablingSmtp] = useState(false);
   const [replyError, setReplyError] = useState("");
   const replyAttemptKey = useRef<string | null>(null);
   const inFlightKeys = useRef<Set<string>>(new Set());
@@ -177,7 +189,7 @@ export function ConversationThreadReader({
     }
   }, [items, expandedKeys, details]);
 
-  const replySource = useMemo(() => {
+  const defaultReplySource = useMemo(() => {
     if (conversation.sourceKind === "normal") {
       return sendSources.find(s => s.kind === "normal" && s.accountId === conversation.accountId)
         ?? sendSources[0] ?? null;
@@ -185,6 +197,50 @@ export function ConversationThreadReader({
     return sendSources.find(s => s.kind === "platform" && s.mailboxId === conversation.mailboxId)
       ?? sendSources[0] ?? null;
   }, [conversation, sendSources]);
+
+  useEffect(() => {
+    setReplySourceId("");
+    setReplyError("");
+  }, [conversation.id]);
+
+  const replySource = useMemo(
+    () => (replySourceId ? sendSources.find(s => s.id === replySourceId) ?? defaultReplySource : defaultReplySource),
+    [replySourceId, sendSources, defaultReplySource],
+  );
+
+  const pendingThreadAccount = useMemo(() => {
+    if (conversation.sourceKind !== "normal") return null;
+    const acc = accounts.find(a => a.id === conversation.accountId);
+    if (!acc || acc.deleted || !acc.enabled || !acc.credentialConfigured || isAccountSmtpReady(acc)) return null;
+    if (sendSources.some(s => s.kind === "normal" && s.accountId === acc.id)) return null;
+    return acc;
+  }, [conversation, accounts, sendSources]);
+
+  const { smtpEndpoints } = useSmtpEndpoints(userId, Boolean(pendingThreadAccount));
+  const pairedThreadSmtp = pendingThreadAccount
+    ? matchSmtpEndpointForAccount(pendingThreadAccount, smtpEndpoints)
+    : null;
+
+  async function enableThreadAccountSmtp() {
+    if (!pendingThreadAccount || !pairedThreadSmtp || enablingSmtp) return;
+    setEnablingSmtp(true);
+    setReplyError("");
+    try {
+      await enableAccountSmtp({
+        userId,
+        account: pendingThreadAccount,
+        endpoint: pairedThreadSmtp,
+        reuseAccountCredential: pendingThreadAccount.authentication !== "google-oauth2",
+      });
+      setReplySourceId(`normal:${pendingThreadAccount.id}`);
+      onAccountsChanged?.();
+      onNotice(`已启用发信：${pendingThreadAccount.emailAddress}`);
+    } catch (failure) {
+      setReplyError(errorMessage(failure));
+    } finally {
+      setEnablingSmtp(false);
+    }
+  }
 
   const replyToAddress = useMemo(() => {
     const latestKey = `${latest.sourceKind ?? "temporary"}:${latest.id}`;
@@ -349,9 +405,34 @@ export function ConversationThreadReader({
             disabled={sending}
           />
           <div className="conv-reply-bar">
-            <span className="conv-reply-from">
-              {replySource ? `发件邮箱：${replySource.address}` : "未配置发信邮箱"}
-            </span>
+            <div className="conv-reply-select-wrap">
+              {sendSources.length > 1 ? (
+                <Select
+                  compact
+                  aria-label="回复发件邮箱"
+                  value={replySource?.id ?? ""}
+                  disabled={sending}
+                  onChange={e => setReplySourceId(e.target.value)}
+                >
+                  {sendSources.map(src => <option key={src.id} value={src.id}>{src.label}</option>)}
+                </Select>
+              ) : (
+                <span className="conv-reply-from">
+                  {replySource ? `发件邮箱：${replySource.address}` : "未配置发信邮箱"}
+                </span>
+              )}
+              {pendingThreadAccount && pairedThreadSmtp && (
+                <Button
+                  type="button"
+                  variant="quiet"
+                  compact
+                  disabled={sending || enablingSmtp}
+                  onClick={() => void enableThreadAccountSmtp()}
+                >
+                  {enablingSmtp ? "启用中…" : `启用 ${pendingThreadAccount.emailAddress} 发信`}
+                </Button>
+              )}
+            </div>
             <div className="conv-reply-btns">
               <Button type="button" variant="secondary" compact onClick={handoffToTask}>
                 转给任务委派

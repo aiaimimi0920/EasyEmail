@@ -81,6 +81,7 @@ const ConversationListRow = memo(function ConversationListRow({
 
 export function ConversationInbox({
   visible,
+  userId,
   filter,
   searchQuery,
   revision,
@@ -90,12 +91,14 @@ export function ConversationInbox({
   sendSources,
   onCountChange,
   onRefresh,
+  onAccountsChanged,
   onForwardToTask,
   onOpenTaskCode,
   onSentReply,
   onNotice,
 }: {
   visible: boolean;
+  userId?: string;
   filter: InboxScopeFilter;
   searchQuery: string;
   revision: number;
@@ -105,6 +108,7 @@ export function ConversationInbox({
   sendSources: readonly AgentSendSource[];
   onCountChange: (count: number) => void;
   onRefresh: () => void;
+  onAccountsChanged?: () => void;
   onForwardToTask: (prefill: { title: string; prompt: string; agentId?: string }) => void;
   onOpenTaskCode: (code: string) => void;
   onSentReply: () => void;
@@ -262,10 +266,12 @@ export function ConversationInbox({
             conversation={selected}
             memberQuery={conversationMemberQuery(selected, query)}
             revision={revision}
+            userId={userId}
             accounts={accounts}
             sendSources={sendSources}
             onClose={() => setSelected(null)}
             onRefresh={onRefresh}
+            onAccountsChanged={onAccountsChanged}
             onForwardToTask={onForwardToTask}
             onOpenTaskCode={onOpenTaskCode}
             onSentReply={onSentReply}
