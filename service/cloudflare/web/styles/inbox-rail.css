@@ -40,18 +40,19 @@
 
 .ee-ui .inbox-rail-nav {
   width: 100%;
-  min-height: 30px;
-  height: 30px;
+  min-height: 32px;
+  height: 32px;
   padding: 0 8px;
   justify-content: flex-start;
   gap: 8px;
-  border-radius: 4px;
+  border-radius: 7px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--n-muted);
-  font-size: .78125rem;
+  font-size: .75rem;
   font-weight: 500;
   position: relative;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
 .ee-ui .inbox-rail-nav .n-button-label {
@@ -60,18 +61,23 @@
   gap: 8px;
 }
 
-.ee-ui .inbox-rail-nav:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--n-text) 4%, transparent);
+.ee-ui .inbox-rail-nav:hover:not(:disabled):not([aria-current="page"]):not([aria-current="true"]) {
+  background: var(--n-hover);
   color: var(--n-text);
 }
 
 .ee-ui .inbox-rail-nav[aria-current="page"],
 .ee-ui .inbox-rail-nav[aria-current="true"] {
-  background: var(--n-signal-soft);
-  border-color: var(--n-signal-line);
+  background: var(--n-control);
+  border-color: var(--n-line);
   color: var(--n-text);
   font-weight: 600;
-  box-shadow: inset 2px 0 0 var(--n-signal);
+  box-shadow: inset 3px 0 0 var(--n-signal);
+}
+
+.ee-ui .inbox-rail-nav[aria-current="page"] svg,
+.ee-ui .inbox-rail-nav[aria-current="true"] svg {
+  color: var(--n-signal);
 }
 
 .inbox-rail-label {
@@ -97,28 +103,28 @@
   align-items: center;
   gap: 2px;
   padding: 0 3px 0 0;
-  border-radius: 4px;
+  border-radius: 7px;
   border: 1px solid transparent;
   position: relative;
   min-width: 0;
-  transition: background .12s ease, border-color .12s ease;
+  transition: background-color 120ms ease, border-color 120ms ease;
 }
 
 .inbox-mbox-row:hover {
-  background: color-mix(in srgb, var(--n-text) 4%, transparent);
+  background: var(--n-hover);
 }
 
 .inbox-mbox-row[data-active="true"] {
-  background: var(--n-signal-soft);
-  border-color: var(--n-signal-line);
-  box-shadow: inset 2px 0 0 var(--n-signal);
+  background: var(--n-control);
+  border-color: var(--n-line);
+  box-shadow: inset 3px 0 0 var(--n-signal);
 }
 
 .ee-ui .inbox-mbox-pick {
   flex: 1;
   min-width: 0;
-  min-height: 30px;
-  height: 30px;
+  min-height: 31px;
+  height: 31px;
   padding: 0 4px 0 8px;
   justify-content: flex-start;
   border: 0;

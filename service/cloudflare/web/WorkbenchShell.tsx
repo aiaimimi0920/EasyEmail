@@ -2,7 +2,7 @@ import { Button, ButtonLink, Dialog, Icon, IconButton, NavigationItem } from "@n
 import { useEffect, useState, type ReactNode } from "react";
 import { RailIcon } from "../../../apps/desktop/src/components/AppIcons";
 import { BrandIcon } from "./BrandIcon";
-import { AccountIdentityBar, accountDisplayName } from "./AccountIdentityBar";
+import { accountDisplayName } from "./AccountIdentityBar";
 import type { User } from "./api";
 
 function useCompactRail() {
@@ -23,35 +23,15 @@ function useCompactRail() {
 }
 
 const menus = [
-  { title: "邮件", items: [
-    { id: "contacts", label: "联系人", icon: "grid" },
-    { id: "subscriptions", label: "订阅邮件", icon: "newsletters" },
-    { id: "rules", label: "收件规则", icon: "queue" },
-  ] },
-  { title: "设置", items: [
-    { id: "normal", label: "普通邮箱", icon: "all-mail" },
-    { id: "ai-settings", label: "AI 与翻译设置", icon: "setup" },
-    { id: "keys", label: "API Key", icon: "setup" },
-    { id: "security", label: "账户", icon: "setup" },
-    { id: "admin", label: "平台管理", icon: "grid" },
-  ] },
   { title: "自动化", items: [
     { id: "agent-tasks", label: "Agent 任务", icon: "queue" },
     { id: "agent-threads", label: "Agent 线程", icon: "drafts" },
     { id: "agents", label: "Agent 服务", icon: "agent" },
-    { id: "agent-accounts", label: "Agent 邮箱", icon: "mail" },
-    { id: "workbuddy", label: "WorkBuddy 邮箱", icon: "agent" },
   ] },
 ] as const;
 
 const symbols: Record<string, string> = {
-  contacts: "M6 4H4v16h16V4H6zm-3 4h3m-3 4h3m-3 4h3 M16 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0zm-8 7c1-4 9-4 10 0",
-  rules: "M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11 M8 4h4v4H8z M13 10h4v4h-4z M6 16h4v4H6z",
   "agent-threads": "M3 4h14v11H9l-5 4v-4H3z M20 9h1v10h-2v2l-4-2h-4 M7 8h6m-6 3h4",
-  "ai-settings": "M10 3c1 6 2 7 8 8-6 1-7 2-8 9-1-7-2-8-8-9 6-1 7-2 8-8z M19 2v5m-2.5-2.5h5M19 16v5m-2.5-2.5h5",
-  keys: "M15 13a6 6 0 1 0-5-5L2 16v5h5v-3h3v-3l2-2z M16 7h.1",
-  security: "M12 2 4 5v6c0 6 5 9 8 11 3-2 8-5 8-11V5z M8.5 12l2.5 2.5 5-6",
-  workbuddy: "M3 7h18v13H3z M8 7V4h8v3 M3 11q9 5 18 0 M12 12v4",
 };
 
 type Entry = (typeof menus)[number]["items"][number];
@@ -97,9 +77,12 @@ export function WorkbenchShell({
   const [more, setMore] = useState(false);
   const compactRail = useCompactRail();
   const group = menus.find(menu => menu.items.some(item => item.id === view));
-  const moreActive = !!group && view !== "security";
+  const moreActive = !!group;
   const current = group?.items.find(item => item.id === view);
-  const title = view === "inbox" ? "聚合收件箱" : current?.label ?? "NeuroMail";
+  const title = view === "inbox" ? "聚合收件箱"
+    : view === "settings" ? "设置"
+    : view === "security" ? "账户"
+    : current?.label ?? "NeuroMail";
   const name = accountDisplayName(user, naccount);
   const avatarLetter = Array.from(name)[0]?.toUpperCase() || "@";
 
@@ -179,35 +162,50 @@ export function WorkbenchShell({
             {(!compactRail || drawerOpen) && sidebarNav}
           </div>
 
-          <Dialog
-            title="更多功能"
-            open={more}
-            onOpenChange={setMore}
-            className="mail-tools-dialog"
-            trigger={
-              <NavigationItem
-                className="rail-footer-more"
-                active={moreActive}
-                aria-label="更多"
-                title={moreActive ? title : "更多功能"}
-              >
-                <Icon name="more" /><span>更多</span>
-              </NavigationItem>
-            }
-          >
-            <div className="mail-tools">
-              {menus.map(menu => (
-                <section key={menu.title}>
-                  <h3>{menu.title}</h3>
-                  {menu.items.filter(item => item.id !== "admin" || user.isAdmin).map(item => (
-                    <NavigationItem key={item.id} className="rail-option" active={item.id === view} onClick={() => navigate(item.id)}>
-                      <EntryIcon item={item} />{item.label}
-                    </NavigationItem>
-                  ))}
-                </section>
-              ))}
-            </div>
-          </Dialog>
+          <div className="rail-footer-stack">
+            <NavigationItem
+              type="button"
+              className="rail-footer-item rail-footer-settings"
+              active={view === "settings"}
+              aria-label="设置"
+              title="设置"
+              onClick={() => navigate("settings")}
+            >
+              <span className="rail-footer-icon" aria-hidden="true"><RailIcon kind="setup" /></span>
+              <span className="rail-footer-label">设置</span>
+            </NavigationItem>
+
+            <Dialog
+              title="更多功能"
+              open={more}
+              onOpenChange={setMore}
+              className="mail-tools-dialog"
+              trigger={
+                <NavigationItem
+                  className="rail-footer-item rail-footer-more"
+                  active={moreActive}
+                  aria-label="更多"
+                  title={moreActive ? title : "更多功能"}
+                >
+                  <span className="rail-footer-icon" aria-hidden="true"><Icon name="more" /></span>
+                  <span className="rail-footer-label">更多</span>
+                </NavigationItem>
+              }
+            >
+              <div className="mail-tools">
+                {menus.map(menu => (
+                  <section key={menu.title}>
+                    <h3>{menu.title}</h3>
+                    {menu.items.map(item => (
+                      <NavigationItem key={item.id} className="rail-option" active={item.id === view} onClick={() => navigate(item.id)}>
+                        <EntryIcon item={item} />{item.label}
+                      </NavigationItem>
+                    ))}
+                  </section>
+                ))}
+              </div>
+            </Dialog>
+          </div>
         </nav>
 
         <div className="workbench-account">
@@ -223,6 +221,7 @@ export function WorkbenchShell({
             onClick={() => navigate("security")}
           >
             <span className="account-avatar" aria-hidden="true">{avatarLetter}</span>
+            <span className="account-trigger-name" aria-hidden="true">{name}</span>
           </Button>
         </div>
       </aside>
@@ -245,7 +244,6 @@ export function WorkbenchShell({
           </header>
         )}
         <div id="workspace-content" className="workbench-content" tabIndex={-1}>
-          {view === "normal" && <AccountIdentityBar user={user} naccount={naccount} onSecurity={() => navigate("security")} onLogout={onLogout} />}
           {children}
         </div>
       </section>

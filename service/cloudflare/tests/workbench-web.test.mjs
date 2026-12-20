@@ -91,7 +91,7 @@ test('Web workbench: real owned cache, split reading, scoped settings, retained 
     await composeDock.getByLabel('纯文本正文', { exact: true }).fill('Never send this UI test draft.');
     await composeDock.getByRole('button', { name: '关闭写信窗口', exact: true }).click();
     await composeDock.waitFor({ state: 'hidden' });
-    await navigateWorkbench(page, "联系人");
+    await navigateWorkbench(page, "Agent 任务");
     await page.getByRole('button', { name: '写信', exact: true }).click();
     await composeDock.waitFor();
     assert.equal(await composeDock.getByLabel('邮件主题', { exact: true }).inputValue(), 'Retained local workbench draft');

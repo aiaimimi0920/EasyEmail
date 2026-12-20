@@ -1,7 +1,6 @@
 import { Button, NeuroProvider, Notice } from '@neuro/ui';
 import { StrictMode, useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { ApiKeys } from "./ApiKeys";
 import { Authentication } from "./Authentication";
 import { api, ApiError, errorMessage, type ApiKey, type Compose, type ComposeRequest, type Page, type User } from "./api";
 import { AggregateInbox } from "./AggregateInbox";
@@ -10,15 +9,9 @@ import { InboxMailboxRail } from "./InboxMailboxRail";
 import { useMailSidebar } from "./useMailSidebar";
 import type { ComposeDockMode } from "./ComposeDock";
 import type { DraftOpenIntent } from "./InboxOutgoingDetail";
-import { Administration } from "./Administration";
-import { RetentionPanel } from "./RetentionPanel";
 import { AccountIdentityBar } from "./AccountIdentityBar";
-import { MailDataControls } from "./MailDataControls";
 import { ExternalMailBindings } from "./ExternalMailBindings";
 import { SecurityPrivacyFooter } from "./SecurityPrivacyFooter";
-import { AccountAdministration } from "./AccountAdministration";
-import { Contacts } from "./Contacts";
-import { Subscriptions } from "./Subscriptions";
 import { NormalAccounts } from "./NormalAccounts";
 import { NormalOrganizationProvider } from "./NormalOrganization";
 import { OrganizationGateProvider } from "./OrganizationGate";
@@ -27,7 +20,6 @@ import { NormalReplyProvider } from "./NormalReply";
 import { completeGoogleReturn, discardGoogleReturn, hasGoogleReturn } from "./google-oauth-return";
 import { completeNaccountReturn, discardNaccountReturn, hasNaccountReturn, type AuthConfig } from "./naccount-auth";
 import { AgentServices } from "./AgentServices";
-import { AgentAccounts } from "./AgentAccounts";
 import { AgentTasks } from "./AgentTasks";
 import { AgentThreads } from "./AgentThreads";
 import { NormalRemoteFlagsProvider } from "./NormalRemoteFlags";
@@ -36,9 +28,7 @@ import { WorkbenchShell } from "./WorkbenchShell";
 import { ConfirmationProvider } from "./Confirmation";
 import { pinSession, retireSession, sessionFailure, sessionRetired, subscribeSession, watchSession } from "./session-transport";
 import { DraftExitContext, useDraftExit } from "./draft-exit";
-import { AiSettingsPanel } from "./AiSettingsPanel";
-import { WorkBuddyPanel } from "./WorkBuddyPanel";
-import { InboxRulesPanel } from "./InboxRulesPanel";
+import { SettingsWorkspace, type SettingsTab } from "./SettingsWorkspace";
 import '@neuro/ui/styles.css';
 import "./app.css";
 
@@ -62,6 +52,7 @@ function App() {
   const [notice, setNotice] = useState("");
   const [keys, setKeys] = useState<Page<ApiKey> | null>(null);
   const [view, setView] = useState("inbox");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("ai");
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeMode, setComposeMode] = useState<ComposeDockMode>("docked");
   const [composeRequest, setComposeRequest] = useState<ComposeRequest | null>(null);
@@ -69,10 +60,8 @@ function App() {
   const [inboxRevision, setInboxRevision] = useState(0);
   const [outgoingRevision, setOutgoingRevision] = useState(0);
   const [authorizedId, setAuthorizedId] = useState<string>();
-  const [authorizedAgentId, setAuthorizedAgentId] = useState<string>();
   const sidebar = useMailSidebar(user?.id, outgoingRevision, () => setInboxRevision(value => value + 1));
   const openComposeDock = () => {
-    if (view === "normal") setView("inbox");
     setComposeOpen(true);
     setComposeMode(prev => (prev === "minimized" ? "docked" : prev));
   };
@@ -133,8 +122,7 @@ function App() {
         setUser(response.user);
         if (hasGoogleReturn()) {
           try { const result = await completeGoogleReturn(response.user.id); if (active) {
-            if (result.account.scope === "agent") { setAuthorizedAgentId(result.account.id); setView("agent-accounts"); }
-            else { setAuthorizedId(result.account.id); setView("normal"); }
+            if (result.account.scope !== "agent") { setAuthorizedId(result.account.id); setView("security"); }
             setNotice("Google 邮箱授权已保存；SMTP 发信仍须单独启用");
           } } catch (failure) { if (active) setError(errorMessage(failure)); }
         }
@@ -171,13 +159,13 @@ function App() {
     setError("");
     setNotice(message);
     setView("inbox");
+    setSettingsTab("ai");
     setComposeOpen(false);
     setComposeMode("docked");
     setComposeRequest(null);
     setOpenDraft(null);
     sidebar.reset();
     setAuthorizedId(undefined);
-    setAuthorizedAgentId(undefined);
   }
 
   async function logout() {
@@ -230,14 +218,14 @@ function App() {
         onCloseDrawer={() => sidebar.setDrawerOpen(false)}
       />
     }
-    onNavigate={next => { if (next === "normal") setComposeOpen(false); setView(next); }}
+    onNavigate={setView}
     leaving={exit.leaving}
     onLogout={() => void exit.leave(logout)}
   >
     {notices}<OrganizationGateProvider key={user.id}>
       <MixedOrganizationProvider><NormalOrganizationProvider><NormalRemoteFlagsProvider><NormalRemoteMutationsProvider><NormalReplyProvider view={view} onOpen={() => { if (view !== "inbox") setView("inbox"); setComposeOpen(true); setComposeMode("docked"); }}>
       <DraftExitContext.Provider value={exit.edits}>
-      <NormalAccounts key={`normal:${user.id}`} visible={view === "normal"} authorizedId={authorizedId}
+      <NormalAccounts key={`normal:${user.id}`} visible={false} authorizedId={authorizedId}
         composeVisible={composeOpen} composeMode={composeMode} onComposeModeChange={setComposeMode}
         onComposeClose={() => setComposeOpen(false)} onOpenCompose={openComposeDock}
         composeRequest={composeRequest} openDraft={openDraft}
@@ -265,18 +253,18 @@ function App() {
         onEditDraft={editDraft}
         onOutgoingChanged={() => { sidebar.bumpCatalog(); setOutgoingRevision(value => value + 1); }}
       /></div>
-      <div hidden={view !== "contacts"}><Contacts key={user.id} visible={view === "contacts"} /></div>
-      <div hidden={view !== "subscriptions"}><Subscriptions key={user.id} visible={view === "subscriptions"} onCompose={compose} /></div>
       <div hidden={view !== "agents"}><AgentServices key={user.id} visible={view === "agents"} /></div>
-      <AgentAccounts key={`agent-accounts:${user.id}`} visible={view === "agent-accounts"} authorizedId={authorizedAgentId} />
       <AgentTasks key={`agent-tasks:${user.id}`} visible={view === "agent-tasks"} />
       <AgentThreads key={`agent-threads:${user.id}`} visible={view === "agent-threads"} />
-      {view === "rules" && <InboxRulesPanel key={`rules:${user.id}`} />}
-      {view === "workbuddy" && <WorkBuddyPanel key={`wb:${user.id}`} />}
-      {view === "ai-settings" && <AiSettingsPanel key={`ai:${user.id}`} />}
-      {view === "admin" && user.isAdmin && <Administration key={`providers:${user.id}`} />}
-      {view === "admin" && user.isAdmin && <AccountAdministration key={`accounts:${user.id}`} userId={user.id} onSignedOut={signedOut} />}
-      {user.isAdmin && <div hidden={view !== "admin"}><RetentionPanel key={user.id} visible={view === "admin"} /></div>}
+      {view === "settings" && (
+        <SettingsWorkspace
+          key={`settings:${user.id}`}
+          tab={settingsTab}
+          onTabChange={setSettingsTab}
+          keys={keys}
+          onKeysChange={setKeys}
+        />
+      )}
       {view === "security" && (
         <section className="security-workspace" aria-label="账户">
           <AccountIdentityBar
@@ -288,8 +276,6 @@ function App() {
           <SecurityPrivacyFooter key={`privacy:${user.id}`} userId={user.id} leaving={exit.leaving} />
         </section>
       )}
-      {view === "admin" && user.isAdmin && <MailDataControls key={`requests:${user.id}`} userId={user.id} leaving={exit.leaving} admin />}
-      <div hidden={view !== "keys"}>{keys && <ApiKeys initial={keys} />}</div>
       {sidebar.createOpen && (
         <CreateMailboxDialog
           creation={sidebar.creation}

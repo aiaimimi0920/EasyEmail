@@ -5,7 +5,7 @@
   background: var(--n-panel); padding: clamp(18px, 2vw, 28px);
 }
 .workbench-content .card > h2 { font-size: 1.0625rem; letter-spacing: -.01em; }
-.workbench-content :is(.ai-settings, .rule-settings, .security-settings, .key-settings, .password-settings, .compose-editor) > h2,
+.workbench-content :is(.rule-settings, .security-settings, .password-settings, .compose-editor) > h2,
 [data-view="workbuddy"] .card > h2, [data-view="agent-threads"] .card > h2 {
   padding-bottom: 12px; border-bottom: 1px solid var(--quiet-line); margin-bottom: 16px;
 }
@@ -70,7 +70,7 @@
 .task-editor textarea { min-height: 184px; }
 .rule-settings > form:not(.row) { gap: 16px; }
 .rule-settings > form:not(.row) .row { margin-top: 0; align-items: center; }
-.workbench-content :is(.ai-settings, .rule-settings, .security-settings, .key-settings, .password-settings),
+.workbench-content :is(.rule-settings, .security-settings, .password-settings),
 [data-view="agent-threads"] .workbench-content > .card,
 [data-view="workbuddy"] .workbench-content > .card {
   max-width: 1010px;

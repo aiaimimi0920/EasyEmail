@@ -2,7 +2,7 @@
 .account-vault {
   min-width: 0;
   border: 1px solid var(--n-line);
-  border-radius: var(--n-radius-panel, 8px);
+  border-radius: 12px;
 }
 .account-identity-bar {
   display: flex;
@@ -10,10 +10,10 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 0 0 16px;
+  margin: 0 0 14px;
   padding: 12px 16px;
   background: var(--n-panel);
-  box-shadow: var(--n-shadow);
+  box-shadow: none;
 }
 .account-identity-person {
   display: flex;

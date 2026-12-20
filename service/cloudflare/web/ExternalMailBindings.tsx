@@ -101,6 +101,12 @@ export function ExternalMailBindings({
   }
 
   useEffect(() => {
+    if (!leaving) return;
+    controllerRef.current?.abort();
+    controllerRef.current = null;
+  }, [leaving]);
+
+  useEffect(() => {
     alive.current = true;
     void load();
     return () => {

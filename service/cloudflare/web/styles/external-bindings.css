@@ -1,17 +1,17 @@
 [data-view="security"] .workbench-content > .n-notice {
-  max-width: 780px;
+  max-width: 860px;
   margin: 0 auto 14px;
 }
 
 .security-workspace {
   display: grid;
-  gap: 16px;
-  max-width: 780px;
+  gap: 14px;
+  max-width: 860px;
   margin-inline: auto;
 }
 
 .security-workspace > .account-identity-bar { margin: 0; }
-.security-workspace > .card { width: 100%; max-width: none; margin: 0; padding: clamp(18px, 2.4vw, 28px); }
+.security-workspace > .card { width: 100%; max-width: none; margin: 0; border-radius: 12px; box-shadow: none; padding: clamp(16px, 2vw, 22px); }
 
 .security-privacy-footer {
   display: flex;

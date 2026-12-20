@@ -68,7 +68,7 @@ test("Chrome: service CRUD, explicit trust confirmation, conflict preservation, 
     const token = await page.getByTestId("new-key").textContent(); expect(await h.request("/api/v1/agent-services", { token, origin: null }));
     expect(await h.request("/api/v1/mailboxes", { token, origin: null }), 403);
     await page.reload(); await navigateWorkbench(page, "Agent 服务"); await button(page, "编辑服务 同地址新服务").waitFor();
-    await signOutFromMenu(page); await login(page, h, bob); await loaded(page, 0);
+    await signOutFromMenu(page); await button(page, "登录").waitFor(); await login(page, h, bob); await loaded(page, 0);
     assert.equal(await field(page, "服务邮箱").inputValue(), "");
     await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(h.directory, "agent-services-mobile.png"), fullPage: true });

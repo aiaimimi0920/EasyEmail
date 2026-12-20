@@ -7,8 +7,12 @@ import { providerFixture } from './provider-fixture.mjs';
 import { navigateWorkbench, openTools } from './workbench-navigation-driver.mjs';
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-const views = ['聚合收件箱', '联系人', '订阅邮件', '收件规则', '普通邮箱',
-  'Agent 服务', 'Agent 邮箱', 'Agent 任务', 'Agent 线程', 'WorkBuddy 邮箱', 'AI 与翻译设置', 'API Key', '账户', '平台管理'];
+const views = ['聚合收件箱', '设置', 'Agent 服务', 'Agent 任务', 'Agent 线程', '账户'];
+const moreItems = ['Agent 服务', 'Agent 任务', 'Agent 线程'];
+const removedMoreItems = [
+  '订阅邮件', '收件规则', '联系人', '普通邮箱', '账户', '平台管理',
+  'AI 与翻译设置', 'API Key', 'Agent 邮箱', 'WorkBuddy 邮箱',
+];
 
 test('Workbench: responsive sections and keyboard accessible account menu for long identities', { timeout: 180000 }, async () => {
   const fixture = await providerFixture();
@@ -34,7 +38,7 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
     const nav = page.getByRole('navigation', { name: '邮件工作台' });
     await nav.waitFor();
     const trigger = button(page.locator('.workbench-account'), '账户');
-    const primary = ['聚合收件箱'];
+    const primary = ['聚合收件箱', '设置'];
     assert.equal(await button(nav, '聚合收件箱').getAttribute('aria-current'), 'page');
     await button(nav, '已加星标').waitFor();
     await button(nav, '草稿箱').waitFor();
@@ -57,7 +61,10 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
     await button(nav, '更多').press('Enter');
     const tools = page.getByRole('dialog', { name: '更多功能' });
     await tools.waitFor();
-    for (const name of views.filter(value => !primary.includes(value))) await button(tools, name).waitFor();
+    for (const name of moreItems) await button(tools, name).waitFor();
+    for (const removed of removedMoreItems) {
+      assert.equal(await button(tools, removed).count(), 0, `${removed} must be removed from More dialog`);
+    }
     await shot('rail-tools');
     await page.keyboard.press('Escape');
     await tools.waitFor({ state: 'hidden' });
@@ -76,9 +83,22 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
           assert.equal(await button(nav, selected).getAttribute('aria-current'), 'page');
           assert.equal(await nav.locator('[aria-current="page"]').count(), 1);
         }
+        if (name === '设置') {
+          const settingsRegion = page.getByRole('region', { name: '设置', exact: true });
+          await settingsRegion.waitFor();
+          const aiTab = settingsRegion.getByRole('tab', { name: 'AI 与翻译设置', exact: true });
+          const keysTab = settingsRegion.getByRole('tab', { name: 'API Key', exact: true });
+          await aiTab.waitFor();
+          await keysTab.waitFor();
+          await aiTab.click();
+          await settingsRegion.getByRole('heading', { name: 'AI 与翻译设置', exact: true }).waitFor();
+          await keysTab.click();
+          await settingsRegion.getByRole('heading', { name: 'API Key', exact: true }).waitFor();
+          await aiTab.click();
+        }
         await page.locator('#workspace-content h2:visible').first().waitFor();
         const admin = page.getByRole('region', { name: '平台管理', exact: true });
-        assert.equal(await admin.count(), name === '平台管理' ? 1 : 0, name + ' must not retain an orphan admin panel');
+        assert.equal(await admin.count(), 0, name + ' must not retain an orphan admin panel');
         if (name === '聚合收件箱') {
           const entry = button(page, '写信');
           await entry.hover();

@@ -10,6 +10,19 @@ export async function openTools(page) {
 }
 
 export async function navigateWorkbench(page, name) {
+  if (name === "设置") {
+    await rail(page).getByRole("button", { name: "设置", exact: true }).click();
+    return;
+  }
+  if (name === "AI 与翻译设置" || name === "API Key") {
+    await rail(page).getByRole("button", { name: "设置", exact: true }).click();
+    await page.getByRole("tab", { name, exact: true }).click();
+    return;
+  }
+  if (name === "账户") {
+    await page.locator(".workbench-account").getByRole("button", { name: "账户", exact: true }).click();
+    return;
+  }
   const tools = await openTools(page);
   await tools.getByRole("button", { name, exact: true }).click();
   await tools.waitFor({ state: "hidden" });
