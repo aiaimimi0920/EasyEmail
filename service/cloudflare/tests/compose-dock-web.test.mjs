@@ -78,7 +78,17 @@ test("Chrome: unified FAB compose modal (mail + task), inline conversation reply
     await field(modal, "邮件正文").fill("请查收最新排期。");
     await button(modal, "发送邮件").click();
     await modal.waitFor({ state: "hidden" });
+    await page.getByText("邮件已发送", { exact: true }).waitFor();
     assert.equal(sendCalls(f).length, 2);
+
+    // Regression: sending mail & showing toast must never push down or halve .conv-inbox-grid height
+    const [topbarBox, inboxBox] = await Promise.all([
+      page.locator(".workbench-topbar").boundingBox(),
+      page.locator(".conv-inbox-grid").boundingBox(),
+    ]);
+    assert.ok(topbarBox && inboxBox, "Topbar and inbox grid must be visible");
+    assert.ok(inboxBox.y <= topbarBox.y + topbarBox.height + 2, `Expected inbox flush below topbar, got y=${inboxBox.y}`);
+    assert.ok(inboxBox.height >= 900 - topbarBox.height - 2, `Expected full viewport height inbox, got height=${inboxBox.height}`);
 
     // 3. Switch to Tasks -> click 发信 FAB -> create & dispatch a task to Meta Muse Ops
     await navigateWorkbench(page, "任务");

@@ -5,6 +5,8 @@
 
 ## 当前入口与边界
 
+1.0.65 修复发信后收件箱工作区出现上半屏空白排版错乱的问题：移除 `[data-view="inbox"] .workbench-content > div:not([hidden])` 通配选择器对 `.workbench-notices` 的误命中（避免通知容器被赋予 `flex: 1` 平分半屏高度），为收件箱挂载容器指定独立类名 `.workbench-inbox-stage`；将「邮件已发送」「回复已发送」「任务已创建」等瞬时操作状态统一改用 `@neuro/ui` 标准 `ToastViewport` 悬浮吐司（零布局位移、自动收起与点击关闭），同时将持久错误横幅移入 `WorkbenchShell` 顶栏下方的固定高度 `banner` 槽位并提供关闭按钮。仅更新网页交互、样式与回归测试，无新增 D1 迁移或部署配置变更。
+
 1.0.64 为生产实例 `easyemail-main` 解除自建平台邮箱（`self` 10 个域名）发信的初始 2 地址白名单限制（`recipient_not_allowed`）：在绑定完整实例配置摘要的 `gmail_receive_policy` 下，将 `easyemail-main-email` 的 `SEND_MAIL` Worker 绑定升级为无 `allowed_destination_addresses` 限制的原发绑定，并将 `easyemail-main-platform` 的 `self.sendRecipients` 升级为 `["*"]`（升级前预检精确兼容 `< 1.0.64` 既有受限绑定，发布后精确读回无限制绑定；隔离与预览实例保持不启用外部发信）；同时在发信弹窗、会话内联回复与任务派发中严格校验 `outgoing.state === "accepted"` 并精确分类回显上游发信拒绝原因，杜绝拒收/未知回执被误报为发送成功。无新增 D1 迁移。
 
 1.0.63 修复已添加外部邮箱与多分页平台邮箱在「发件邮箱」中无法选择的问题：在发信弹窗、任务派发身份选择器、会话内联回复及账户「外部邮箱认证」中完整列出全部已绑定外部邮箱并支持单点/批量一键启用 SMTP 发信（后端 `PUT /api/v1/normal-accounts/:id/smtp` 新增仅限登录会话且绑定同源配对服务器的 `reuseAccountCredential` 凭据重加密复用，拒绝 API Key 与异源服务器调用）；密码/授权码绑定外部邮箱时默认同步启用配对 SMTP；工作台邮箱与外部账号列表升级为 `limit=100` 自动跟随 `nextCursor` 全量拉取，并在创建平台邮箱及完成 Google OAuth 回调后即时刷新发件源。无新增 D1 迁移或部署配置变更。

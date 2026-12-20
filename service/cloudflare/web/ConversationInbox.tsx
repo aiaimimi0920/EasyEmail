@@ -96,6 +96,7 @@ export function ConversationInbox({
   onOpenTaskCode,
   onSentReply,
   onNotice,
+  onError,
 }: {
   visible: boolean;
   userId?: string;
@@ -113,6 +114,7 @@ export function ConversationInbox({
   onOpenTaskCode: (code: string) => void;
   onSentReply: () => void;
   onNotice: (msg: string) => void;
+  onError?: (msg: string) => void;
 }) {
   const [selected, setSelected] = useState<Conversation | null>(null);
   const [debouncedQuery, setDebouncedQuery] = useState(searchQuery);
@@ -206,7 +208,7 @@ export function ConversationInbox({
       onNotice(res.sync?.inserted ? `${box.address} 新增 ${res.sync.inserted} 封邮件` : `${box.address} 已是最新`);
       onRefresh();
     } catch (failure) {
-      onNotice(errorMessage(failure));
+      (onError ?? onNotice)(errorMessage(failure));
     }
   }
 

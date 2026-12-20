@@ -1,5 +1,5 @@
-import { Button, NeuroProvider, Notice } from "@neuro/ui";
-import { lazy, StrictMode, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Button, Icon, IconButton, NeuroProvider, Notice, ToastViewport, type ToastEntry, type ToastInput } from "@neuro/ui";
+import { lazy, StrictMode, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { Authentication } from "./Authentication";
 import { api, ApiError, errorMessage, type ApiKey, type Compose, type Page, type User } from "./api";
@@ -53,7 +53,17 @@ function App() {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
+  const [toasts, setToasts] = useState<ToastEntry[]>([]);
+  const nextToastId = useRef(0);
+  const pushToast = useCallback((message: string, tone: ToastInput["tone"] = "success", duration?: number) => {
+    if (!message) return;
+    const id = ++nextToastId.current;
+    setToasts(current => [...current.slice(-2), { id, message, tone, duration }]);
+  }, []);
+  const dismissToast = useCallback((id: number) => {
+    setToasts(current => current.filter(entry => entry.id !== id));
+  }, []);
   const [keys, setKeys] = useState<Page<ApiKey> | null>(null);
   const [view, setView] = useState<"inbox" | "tasks" | "settings" | "security">("inbox");
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("ai");
@@ -177,7 +187,7 @@ function App() {
               if (result.account.scope !== "agent") setView("security");
               sidebar.bumpCatalog();
               setMailBindingsRevision(v => v + 1);
-              setNotice("Google 邮箱授权已保存；SMTP 发信仍须单独启用");
+              pushToast("Google 邮箱授权已保存；SMTP 发信仍须单独启用", "info", 6000);
             }
           } catch (failure) { if (active) setError(errorMessage(failure)); }
         }
@@ -215,7 +225,8 @@ function App() {
     setKeys(null);
     setAgents([]);
     setError("");
-    setNotice(message);
+    setAuthNotice(message);
+    setToasts([]);
     setView("inbox");
     setSettingsTab("ai");
     setInboxFilter({ kind: "all" });
@@ -249,18 +260,16 @@ function App() {
       </main>
     );
   }
-  const notices = (error || notice) ? (
-    <div className="workbench-notices">
-      {error && <Notice role="alert" tone="danger">{error}</Notice>}
-      {notice && <Notice role="status" tone="info">{notice}</Notice>}
-    </div>
-  ) : null;
-
   if (!user) {
     return (
       <main className="auth-page">
-        {notices}
-        <Authentication authConfig={authConfig} onAuthenticated={next => { setError(""); setNotice(""); setUser(next); }} />
+        {(error || authNotice) && (
+          <div className="workbench-notices">
+            {error && <Notice role="alert" tone="danger">{error}</Notice>}
+            {authNotice && <Notice role="status" tone="info">{authNotice}</Notice>}
+          </div>
+        )}
+        <Authentication authConfig={authConfig} onAuthenticated={next => { setError(""); setAuthNotice(""); setToasts([]); setUser(next); }} />
       </main>
     );
   }
@@ -279,7 +288,7 @@ function App() {
       onOpenBindMail={() => setQuickMailBindOpen(true)}
       onOpenBindAgent={() => setAgentBindModal({ open: true, editing: null })}
       onRefresh={refreshInbox}
-      onCopied={address => setNotice(`已复制 ${address}`)}
+      onCopied={address => pushToast(`已复制 ${address}`, "success")}
     />
   ) : view === "tasks" ? (
     <TasksTopTools
@@ -295,9 +304,30 @@ function App() {
     />
   ) : null;
 
+  const workbenchBanner = (error || exit.leaving) ? (
+    <div className="workbench-notices">
+      {exit.leaving && <Notice role="status" tone="info">正在退出登录…</Notice>}
+      {error && (
+        <div className="workbench-alert-row">
+          <Notice role="alert" tone="danger">{error}</Notice>
+          <IconButton
+            type="button"
+            variant="quiet"
+            compact
+            className="workbench-alert-dismiss"
+            label="关闭错误提示"
+            title="关闭错误提示"
+            onClick={() => setError("")}
+          >
+            <Icon name="close" />
+          </IconButton>
+        </div>
+      )}
+    </div>
+  ) : null;
+
   return (
     <>
-      {exit.leaving && <Notice role="status" tone="info">正在退出登录…</Notice>}
       <WorkbenchShell
         user={user}
         naccount={authConfig.mode === "naccount"}
@@ -305,15 +335,15 @@ function App() {
         inboxCount={inboxCount}
         taskCount={activeTaskCount}
         topTools={topTools}
+        banner={workbenchBanner}
         onOpenCompose={() => openComposeModal()}
         onSelectInboxHome={() => setView("inbox")}
         onSelectTasksHome={() => setView("tasks")}
         onNavigate={next => setView(next as "inbox" | "tasks" | "settings" | "security")}
         leaving={exit.leaving}
       >
-        {notices}
         <DraftExitContext.Provider value={exit.edits}>
-          <div hidden={view !== "inbox"}>
+          <div className="workbench-inbox-stage" hidden={view !== "inbox"}>
             <ConversationInbox
               key={user.id}
               visible={view === "inbox"}
@@ -331,7 +361,8 @@ function App() {
               onForwardToTask={prefill => openComposeModal({ tab: "task", ...prefill })}
               onOpenTaskCode={code => { setView("tasks"); void boardTasks.openTask(code); }}
               onSentReply={() => setOutgoingRevision(v => v + 1)}
-              onNotice={setNotice}
+              onNotice={msg => pushToast(msg, msg.endsWith("已是最新") ? "info" : "success")}
+              onError={setError}
             />
           </div>
 
@@ -403,8 +434,8 @@ function App() {
               onOpenBindAgent={() => setAgentBindModal({ open: true, editing: null })}
               onAccountsChanged={() => { sidebar.refreshAccounts(); setMailBindingsRevision(v => v + 1); }}
               onCreateTask={boardTasks.createTask}
-              onMailSent={() => { setNotice("邮件已发送"); setOutgoingRevision(v => v + 1); refreshInbox(); }}
-              onTaskCreated={() => { setNotice("任务已创建"); setView("tasks"); }}
+              onMailSent={() => { pushToast("邮件已发送", "success"); setOutgoingRevision(v => v + 1); refreshInbox(); }}
+              onTaskCreated={() => { pushToast("任务已创建", "success"); setView("tasks"); }}
             />
           </Suspense>
         )}
@@ -428,7 +459,7 @@ function App() {
               leaving={exit.leaving}
               onClose={() => setQuickMailBindOpen(false)}
               onChanged={msg => {
-                setNotice(msg);
+                pushToast(msg, "success", 4200);
                 sidebar.refreshAccounts();
                 setMailBindingsRevision(v => v + 1);
               }}
@@ -442,11 +473,12 @@ function App() {
               open={agentBindModal.open}
               editing={agentBindModal.editing}
               onClose={() => setAgentBindModal({ open: false, editing: null })}
-              onSaved={msg => { setNotice(msg); setAgentRev(v => v + 1); }}
+              onSaved={msg => { pushToast(msg, "success", 4200); setAgentRev(v => v + 1); }}
             />
           </Suspense>
         )}
       </WorkbenchShell>
+      <ToastViewport entries={toasts} onRemove={dismissToast} />
     </>
   );
 }

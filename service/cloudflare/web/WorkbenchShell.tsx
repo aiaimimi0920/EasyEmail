@@ -11,6 +11,7 @@ export function WorkbenchShell({
   inboxCount,
   taskCount,
   topTools,
+  banner,
   onOpenCompose,
   onSelectInboxHome,
   onSelectTasksHome,
@@ -24,6 +25,7 @@ export function WorkbenchShell({
   inboxCount?: number;
   taskCount?: number;
   topTools?: ReactNode;
+  banner?: ReactNode;
   onOpenCompose?: () => void;
   onSelectInboxHome: () => void;
   onSelectTasksHome: () => void;
@@ -146,6 +148,7 @@ export function WorkbenchShell({
       </header>
 
       <section className="workbench-board">
+        {banner}
         {view === "security" && (
           <header className="workbench-heading">
             <h1 aria-label={`${title}工作区`}>{title}</h1>
