@@ -6,7 +6,8 @@
   display: flex; align-items: center;
 }
 .inbox-controls {
-  flex-shrink: 0; border-bottom: 1px solid var(--quiet-line); background: var(--n-surface);
+  position: relative; z-index: 25; flex-shrink: 0;
+  border-bottom: 1px solid var(--quiet-line); background: var(--n-surface);
 }
 .inbox-controls > fieldset { margin: 0; padding: 0; border: 0; }
 .inbox-search {
@@ -49,11 +50,11 @@
   font: 700 .625rem/1 var(--n-mono); font-variant-numeric: tabular-nums;
 }
 .inbox-quick { gap: 4px; margin-left: auto; flex-shrink: 0; }
-.ee-ui .inbox-quick > button:not(.inbox-icon-btn):not(.inbox-create-btn) {
+.ee-ui .inbox-quick > button:not(.inbox-icon-btn):not(.inbox-create-btn):not(.compose-top-cta) {
   min-height: 28px; padding-inline: 9px; font-size: .8125rem; color: var(--n-muted);
   border: 1px solid transparent; border-radius: 5px; background: transparent;
 }
-.ee-ui .inbox-quick > button:not(.inbox-icon-btn):not(.inbox-create-btn):hover:not(:disabled) { color: var(--n-text); background: var(--n-control); }
+.ee-ui .inbox-quick > button:not(.inbox-icon-btn):not(.inbox-create-btn):not(.compose-top-cta):hover:not(:disabled) { color: var(--n-text); background: var(--n-control); }
 .ee-ui .inbox-quick > button[aria-pressed="true"] {
   color: var(--n-text); background: var(--n-signal-soft); border-color: var(--n-signal-line);
 }
@@ -70,8 +71,15 @@
 .inbox-clear-btn { color: var(--n-muted); font-size: .75rem; }
 .inbox-header-divider { width: 1px; height: 14px; margin-inline: 4px; background: var(--quiet-line); flex-shrink: 0; }
 .inbox-modes { gap: 2px; flex-shrink: 0; }
+.inbox-filter-popover {
+  position: absolute; top: calc(100% + 6px); right: 16px; z-index: 40;
+  width: min(680px, calc(100vw - 32px)); max-height: min(74dvh, 580px); overflow-y: auto;
+  border: 1px solid var(--n-line); border-radius: 10px; background: var(--n-panel);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .65); scrollbar-width: thin;
+}
+.inbox-filter-popover[hidden] { display: none; }
 #advanced-filters:not([hidden]) {
-  padding: 14px 20px; border-top: 1px solid var(--quiet-line); background: var(--n-panel);
+  padding: 14px 16px; background: transparent;
 }
 .inbox-filter-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px 12px;
@@ -83,9 +91,10 @@
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
   gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--quiet-line);
 }
+.inbox-filter-actions { display: flex; align-items: center; gap: 6px; }
 .inbox-tools:not([hidden]) {
-  flex-shrink: 0; padding: 8px 20px; border-bottom: 1px solid var(--quiet-line);
-  background: color-mix(in srgb, var(--n-panel) 72%, var(--n-surface));
+  flex-shrink: 0; padding: 10px 16px 12px; border-top: 1px solid var(--quiet-line);
+  background: color-mix(in srgb, var(--n-surface) 75%, var(--n-panel));
 }
 .unified-inbox > [role="alert"] { margin: 10px 20px 0; }
 .inbox-empty {
@@ -128,7 +137,7 @@
 .inbox-batch[data-empty="true"] .inbox-list-meta small { opacity: 0; }
 .unified-inbox [data-list-first="true"] {
   flex: 1; min-height: 0; border-top: 0;
-  grid-template-columns: minmax(300px, 368px) minmax(0, 1fr);
+  grid-template-columns: minmax(310px, 384px) minmax(0, 1fr);
 }
 .unified-inbox [data-list-first="true"] :is(.message-list-pane, .message-reading-pane) {
   max-height: none; height: 100%; min-height: 0;
@@ -207,9 +216,9 @@
 .conversation-detail-wrap { padding: 16px 20px; border-top: 1px solid var(--n-line); background: var(--n-panel); }
 @media (max-width: 900px) {
   .inbox-search { flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
-  .inbox-query { flex: 1 1 120px; max-width: none; }
-  .inbox-quick { margin-left: 0; width: 100%; justify-content: flex-end; flex-wrap: wrap; row-gap: 6px; }
-  .inbox-quick > button:first-child { margin-right: auto; }
+  .inbox-query { flex: 1 1 160px; max-width: none; }
+  .inbox-quick { margin-left: 0; flex-shrink: 0; gap: 4px; }
+  .inbox-filter-popover { right: 8px; left: 8px; width: auto; }
   .unified-inbox [data-list-first="true"] { grid-template-columns: minmax(0, 1fr); }
   .unified-inbox [data-list-first="true"][data-open="false"] .message-reading-pane { display: none; }
   .unified-inbox [data-list-first="true"][data-open="true"] .message-list-pane { display: none; }

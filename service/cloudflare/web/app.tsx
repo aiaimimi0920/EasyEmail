@@ -5,6 +5,9 @@ import { ApiKeys } from "./ApiKeys";
 import { Authentication } from "./Authentication";
 import { api, ApiError, errorMessage, type ApiKey, type Compose, type ComposeRequest, type Page, type User } from "./api";
 import { AggregateInbox } from "./AggregateInbox";
+import { CreateMailboxDialog } from "./CreateMailboxDialog";
+import { InboxMailboxRail } from "./InboxMailboxRail";
+import { useMailSidebar } from "./useMailSidebar";
 import type { ComposeDockMode } from "./ComposeDock";
 import type { DraftOpenIntent } from "./InboxOutgoingDetail";
 import { Administration } from "./Administration";
@@ -63,9 +66,11 @@ function App() {
   const [composeMode, setComposeMode] = useState<ComposeDockMode>("docked");
   const [composeRequest, setComposeRequest] = useState<ComposeRequest | null>(null);
   const [openDraft, setOpenDraft] = useState<DraftOpenIntent | null>(null);
+  const [inboxRevision, setInboxRevision] = useState(0);
   const [outgoingRevision, setOutgoingRevision] = useState(0);
   const [authorizedId, setAuthorizedId] = useState<string>();
   const [authorizedAgentId, setAuthorizedAgentId] = useState<string>();
+  const sidebar = useMailSidebar(user?.id, outgoingRevision, () => setInboxRevision(value => value + 1));
   const openComposeDock = () => {
     if (view === "normal") setView("inbox");
     setComposeOpen(true);
@@ -170,6 +175,7 @@ function App() {
     setComposeMode("docked");
     setComposeRequest(null);
     setOpenDraft(null);
+    sidebar.reset();
     setAuthorizedId(undefined);
     setAuthorizedAgentId(undefined);
   }
@@ -195,9 +201,39 @@ function App() {
   </>;
   if (!user) return <main className="auth-page">{notices}<Authentication authConfig={authConfig} onAuthenticated={(next) => { setError(""); setNotice(""); setUser(next); }} /></main>;
   return <>{exit.leaving && <Notice role="status" tone="info">正在退出登录…</Notice>}
-  <WorkbenchShell user={user} naccount={authConfig.mode === "naccount"} view={view} composeOpen={composeOpen}
-    onComposeOpen={openComposeDock} onNavigate={next => { if (next === "normal") setComposeOpen(false); setView(next); }}
-    leaving={exit.leaving} onLogout={() => void exit.leave(logout)}>
+  <WorkbenchShell
+    user={user}
+    naccount={authConfig.mode === "naccount"}
+    view={view}
+    composeOpen={composeOpen}
+    onComposeOpen={openComposeDock}
+    onOpenCreate={() => sidebar.setCreateOpen(true)}
+    onSelectInboxHome={() => { setView("inbox"); sidebar.selectView("inbox"); }}
+    hasUnresolvedCreation={Boolean(sidebar.creation.unresolved)}
+    drawerOpen={sidebar.drawerOpen}
+    onDrawerOpenChange={sidebar.setDrawerOpen}
+    sidebarNav={
+      <InboxMailboxRail
+        inInboxView={view === "inbox"}
+        activeView={sidebar.selection.view}
+        activeMailboxId={sidebar.selection.mailboxId}
+        activeAccountId={sidebar.selection.accountId}
+        mailboxes={sidebar.mailboxes}
+        accounts={sidebar.accounts}
+        providers={sidebar.providers}
+        counts={sidebar.railCounts}
+        syncingId={sidebar.syncingId}
+        onSelectView={nextView => { setView("inbox"); sidebar.selectView(nextView); }}
+        onSelectMailbox={box => { setView("inbox"); sidebar.selectMailbox(box); }}
+        onSelectAccount={acc => { setView("inbox"); sidebar.selectAccount(acc); }}
+        onSyncMailbox={box => void sidebar.syncMailbox(box)}
+        onCloseDrawer={() => sidebar.setDrawerOpen(false)}
+      />
+    }
+    onNavigate={next => { if (next === "normal") setComposeOpen(false); setView(next); }}
+    leaving={exit.leaving}
+    onLogout={() => void exit.leave(logout)}
+  >
     {notices}<OrganizationGateProvider key={user.id}>
       <MixedOrganizationProvider><NormalOrganizationProvider><NormalRemoteFlagsProvider><NormalRemoteMutationsProvider><NormalReplyProvider view={view} onOpen={() => { if (view !== "inbox") setView("inbox"); setComposeOpen(true); setComposeMode("docked"); }}>
       <DraftExitContext.Provider value={exit.edits}>
@@ -208,9 +244,27 @@ function App() {
         onOutgoingChanged={() => setOutgoingRevision(value => value + 1)}
         navigate={setView} />
       </DraftExitContext.Provider>
-      <div hidden={view !== "inbox"}><AggregateInbox key={user.id} onCompose={compose} visible={view === "inbox"}
-        outgoingRevision={outgoingRevision} onEditDraft={editDraft}
-        onOutgoingChanged={() => setOutgoingRevision(value => value + 1)} /></div>
+      <div hidden={view !== "inbox"}><AggregateInbox
+        key={user.id}
+        onCompose={compose}
+        onOpenCompose={openComposeDock}
+        composeOpen={composeOpen}
+        visible={view === "inbox"}
+        selection={sidebar.selection}
+        providers={sidebar.providers}
+        mailboxes={sidebar.mailboxes}
+        accounts={sidebar.accounts}
+        syncingId={sidebar.syncingId}
+        syncStatus={sidebar.syncStatus}
+        syncError={sidebar.syncError}
+        loadError={sidebar.loadError}
+        onSyncMailbox={box => void sidebar.syncMailbox(box)}
+        onClearSidebarSelection={sidebar.clearSelection}
+        inboxRevision={inboxRevision}
+        outgoingRevision={outgoingRevision}
+        onEditDraft={editDraft}
+        onOutgoingChanged={() => { sidebar.bumpCatalog(); setOutgoingRevision(value => value + 1); }}
+      /></div>
       <div hidden={view !== "contacts"}><Contacts key={user.id} visible={view === "contacts"} /></div>
       <div hidden={view !== "subscriptions"}><Subscriptions key={user.id} visible={view === "subscriptions"} onCompose={compose} /></div>
       <div hidden={view !== "agents"}><AgentServices key={user.id} visible={view === "agents"} /></div>
@@ -236,6 +290,14 @@ function App() {
       )}
       {view === "admin" && user.isAdmin && <MailDataControls key={`requests:${user.id}`} userId={user.id} leaving={exit.leaving} admin />}
       <div hidden={view !== "keys"}>{keys && <ApiKeys initial={keys} />}</div>
+      {sidebar.createOpen && (
+        <CreateMailboxDialog
+          creation={sidebar.creation}
+          lastCreated={sidebar.lastCreated}
+          onCompose={compose}
+          onClose={() => { sidebar.setCreateOpen(false); sidebar.setLastCreated(null); }}
+        />
+      )}
       </NormalReplyProvider></NormalRemoteMutationsProvider></NormalRemoteFlagsProvider></NormalOrganizationProvider></MixedOrganizationProvider>
     </OrganizationGateProvider>
   </WorkbenchShell></>;

@@ -1,43 +1,9 @@
-.inbox-workbench {
-  flex: 1;
-  display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
-  min-height: 0;
-  min-width: 0;
-}
-
 .inbox-main {
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-}
-
-.inbox-rail {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  background: var(--n-rail);
-  border-right: 1px solid var(--n-line);
-}
-
-.inbox-rail-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: var(--bar-height);
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--quiet-line);
-  flex-shrink: 0;
-}
-
-.inbox-rail-title {
-  font-size: .9375rem;
-  font-weight: 650;
-  letter-spacing: -.01em;
-  color: var(--n-text);
 }
 
 .inbox-rail-scroll {
@@ -78,6 +44,7 @@
   height: 30px;
   padding: 0 8px;
   justify-content: flex-start;
+  gap: 8px;
   border-radius: 4px;
   border: 1px solid transparent;
   background: transparent;
@@ -98,6 +65,7 @@
   color: var(--n-text);
 }
 
+.ee-ui .inbox-rail-nav[aria-current="page"],
 .ee-ui .inbox-rail-nav[aria-current="true"] {
   background: var(--n-signal-soft);
   border-color: var(--n-signal-line);
@@ -423,7 +391,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Desktop vs Mobile Rail & Drawer Controls */
+/* Desktop vs Mobile Drawer Backdrop */
 .inbox-main-heading {
   position: absolute;
   width: 1px;
@@ -432,60 +400,17 @@
   clip-path: inset(50%);
 }
 
-.inbox-drawer-toggle,
-.inbox-create-mobile,
 .inbox-drawer-backdrop {
   display: none;
 }
 
-@media (max-width: 1120px) {
-  .inbox-workbench {
-    grid-template-columns: 204px minmax(0, 1fr);
-  }
-}
-
 @media (max-width: 900px) {
-  .inbox-workbench {
-    grid-template-columns: minmax(0, 1fr);
-    position: relative;
-  }
-
-  .inbox-drawer-toggle,
-  .inbox-create-mobile {
-    display: inline-flex;
-  }
-
-  .ee-ui .inbox-create-mobile {
-    padding-inline: 8px;
-  }
-
-  .inbox-rail .inbox-create-btn {
-    display: none;
-  }
-
   .inbox-drawer-backdrop {
     display: block;
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, .55);
     z-index: 44;
-  }
-
-  .inbox-rail {
-    position: fixed;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: min(276px, 84vw);
-    z-index: 45;
-    transform: translateX(-100%);
-    visibility: hidden;
-    transition: transform .18s ease, visibility .18s ease;
-  }
-
-  .inbox-rail[data-open="true"] {
-    transform: translateX(0);
-    visibility: visible;
   }
 
   .inbox-mbox-acts {

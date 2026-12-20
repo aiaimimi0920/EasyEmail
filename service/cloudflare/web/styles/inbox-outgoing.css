@@ -3,7 +3,7 @@
   padding: 0 5px; height: 17px; border-radius: 4px; background: var(--n-control); color: var(--n-muted);
   display: inline-grid; place-items: center; flex-shrink: 0;
 }
-.ee-ui .inbox-rail-nav[aria-current="true"] .inbox-rail-badge {
+.ee-ui .inbox-rail-nav:is([aria-current="page"], [aria-current="true"]) .inbox-rail-badge {
   background: color-mix(in srgb, var(--n-signal) 18%, transparent); color: var(--n-signal);
 }
 .inbox-outgoing-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }

@@ -35,10 +35,13 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
     await nav.waitFor();
     const trigger = button(page.locator('.workbench-account'), '账户');
     const primary = ['聚合收件箱'];
-    const entries = ['写信', ...primary, '更多'];
-    assert.deepEqual(await nav.getByRole('button').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))), entries);
     assert.equal(await button(nav, '聚合收件箱').getAttribute('aria-current'), 'page');
-    await button(nav, '写信').click();
+    await button(nav, '已加星标').waitFor();
+    await button(nav, '草稿箱').waitFor();
+    await button(nav, '已发送').waitFor();
+    await button(nav, '发送队列').waitFor();
+    assert.equal(await nav.getByRole('button', { name: '写信', exact: true }).count(), 0, 'Compose CTA moved out of left sidebar');
+    await button(page, '写信').click();
     const composeDock = page.getByRole('region', { name: '写信窗口', exact: true });
     await composeDock.waitFor();
     await button(composeDock, '最小化写信窗口').click();
@@ -77,7 +80,7 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
         const admin = page.getByRole('region', { name: '平台管理', exact: true });
         assert.equal(await admin.count(), name === '平台管理' ? 1 : 0, name + ' must not retain an orphan admin panel');
         if (name === '聚合收件箱') {
-          const entry = button(nav, '写信');
+          const entry = button(page, '写信');
           await entry.hover();
           const contrast = await entry.evaluate(async element => {
             await Promise.all(element.getAnimations().map(animation => animation.finished));
@@ -96,10 +99,16 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
           });
           assert.ok(contrast >= 4.5, 'The compose trigger label must stay readable on hover');
           assert.equal(await button(page, '批量归档').isVisible(), false);
+          assert.equal(await page.getByRole('button', { name: '未读', exact: true }).count(), 0);
+          assert.equal(await page.getByRole('button', { name: '星标', exact: true }).count(), 0);
+          const listPane = page.getByTestId('message-list-pane');
+          const beforeBox = await listPane.boundingBox();
           const sender = page.getByLabel('发件人筛选', { exact: true });
           assert.equal(await sender.isVisible(), false);
           assert.equal(await page.getByLabel('邮件来源', { exact: true }).isVisible(), false);
           await button(page, '更多筛选').click();
+          const afterBox = await listPane.boundingBox();
+          assert.ok(beforeBox && afterBox && Math.abs(beforeBox.y - afterBox.y) <= 1, 'Filter popover must not shift inbox layout');
           await sender.fill('news@example.test');
           await button(page, '收起筛选').click();
           assert.equal(await sender.inputValue(), 'news@example.test');

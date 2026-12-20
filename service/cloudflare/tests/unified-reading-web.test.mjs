@@ -64,7 +64,9 @@ test("reading past the first inbox page keeps the letter, focus and last-page ba
 
 test("mobile unread filter keeps a star on page two but closes a newly read letter", async ctx => {
   const { page, inbox, detail, assertLocal } = await open(ctx, { width: 390, height: 844 });
-  await button(inbox, "未读").click();
+  await button(inbox, "更多筛选").click();
+  await inbox.getByLabel("阅读状态", { exact: true }).selectOption("false");
+  await button(inbox, "应用筛选").click();
   await button(inbox, "加载更多聚合邮件").click();
   await loaded(inbox, 27);
   const row = inbox.locator(".message-open").last(), subject = await row.getAttribute("aria-label");

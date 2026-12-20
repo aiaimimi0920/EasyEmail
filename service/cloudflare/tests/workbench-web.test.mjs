@@ -50,10 +50,13 @@ test('Web workbench: real owned cache, split reading, scoped settings, retained 
     assert.equal(await inbox.getByTestId('message-reading-pane').isVisible(), true);
     await inbox.getByRole('heading', { name: '选择一封邮件', exact: true }).waitFor();
     await page.screenshot({ path: path.join(h.directory, 'home.png') });
-    await action('未读').click();
+    await action('更多筛选').click();
+    await inbox.getByLabel('阅读状态', { exact: true }).selectOption('false');
+    await action('应用筛选').click();
     await inbox.getByText('已加载 7 封', { exact: true }).waitFor();
-    assert.equal(await action('未读').getAttribute('aria-pressed'), 'true');
-    await action('星标').click();
+    await action('更多筛选').click();
+    await inbox.getByLabel('星标筛选', { exact: true }).selectOption('true');
+    await action('应用筛选').click();
     await inbox.getByText('已加载 0 封', { exact: true }).waitFor();
     await action('清除筛选').click();
     await action(samples[0][1]).click();
