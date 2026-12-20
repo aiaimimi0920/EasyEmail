@@ -124,7 +124,7 @@ test("Chrome: register, cookie login, owned mailbox, one-time API key, revoke, r
     await page.getByLabel("用户名", { exact: true }).fill("web-alice");
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.getByRole("button", { name: "聚合收件箱", pressed: true, exact: true }).waitFor();
+    await page.getByRole("button", { name: /^收件箱/, pressed: true }).waitFor();
     await page.getByRole("button", { name: "创建邮箱", exact: true }).click();
     const reopened = page.getByRole("dialog", { name: "创建邮箱", exact: true });
     await reopened.getByRole("button", { name: /已创建邮箱/ }).click();

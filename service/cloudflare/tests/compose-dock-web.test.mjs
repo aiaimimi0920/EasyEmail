@@ -4,11 +4,12 @@ import { chromium } from "playwright-core";
 import { createHarness, PASSWORD } from "./runtime-harness.mjs";
 import { allocate, cfMail } from "./provider-fixture.mjs";
 import { sendFixture, sendCalls } from "./send-fixture.mjs";
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const field = (root, name) => root.getByLabel(name, { exact: true });
 
-test("Chrome: unified inbox docked composer supports direct send, minimize/expand, and rail drafts/sent views", { timeout: 120000 }, async () => {
+test("Chrome: unified FAB compose modal (mail + task), inline conversation reply, and task swimlane workflow", { timeout: 120000 }, async () => {
   const f = await sendFixture();
   let h, browser;
   try {
@@ -27,6 +28,22 @@ test("Chrome: unified inbox docked composer supports direct send, minimize/expan
       ).run();
     f.messages.set(box.address, [{ ...cfMail(box.address, 1), sender: '"支持团队" <support@example.test>' }]);
 
+    // Bind one external Agent for Alice
+    const agRes = await h.request("/api/v1/agent-services", {
+      cookie: alice.cookie,
+      method: "POST",
+      headers: { "idempotency-key": crypto.randomUUID() },
+      body: {
+        displayName: "Meta Muse Ops",
+        emailAddress: "ops@muse.ai",
+        description: null,
+        serviceKind: "muse",
+        trustLevel: "trusted",
+        status: "active",
+      },
+    });
+    assert.equal(agRes.status, 201, agRes.text);
+
     browser = await chromium.launch({
       executablePath: process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe",
       headless: true,
@@ -42,51 +59,44 @@ test("Chrome: unified inbox docked composer supports direct send, minimize/expan
     await button(page, "登录").click();
     await page.getByRole("navigation", { name: "邮件工作台", exact: true }).waitFor();
 
-    // Open email in inbox and click 回复 without leaving inbox
+    // 1. Open conversation and send inline reply directly
     await button(page, "Verify your account").click();
     await page.getByTestId("mail-body").waitFor();
-    await button(page, "回复").click();
-    const dock = page.getByRole("region", { name: "写信窗口", exact: true });
-    await dock.waitFor();
-    await field(dock, "发件邮箱").locator(`option[value="${box.id}"]`).waitFor({ state: "attached" });
-    assert.equal(await page.getByTestId("mail-body").isVisible(), true, "Original message stays open behind docked reply");
-    assert.equal(await field(dock, "发件邮箱").inputValue(), box.id);
-    assert.equal(await field(dock, "收件地址").inputValue(), "support@example.test");
-    assert.equal(await field(dock, "邮件主题").inputValue(), "Re: Verify your account");
-
-    // Save cloud draft, minimize, verify in left rail 草稿箱, reopen via 继续编辑
-    await field(dock, "纯文本正文").fill("这是保存在云端的一体化草稿");
-    await button(dock, "保存云端草稿").click();
-    await dock.getByRole("status").filter({ hasText: "已保存到云端 · 版本 1" }).waitFor();
-    await button(dock, "最小化写信窗口").click();
-    assert.equal(await field(dock, "纯文本正文").isVisible(), false);
-
-    await page.getByRole("button", { name: /草稿箱/ }).click();
-    const draftsRegion = page.getByRole("region", { name: "云端草稿", exact: true });
-    await button(draftsRegion, "Re: Verify your account").click();
-    await button(draftsRegion, "继续编辑").click();
-    await field(dock, "纯文本正文").waitFor({ state: "visible" });
-    assert.equal(await field(dock, "纯文本正文").inputValue(), "这是保存在云端的一体化草稿");
-
-    // Expand to focus mode, restore, and direct-send without any mandatory pre-send checkbox
-    await button(dock, "展开专注写信").click();
-    await button(dock, "还原停靠写信").click();
-    await button(dock, "发送").click();
-    await dock.getByRole("status").filter({ hasText: "渠道已接受（未确认送达）" }).waitFor();
+    await field(page, "直接回复会话").fill("收到，已核对验证码。");
+    await button(page, "发送回复").click();
+    await page.getByText("回复已发送", { exact: true }).waitFor();
     assert.equal(sendCalls(f).length, 1);
 
-    // Check sent receipt directly inside left rail 已发送
-    await button(dock, "关闭写信窗口").click();
-    await page.getByRole("button", { name: /已发送/ }).click();
-    const sentRegion = page.getByRole("region", { name: "发送记录", exact: true });
-    await button(sentRegion, "Re: Verify your account").click();
-    await sentRegion.getByRole("article", { name: "发送详情", exact: true }).getByText("这是保存在云端的一体化草稿", { exact: true }).waitFor();
+    // 2. Click floating bottom-right 发信 FAB -> send a new email via 编写邮件
+    await button(page, "发信").click();
+    const modal = page.getByRole("dialog", { name: "发信", exact: true });
+    await modal.waitFor();
+    await field(modal, "收件人").fill("partner@example.test");
+    await field(modal, "邮件主题").fill("合作进展确认");
+    await field(modal, "邮件正文").fill("请查收最新排期。");
+    await button(modal, "发送邮件").click();
+    await modal.waitFor({ state: "hidden" });
+    assert.equal(sendCalls(f).length, 2);
 
-    // Mobile full-screen compose check
-    await button(page, "写信").click();
-    await page.setViewportSize({ width: 390, height: 844 });
-    await dock.waitFor();
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true);
+    // 3. Switch to Tasks -> click 发信 FAB -> create & dispatch a task to Meta Muse Ops
+    await navigateWorkbench(page, "任务");
+    await button(page, "发信").click();
+    await modal.waitFor();
+    await field(modal, "任务标题").fill("巡检 10 个自建域名路由");
+    await field(modal, "任务指令").fill("请检查 MX 与 Catch-All 状态并回信报告。");
+    await button(modal, "派发任务").click();
+    await modal.waitFor({ state: "hidden" });
+    assert.equal(sendCalls(f).length, 3);
+
+    // Task appears in 执行中 lane; open drawer and move to 已完成
+    const runningLane = page.getByRole("region", { name: "执行中", exact: true });
+    await runningLane.getByText("巡检 10 个自建域名路由", { exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: /任务详情 #T-1001/ });
+    await drawer.waitFor();
+    await drawer.getByRole("radiogroup", { name: "任务状态", exact: true }).getByText("已完成", { exact: true }).click();
+    await button(drawer, "关闭任务详情").click();
+    await page.getByRole("region", { name: "已完成", exact: true }).getByText("巡检 10 个自建域名路由", { exact: true }).waitFor();
+
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

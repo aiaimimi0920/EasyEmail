@@ -1,0 +1,25 @@
+/* Unified Compose Secondary Modal */
+.unified-compose-dialog { width: min(560px, calc(100vw - 24px)); }
+.uc-form { display: grid; gap: 12px; }
+.uc-tab-row { display: flex; align-items: center; }
+.uc-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.uc-field { display: grid; gap: 5px; font-size: .75rem; color: var(--n-muted); font-weight: 600; }
+.uc-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.uc-callout-acts { display: inline-flex; align-items: center; gap: 6px; }
+.uc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+@media (max-width: 640px) {
+  .uc-grid-2 { grid-template-columns: minmax(0, 1fr); }
+}

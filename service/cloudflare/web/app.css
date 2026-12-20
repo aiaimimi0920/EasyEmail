@@ -13,4 +13,7 @@
 @import "./styles/compose-dock.css";
 @import "./styles/external-bindings.css";
 @import "./styles/agent-hub.css";
+@import "./styles/conversation-inbox.css";
+@import "./styles/task-swimlane.css";
+@import "./styles/unified-compose.css";
 @import "./styles/public.css";
