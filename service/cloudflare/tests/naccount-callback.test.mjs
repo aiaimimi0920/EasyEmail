@@ -77,7 +77,9 @@ test("callback rejects mismatched, expired and duplicate inputs without any exch
     [callback() + "&locale=en&locale=zh"],
     [callback() + "&org=a&org=b"],
     [callback() + "&error=access_denied"],
-    [callback(), { ...transaction, createdAt: Date.now() - 11 * 60_000 }],
+    [callback(), { ...transaction, createdAt: Date.now() - 8 * 24 * 60 * 60_000 }],
+    [callback(), { ...transaction, bindToUserId: "synthetic-owner", createdAt: Date.now() - 31 * 60_000 }],
+    [callback(), { ...transaction, createdAt: Date.now() + 2 * 60_000 }],
     [callback(), { ...transaction, issuer: "https://other.example.invalid" }],
     [callback(), { ...transaction, redirectUri: "http://127.0.0.1:8788/auth/callback" }],
     [callback(), null],
@@ -103,5 +105,16 @@ test("hosted metadata is ignored, consent stays scoped, callback is exchanged on
     code: "synthetic-code-0123456789", codeVerifier: transaction.verifier,
     redirectUri: config.redirectUri, bindToUserId: "synthetic-owner", consent: true,
   });
+  assert.equal(c.storage.has(key), false);
+});
+
+test("idle sign-in tab completing email MFA after 45 minutes succeeds on the first callback", async () => {
+  const c = client(callback({ locale: "zh", org: "" }), {
+    ...transaction,
+    createdAt: Date.now() - 45 * 60_000,
+  });
+  const user = await c.auth.completeNaccountReturn(config);
+  assert.equal(user.id, "synthetic-owner");
+  assert.equal(c.requests.length, 2);
   assert.equal(c.storage.has(key), false);
 });

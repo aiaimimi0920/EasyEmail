@@ -28,7 +28,9 @@ interface StoredTransaction {
   redirectUri: string;
 }
 
-const MAX_TRANSACTION_AGE_MS = 10 * 60 * 1000;
+const MAX_LOGIN_TRANSACTION_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_BIND_TRANSACTION_AGE_MS = 30 * 60 * 1000;
+const CLOCK_SKEW_TOLERANCE_MS = 60 * 1000;
 // NAccount's hosted consent UI adds locale and org. Neither is identity evidence.
 const ALLOWED_CALLBACK_KEYS = ["code", "state", "error", "error_description", "error_uri", "iss", "locale", "org"];
 
@@ -86,6 +88,18 @@ export const hasNaccountReturn = () => captured !== null || completionAttempt !=
 
 export function discardNaccountReturn(): void {
   captured = null;
+}
+
+export function isBindingNaccountReturn(config: NaccountAuthConfig): boolean {
+  try {
+    const raw = sessionStorage.getItem(`naccount.transaction.${config.clientId}`);
+    if (!raw) return false;
+    const parsed: unknown = JSON.parse(raw);
+    return Boolean(parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      && typeof (parsed as Partial<StoredTransaction>).bindToUserId === "string");
+  } catch {
+    return false;
+  }
 }
 
 export async function startNaccountLogin(config: NaccountAuthConfig, bindToUserId?: string): Promise<void> {
@@ -153,8 +167,9 @@ export function completeNaccountReturn(config: NaccountAuthConfig): Promise<User
       throw new ApiError(400, "invalid_naccount_callback");
     }
     if (stored.bindToUserId !== undefined) pinSession(stored.bindToUserId);
+    const maxAge = stored.bindToUserId !== undefined ? MAX_BIND_TRANSACTION_AGE_MS : MAX_LOGIN_TRANSACTION_AGE_MS;
     const age = Date.now() - stored.createdAt;
-    if (age < -5_000 || age > MAX_TRANSACTION_AGE_MS) {
+    if (age < -CLOCK_SKEW_TOLERANCE_MS || age > maxAge) {
       throw new ApiError(400, "naccount_login_expired");
     }
     if (current.kind === "error") {

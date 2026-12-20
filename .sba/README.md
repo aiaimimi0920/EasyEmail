@@ -5,6 +5,8 @@
 
 ## 当前入口与边界
 
+1.0.62 修复 NAccount 登录页长时间停留或等待邮箱 MFA 验证码后的回调误报过期问题：将普通未登录页签本地 `sessionStorage` PKCE 事务窗口放宽至 7 天并容忍 60 秒时钟回拨（已登录账号绑定维持 30 分钟短窗口，授权码与 `id_token` 时效仍由服务端严格校验），同时在已有活动会话恢复时清除非绑定类陈旧回调错误横幅。仅更新前端认证回调与回归测试，无新增 D1 迁移或部署配置变更。
+
 1.0.61 完成 Cloudflare 邮件中心全链路性能优化：新增只增索引的平台 D1 迁移 `0068_performance_indexes.sql`（覆盖会话回填待处理行部分索引 `messages_thread_pending`/`normal_messages_thread_pending`、外部邮箱时间线 `normal_messages_received_timeline`、按用户批量读取 SMTP 配置 `normal_smtp_configs_user` 与活跃看板任务 `idx_board_tasks_user_status`）；无全文检索词时剥离会话与聚合查询窗口函数 CTE 中的正文大字段，并在热态索引就绪时跳过冗余复查；邮箱同步每页单次预加载收件规则快照替代逐封查询，`GET /api/v1/normal-accounts?includeSmtp=1` 与 `/api/v1/orch/mailboxes` 改为单次批量查询 SMTP 状态；Web 端启用 ESM 按需代码拆包（首屏 `app.js` 缩减逾 50%，公开验真同步支持最多 64 项构建资源哈希核对）、裁剪首屏废弃请求与切页重复拉取，并对会话列表行及线程详情卡片做 `memo` 隔离与在途详情请求防中断保护。不改变业务数据模型、权限、允许名单或部署资源，完整保留全部历史数据。
 
 1.0.60 全面升级为 **NMail** 极简零侧栏顶部单栏工作台（方案 B）并新增 4 泳道 Agent 任务板闭环：移除左侧栏，左上角采用主题色信封图标与 `NMail` 品牌标识，顶部 `46px` 单栏融合 `[收件箱 | 任务]` 分段切换、三色邮箱/Agent 筛选下拉（`全部邮箱` 前无圆点，下拉内按 🟢 长期邮箱 / 🟡 短期邮箱 / 🟣 Agent 分类）、搜索、`✦` 创建邮箱、`+` 双绑定菜单（绑定外部邮箱 / 绑定外部 Agent）、刷新与右上角 `[发信] [设置] [账户]`（设置与账户页自动隐藏「发信」）；收件箱全量切换为会话模式并支持关联任务直跳与底部内联回复；新增平台 D1 迁移 `0067_board_tasks.sql`（`board_tasks`、`board_task_events`）与 `/api/v1/board-tasks` 接口，支持「待派发 / 执行中 / 待确认 / 已完成」4 泳道拖拽流转、右侧任务详情抽屉追问、接入 Worker 每分钟 Cron 的每日/每周定期派发、Agent 回信自动匹配推进至「待确认」及 Agent 使用 API Key 通过 `PATCH /api/v1/board-tasks/:idOrCode` 自主回写状态与摘要；「发信」二级弹窗统一支持「编写邮件」与「编写任务」双模式切换。

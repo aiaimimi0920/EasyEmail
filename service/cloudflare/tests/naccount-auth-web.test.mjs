@@ -1,4 +1,4 @@
-import { navigateWorkbench, checkAdminEntry } from "./workbench-navigation-driver.mjs";
+import { navigateWorkbench } from "./workbench-navigation-driver.mjs";
 import assert from "node:assert/strict";
 import { signOutFromMenu } from "./account-menu-driver.mjs";
 import path from "node:path";
@@ -101,9 +101,19 @@ test("Chrome: NAccount-only login, PKCE callback, simplified account bar and log
     assert.equal(seenAuthRequests[0].code_challenge_method, "S256");
 
     await loginButton.click();
+    await page.getByRole("link", { name: "Approve NAccount login" }).waitFor();
+    await page.evaluate((clientId) => {
+      const txKey = `naccount.transaction.${clientId}`;
+      const raw = sessionStorage.getItem(txKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        parsed.createdAt = Date.now() - 45 * 60_000;
+        sessionStorage.setItem(txKey, JSON.stringify(parsed));
+      }
+    }, CLIENT_ID);
     await page.getByRole("link", { name: "Approve NAccount login" }).click();
     await page.getByRole("navigation", { name: "邮件工作台", exact: true }).waitFor();
-    await checkAdminEntry(page, true);
+    assert.equal(await page.getByRole("alert").count(), 0);
     assert.equal(page.url(), `${f.h.appOrigin}/`);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
 
@@ -118,6 +128,7 @@ test("Chrome: NAccount-only login, PKCE callback, simplified account bar and log
     const identityBar = securityPanel.getByRole("region", { name: "当前登录身份", exact: true });
     await identityBar.getByText(/NAccount · /).waitFor();
     await identityBar.getByText("通过 NAccount 登录", { exact: true }).waitFor();
+    await identityBar.getByText("管理员", { exact: true }).waitFor();
     assert.equal(await securityPanel.getByRole("link", { name: "前往 NAccount 账号中心", exact: true }).count(), 0);
     assert.equal(await securityPanel.getByRole("button", { name: "撤销本应用全部会话与 API Key", exact: true }).count(), 0);
 

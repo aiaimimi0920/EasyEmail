@@ -7,7 +7,7 @@ import { useMailSidebar } from "./useMailSidebar";
 import { AccountIdentityBar } from "./AccountIdentityBar";
 import type { AgentService } from "./agent-services-api";
 import { completeGoogleReturn, discardGoogleReturn, hasGoogleReturn } from "./google-oauth-return";
-import { completeNaccountReturn, discardNaccountReturn, hasNaccountReturn, type AuthConfig } from "./naccount-auth";
+import { completeNaccountReturn, discardNaccountReturn, hasNaccountReturn, isBindingNaccountReturn, type AuthConfig } from "./naccount-auth";
 import { WorkbenchShell } from "./WorkbenchShell";
 import { ConfirmationProvider } from "./Confirmation";
 import { pinSession, retireSession, sessionFailure, sessionRetired, subscribeSession, watchSession } from "./session-transport";
@@ -142,17 +142,24 @@ function App() {
           setError("当前环境未启用 NAccount 登录");
           return;
         }
+        const bindingAttempt = isBindingNaccountReturn(resolvedAuth);
         try {
           const nextUser = await completeNaccountReturn(resolvedAuth);
-          if (active) setUser(nextUser);
+          if (active) { setError(""); setUser(nextUser); }
         } catch (failure) {
           if (!active || sessionRetired()) return;
-          setError(errorMessage(failure));
           try {
             const current = await api<{ user: User }>("/me");
-            if (active) { pinSession(current.user?.id); setUser(current.user); }
+            if (active) {
+              pinSession(current.user?.id);
+              setError(bindingAttempt ? errorMessage(failure) : "");
+              setUser(current.user);
+            }
           } catch (recovery) {
-            if (active && !(recovery instanceof ApiError && recovery.status === 401)) {
+            if (!active) return;
+            if (recovery instanceof ApiError && recovery.status === 401) {
+              setError(errorMessage(failure));
+            } else {
               setError(`${errorMessage(failure)}；${errorMessage(recovery)}`);
             }
           }
