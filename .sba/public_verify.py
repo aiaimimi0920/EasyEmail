@@ -49,7 +49,7 @@ def marker(value, request, component):
     require(all(value[key] == request[key] for key in ('applicationId', 'applicationVersion', 'sourceSha')), VERIFY_ERROR)
     require(value['configurationDigest'] == digest(request['configuration']), VERIFY_ERROR)
     assets = value['assets']
-    require(isinstance(assets, list) and len(assets) <= 4, VERIFY_ERROR)
+    require(isinstance(assets, list) and len(assets) <= 64, VERIFY_ERROR)
     for row in assets:
         require(isinstance(row, dict), VERIFY_ERROR)
         exact(row, ['path', 'bytes', 'sha256'] + (['verificationPath'] if 'verificationPath' in row else []))
@@ -74,7 +74,7 @@ def verify_public(request, read=None):
     config, checks = request['configuration'], []
     for component in ('email', 'platform'):
         base = config[component]['origin']
-        assets = marker(json_body(read(base + RELEASE_PATH, limit=16384)), request, component)
+        assets = marker(json_body(read(base + RELEASE_PATH, limit=65536)), request, component)
         checks.append({'id': component + '-release-matched', 'passed': True})
         for asset in assets:
             body = read(base + asset.get('verificationPath', asset['path']), limit=asset['bytes'])

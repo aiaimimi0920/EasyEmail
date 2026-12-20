@@ -12,6 +12,7 @@ export async function ensureNormalConversations(env: Env, identity: Identity, co
     WHERE ${normalSearchVisible} AND m.thread_version=0 ORDER BY m.id LIMIT 6`;
   const bindings = [JSON.stringify(contexts), identity.userId];
   const rows = (await env.DB.prepare(sql).bind(...bindings).all<NormalStoredMessage>()).results, statements = [];
+  if (!rows.length) return;
   for (const row of rows.slice(0, 5)) {
     const content = await normalContent(env, row);
     const fence = `EXISTS (SELECT 1 FROM normal_inbox_messages m ${normalSearchJoin(contexts)} WHERE ${normalSearchVisible} AND m.id=?) AND ${identityCredentialFence(identity)}`;

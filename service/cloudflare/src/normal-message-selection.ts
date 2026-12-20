@@ -11,7 +11,8 @@ export async function normalMessageSelection(env: Env, identity: Identity, conte
   for (const [column, value] of [["is_read", filters.isRead], ["starred", filters.starred]] as const) {
     if (value !== null) { matches.push(`m.${column}=?`); matchValues.push(Number(value)); }
   }
-  return { visible: `${name} AS (SELECT * FROM (SELECT m.*,${normalSearchSourceColumns},a.display_name,a.email_address,p.sender,p.recipient,p.subject,p.text_body,p.html_body,SUBSTR(p.text_body,1,2000) AS preview_text,SUBSTR(p.html_body,1,4000) AS preview_html,${normalStateColumns}
+  const searchBodies = filters.q ? "p.text_body,p.html_body," : "";
+  return { visible: `${name} AS (SELECT * FROM (SELECT m.*,${normalSearchSourceColumns},a.display_name,a.email_address,p.sender,p.recipient,p.subject,${searchBodies}SUBSTR(p.text_body,1,2000) AS preview_text,SUBSTR(p.html_body,1,4000) AS preview_html,${normalStateColumns}
     FROM normal_inbox_messages m ${normalSearchJoin(contexts)} JOIN normal_inbox_search p ON p.message_id=m.id AND p.content_sha256=m.content_sha256
     ${normalStateJoin} WHERE ${normalSearchVisible}) m WHERE ${normalFolderCondition(filters.folder, "m")} AND ${taxonomy.condition})`,
     values: [JSON.stringify(contexts), identity.userId, ...taxonomy.values], matches: matches.join(" AND "), matchValues, partition: ["account_id", "epoch_id"],

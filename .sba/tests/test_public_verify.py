@@ -104,6 +104,26 @@ class PublicVerifyTests(unittest.TestCase):
             verify_public(self.request, self.read)
         self.assertFalse(any('foreign' in url for url, _ in self.calls))
 
+    def test_code_split_chunk_assets_are_verified_within_bounded_manifest_size(self):
+        chunks = [(f'/assets/chunk-{index:02d}.js', f'export const c{index}={index};'.encode()) for index in range(18)]
+        self.markers['platform']['assets'].extend(
+            {'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()} for path, data in chunks
+        )
+        chunk_map = dict(chunks)
+        def read_with_chunks(url, **kwargs):
+            for path, data in chunk_map.items():
+                if url.endswith(path):
+                    return data
+            return self.read(url, **kwargs)
+        checks = verify_public(self.request, read_with_chunks)
+        self.assertTrue(all(row['passed'] for row in checks))
+        self.markers['platform']['assets'].extend(
+            {'path': f'/assets/extra-{index:02d}.js', 'bytes': 2, 'sha256': hashlib.sha256(b'{}').hexdigest()}
+            for index in range(60)
+        )
+        with self.assertRaises(DeploymentError):
+            verify_public(self.request, read_with_chunks)
+
     def test_release_reader_rejects_redirect_cookie_and_oversized_response(self):
         class Response:
             status = 200

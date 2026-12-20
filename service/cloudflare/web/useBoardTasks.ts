@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "./api";
 import {
   createBoardTask,
@@ -44,37 +44,54 @@ export function useBoardTasks({
   const [selectedTask, setSelectedTask] = useState<BoardTask | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [rev, setRev] = useState(0);
-  const [syncFlag, setSyncFlag] = useState(false);
+  const syncNextRef = useRef(false);
+  const prevStateRef = useRef<{ userId: string | undefined; rev: number; active: boolean }>({
+    userId: undefined,
+    rev: -1,
+    active: false,
+  });
+  const tasksRef = useRef<BoardTask[]>([]);
+  tasksRef.current = tasks;
 
   const refresh = useCallback((syncReplies = true) => {
-    setSyncFlag(syncReplies);
+    syncNextRef.current = syncReplies;
     setRev(v => v + 1);
   }, []);
 
   useEffect(() => {
     if (!userId) {
+      prevStateRef.current = { userId: undefined, rev, active: false };
       setTasks([]);
       setSelectedTask(null);
       setError("");
       return;
     }
+    const prev = prevStateRef.current;
+    const userChanged = prev.userId !== userId;
+    const revChanged = prev.rev !== rev;
+    const enteredActive = active && !prev.active;
+    prevStateRef.current = { userId, rev, active };
+    if (!userChanged && !revChanged && !enteredActive) return;
+
+    const shouldSync = active || syncNextRef.current;
+    syncNextRef.current = false;
     let mounted = true;
     setLoading(true);
     setError("");
-    fetchBoardTasks({ syncReplies: active || syncFlag })
+    fetchBoardTasks({ syncReplies: shouldSync })
       .then(items => {
         if (!mounted) return;
         setTasks(items);
-        setSelectedTask(prev => {
-          if (!prev) return null;
-          const updated = items.find(x => x.id === prev.id);
-          return updated ? { ...updated, events: prev.events } : null;
+        setSelectedTask(prevTask => {
+          if (!prevTask) return null;
+          const updated = items.find(x => x.id === prevTask.id);
+          return updated ? { ...updated, events: prevTask.events } : null;
         });
       })
       .catch(failure => { if (mounted) setError(errorMessage(failure)); })
       .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
-  }, [userId, active, rev, syncFlag]);
+  }, [userId, active, rev]);
 
   const openTask = useCallback(async (idOrCode: string) => {
     setDetailLoading(true);
@@ -100,7 +117,7 @@ export function useBoardTasks({
   }, [onOutgoingChanged]);
 
   const moveTask = useCallback(async (taskId: string, status: BoardTaskStatus) => {
-    const previous = tasks;
+    const previous = tasksRef.current;
     setTasks(prev => prev.map(t => (t.id === taskId ? { ...t, status } : t)));
     setSelectedTask(prev => (prev && prev.id === taskId ? { ...prev, status } : prev));
     try {
@@ -111,7 +128,7 @@ export function useBoardTasks({
       setTasks(previous);
       setError(errorMessage(failure));
     }
-  }, [tasks]);
+  }, []);
 
   const dispatchTask = useCallback(async (taskId: string) => {
     setError("");

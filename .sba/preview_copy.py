@@ -34,4 +34,5 @@ def prepare_restored_copy(backup, restored, source, target, original, copied, *,
     manifest = copy.deepcopy(backup['manifest'])
     manifest['databases']['platform']['witness'] = prepared['witness']
     manifest['objects'] = [{**row, 'source': row['target']} for row in restored['copies']]
-    return {'emailSql': email_sql, 'platformSql': prepared['path'], 'backup': {**backup, 'manifest': manifest}}
+    return {'emailSql': email_sql, 'platformSql': prepared['path'],
+            'backup': {**backup, 'manifest': manifest, 'platformSql': str(prepared['path'])}}

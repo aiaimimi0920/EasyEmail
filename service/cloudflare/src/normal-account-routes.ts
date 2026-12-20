@@ -5,6 +5,7 @@ import { normalAccountInput } from "./normal-account-input";
 import { connectableEndpoints } from "./google-oauth-config";
 import { normalAccountView, type NormalAccount } from "./normal-account-model";
 import { mutateNormalAccount, normalAccount } from "./normal-account-store";
+import { smtpView, type SmtpConfig } from "./smtp-config-store";
 import { testNormalAccount } from "./normal-account-test";
 import { diagnoseNormalAccount } from "./normal-connection-diagnostics";
 import { detectCloudflareProviderPresetResponse, getCloudflareProviderPresetsResponse } from "./normal-provider-presets";
@@ -29,11 +30,20 @@ export async function normalAccountRoute(request: Request, env: Env, identity: I
       return json({ account: normalAccountView(account) });
     }
     if (path !== "/api/v1/normal-accounts") throw new HttpError(405, "method_not_allowed");
-    const { limit, cursor } = pageOptions(new URL(request.url));
+    const url = new URL(request.url);
+    const { limit, cursor } = pageOptions(url);
+    const includeSmtp = url.searchParams.get("includeSmtp") === "1";
     const { results } = await env.DB.prepare("SELECT * FROM normal_accounts WHERE user_id=? AND id>? AND deleted_at IS NULL ORDER BY id LIMIT ?")
       .bind(identity.userId, cursor, limit + 1).all<NormalAccount>();
     const items = results.slice(0, limit);
-    return json({ items: items.map(normalAccountView), nextCursor: results.length > limit ? items.at(-1)!.id : null });
+    const nextCursor = results.length > limit ? items.at(-1)!.id : null;
+    if (!includeSmtp) return json({ items: items.map(normalAccountView), nextCursor });
+    const smtpRows = items.length
+      ? (await env.DB.prepare("SELECT * FROM normal_smtp_configs WHERE user_id=? AND account_id IN (SELECT value FROM json_each(?))")
+          .bind(identity.userId, JSON.stringify(items.map(row => row.id))).all<SmtpConfig>()).results
+      : [];
+    const smtpByAccount = new Map(smtpRows.map(row => [row.account_id, row]));
+    return json({ items: items.map(row => ({ ...normalAccountView(row), smtp: smtpView(smtpByAccount.get(row.id) ?? null, row.revision) })), nextCursor });
   }
   if (identity.kind === "session") requireOrigin(request, env);
   const match = /^\/api\/v1\/normal-accounts\/([0-9a-f-]{36})(\/test|\/diagnose)?$/.exec(path);

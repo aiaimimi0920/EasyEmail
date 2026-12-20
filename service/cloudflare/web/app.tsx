@@ -1,33 +1,36 @@
 import { Button, NeuroProvider, Notice } from "@neuro/ui";
-import { StrictMode, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { lazy, StrictMode, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { Authentication } from "./Authentication";
 import { api, ApiError, errorMessage, type ApiKey, type Compose, type Page, type User } from "./api";
-import { CreateMailboxDialog } from "./CreateMailboxDialog";
 import { useMailSidebar } from "./useMailSidebar";
 import { AccountIdentityBar } from "./AccountIdentityBar";
-import { ExternalMailBindings } from "./ExternalMailBindings";
-import { ExternalAgentBindings } from "./ExternalAgentBindings";
-import { ExternalAgentBindDialog } from "./ExternalAgentBindDialog";
-import { QuickExternalMailBind } from "./QuickExternalMailBind";
 import type { AgentService } from "./agent-services-api";
-import { SecurityPrivacyFooter } from "./SecurityPrivacyFooter";
 import { completeGoogleReturn, discardGoogleReturn, hasGoogleReturn } from "./google-oauth-return";
 import { completeNaccountReturn, discardNaccountReturn, hasNaccountReturn, type AuthConfig } from "./naccount-auth";
 import { WorkbenchShell } from "./WorkbenchShell";
 import { ConfirmationProvider } from "./Confirmation";
 import { pinSession, retireSession, sessionFailure, sessionRetired, subscribeSession, watchSession } from "./session-transport";
 import { DraftExitContext, useDraftExit } from "./draft-exit";
-import { SettingsWorkspace, type SettingsTab } from "./SettingsWorkspace";
+import type { SettingsTab } from "./SettingsWorkspace";
 import { InboxTopTools, type InboxScopeFilter } from "./InboxTopTools";
 import { ConversationInbox } from "./ConversationInbox";
 import { TasksTopTools } from "./TasksTopTools";
-import { TaskSwimlaneBoard } from "./TaskSwimlaneBoard";
-import { UnifiedComposeModal, type UnifiedComposePrefill } from "./UnifiedComposeModal";
+import type { UnifiedComposePrefill } from "./UnifiedComposeModal";
 import { useBoardTasks } from "./useBoardTasks";
 import { useSendSources } from "./useSendSources";
 import "@neuro/ui/styles.css";
 import "./app.css";
+
+const CreateMailboxDialog = lazy(() => import("./CreateMailboxDialog").then(m => ({ default: m.CreateMailboxDialog })));
+const SettingsWorkspace = lazy(() => import("./SettingsWorkspace").then(m => ({ default: m.SettingsWorkspace })));
+const TaskSwimlaneBoard = lazy(() => import("./TaskSwimlaneBoard").then(m => ({ default: m.TaskSwimlaneBoard })));
+const UnifiedComposeModal = lazy(() => import("./UnifiedComposeModal").then(m => ({ default: m.UnifiedComposeModal })));
+const QuickExternalMailBind = lazy(() => import("./QuickExternalMailBind").then(m => ({ default: m.QuickExternalMailBind })));
+const ExternalAgentBindDialog = lazy(() => import("./ExternalAgentBindDialog").then(m => ({ default: m.ExternalAgentBindDialog })));
+const ExternalMailBindings = lazy(() => import("./ExternalMailBindings").then(m => ({ default: m.ExternalMailBindings })));
+const ExternalAgentBindings = lazy(() => import("./ExternalAgentBindings").then(m => ({ default: m.ExternalAgentBindings })));
+const SecurityPrivacyFooter = lazy(() => import("./SecurityPrivacyFooter").then(m => ({ default: m.SecurityPrivacyFooter })));
 
 function SessionBoundary() {
   const failure = useSyncExternalStore(subscribeSession, sessionFailure);
@@ -189,13 +192,13 @@ function App() {
   }, [loadAttempt]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user?.id || view !== "settings" || settingsTab !== "keys" || keys !== null) return;
     let active = true;
     api<Page<ApiKey>>("/api-keys")
       .then(nextKeys => { if (active) setKeys(nextKeys); })
       .catch(failure => { if (active) setError(errorMessage(failure)); });
     return () => { active = false; };
-  }, [user]);
+  }, [user?.id, view, settingsTab, keys]);
 
   function signedOut(message = "") {
     retireSession();
@@ -322,22 +325,26 @@ function App() {
           </div>
 
           {view === "tasks" && (
-            <TaskSwimlaneBoard
-              controller={boardTasks}
-              agentFilter={taskAgentFilter}
-              query={taskQuery}
-              onOpenNewTask={() => openComposeModal({ tab: "task" })}
-            />
+            <Suspense fallback={<Notice role="status" tone="info">加载中…</Notice>}>
+              <TaskSwimlaneBoard
+                controller={boardTasks}
+                agentFilter={taskAgentFilter}
+                query={taskQuery}
+                onOpenNewTask={() => openComposeModal({ tab: "task" })}
+              />
+            </Suspense>
           )}
 
           {view === "settings" && (
-            <SettingsWorkspace
-              key={`settings:${user.id}`}
-              tab={settingsTab}
-              onTabChange={setSettingsTab}
-              keys={keys}
-              onKeysChange={setKeys}
-            />
+            <Suspense fallback={<Notice role="status" tone="info">加载中…</Notice>}>
+              <SettingsWorkspace
+                key={`settings:${user.id}`}
+                tab={settingsTab}
+                onTabChange={setSettingsTab}
+                keys={keys}
+                onKeysChange={setKeys}
+              />
+            </Suspense>
           )}
 
           {view === "security" && (
@@ -347,67 +354,83 @@ function App() {
                 naccount={authConfig.mode === "naccount"}
                 onLogout={() => void exit.leave(logout)}
               />
-              <ExternalMailBindings
-                key={`external-mail:${user.id}`}
-                userId={user.id}
-                leaving={exit.leaving}
-                refreshRevision={mailBindingsRevision}
-                onChanged={sidebar.refreshAccounts}
-              />
-              <ExternalAgentBindings
-                agents={agents}
-                leaving={exit.leaving}
-                onOpenBind={() => setAgentBindModal({ open: true, editing: null })}
-                onOpenEdit={agent => setAgentBindModal({ open: true, editing: agent })}
-                onDispatch={agent => openComposeModal({ tab: "task", agentId: agent.id })}
-                onChanged={() => setAgentRev(v => v + 1)}
-              />
-              <SecurityPrivacyFooter key={`privacy:${user.id}`} userId={user.id} leaving={exit.leaving} />
+              <Suspense fallback={<Notice role="status" tone="info">加载中…</Notice>}>
+                <ExternalMailBindings
+                  key={`external-mail:${user.id}`}
+                  userId={user.id}
+                  leaving={exit.leaving}
+                  refreshRevision={mailBindingsRevision}
+                  onChanged={sidebar.refreshAccounts}
+                />
+                <ExternalAgentBindings
+                  agents={agents}
+                  leaving={exit.leaving}
+                  onOpenBind={() => setAgentBindModal({ open: true, editing: null })}
+                  onOpenEdit={agent => setAgentBindModal({ open: true, editing: agent })}
+                  onDispatch={agent => openComposeModal({ tab: "task", agentId: agent.id })}
+                  onChanged={() => setAgentRev(v => v + 1)}
+                />
+                <SecurityPrivacyFooter key={`privacy:${user.id}`} userId={user.id} leaving={exit.leaving} />
+              </Suspense>
             </section>
           )}
         </DraftExitContext.Provider>
 
-        <UnifiedComposeModal
-          open={composeModal.open}
-          prefill={composeModal.prefill}
-          agents={agents}
-          sendSources={sendSources}
-          onClose={() => setComposeModal({ open: false, prefill: null })}
-          onOpenCreateMailbox={() => sidebar.setCreateOpen(true)}
-          onOpenBindMail={() => setQuickMailBindOpen(true)}
-          onOpenBindAgent={() => setAgentBindModal({ open: true, editing: null })}
-          onCreateTask={boardTasks.createTask}
-          onMailSent={() => { setNotice("邮件已发送"); setOutgoingRevision(v => v + 1); refreshInbox(); }}
-          onTaskCreated={() => { setNotice("任务已创建"); setView("tasks"); }}
-        />
-
-        {sidebar.createOpen && (
-          <CreateMailboxDialog
-            creation={sidebar.creation}
-            lastCreated={sidebar.lastCreated}
-            onCompose={composeFromMailbox}
-            onClose={() => { sidebar.setCreateOpen(false); sidebar.setLastCreated(null); }}
-          />
+        {composeModal.open && (
+          <Suspense fallback={null}>
+            <UnifiedComposeModal
+              open={composeModal.open}
+              prefill={composeModal.prefill}
+              agents={agents}
+              sendSources={sendSources}
+              onClose={() => setComposeModal({ open: false, prefill: null })}
+              onOpenCreateMailbox={() => sidebar.setCreateOpen(true)}
+              onOpenBindMail={() => setQuickMailBindOpen(true)}
+              onOpenBindAgent={() => setAgentBindModal({ open: true, editing: null })}
+              onCreateTask={boardTasks.createTask}
+              onMailSent={() => { setNotice("邮件已发送"); setOutgoingRevision(v => v + 1); refreshInbox(); }}
+              onTaskCreated={() => { setNotice("任务已创建"); setView("tasks"); }}
+            />
+          </Suspense>
         )}
 
-        <QuickExternalMailBind
-          open={quickMailBindOpen}
-          userId={user.id}
-          leaving={exit.leaving}
-          onClose={() => setQuickMailBindOpen(false)}
-          onChanged={msg => {
-            setNotice(msg);
-            sidebar.refreshAccounts();
-            setMailBindingsRevision(v => v + 1);
-          }}
-        />
+        {sidebar.createOpen && (
+          <Suspense fallback={null}>
+            <CreateMailboxDialog
+              creation={sidebar.creation}
+              lastCreated={sidebar.lastCreated}
+              onCompose={composeFromMailbox}
+              onClose={() => { sidebar.setCreateOpen(false); sidebar.setLastCreated(null); }}
+            />
+          </Suspense>
+        )}
 
-        <ExternalAgentBindDialog
-          open={agentBindModal.open}
-          editing={agentBindModal.editing}
-          onClose={() => setAgentBindModal({ open: false, editing: null })}
-          onSaved={msg => { setNotice(msg); setAgentRev(v => v + 1); }}
-        />
+        {quickMailBindOpen && (
+          <Suspense fallback={null}>
+            <QuickExternalMailBind
+              open={quickMailBindOpen}
+              userId={user.id}
+              leaving={exit.leaving}
+              onClose={() => setQuickMailBindOpen(false)}
+              onChanged={msg => {
+                setNotice(msg);
+                sidebar.refreshAccounts();
+                setMailBindingsRevision(v => v + 1);
+              }}
+            />
+          </Suspense>
+        )}
+
+        {agentBindModal.open && (
+          <Suspense fallback={null}>
+            <ExternalAgentBindDialog
+              open={agentBindModal.open}
+              editing={agentBindModal.editing}
+              onClose={() => setAgentBindModal({ open: false, editing: null })}
+              onSaved={msg => { setNotice(msg); setAgentRev(v => v + 1); }}
+            />
+          </Suspense>
+        )}
       </WorkbenchShell>
     </>
   );

@@ -1,5 +1,5 @@
 import { Button, Notice } from "@neuro/ui";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorMessage, type Mailbox } from "./api";
 import type { NormalAccount } from "./normal-accounts";
 import type { AgentService } from "./agent-services-api";
@@ -11,15 +11,73 @@ import { parseSender } from "./sender-display";
 import type { InboxScopeFilter } from "./InboxTopTools";
 import { ConversationThreadReader } from "./ConversationThreadReader";
 
-function compactTime(ts: number | null): string {
+function compactTime(ts: number | null, todayKey: string): string {
   if (!ts) return "";
   const d = new Date(ts * 1000);
-  const now = new Date();
-  if (d.toDateString() === now.toDateString()) {
+  if (d.toDateString() === todayKey) {
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   }
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
+
+const ConversationListRow = memo(function ConversationListRow({
+  item,
+  active,
+  todayKey,
+  onSelect,
+  onCopyOtp,
+}: {
+  item: Conversation;
+  active: boolean;
+  todayKey: string;
+  onSelect: (item: Conversation) => void;
+  onCopyOtp: (code: string) => void;
+}) {
+  const subject = item.latest.subject || "（无主题）";
+  const who = parseSender(item.latest.sender).name;
+  const mailboxLabel = item.latest.mailboxAddress || item.latest.mailboxDisplayName || "";
+  const otp = item.latest.otpCode;
+  return (
+    <li className="conv-list-li" data-unread={item.unreadCount > 0 ? "true" : "false"}>
+      <Button
+        type="button"
+        variant="quiet"
+        className="conv-row-btn"
+        aria-pressed={active}
+        aria-label={subject}
+        onClick={() => onSelect(item)}
+        wrap
+      >
+        <span className="conv-row-line">
+          <span className="conv-row-who">
+            {item.unreadCount > 0 && <span className="conv-unread-dot" aria-hidden="true" />}
+            <span className="conv-who-text">{who}</span>
+            {item.messageCount > 1 && <span className="conv-thread-cnt">{item.messageCount}</span>}
+          </span>
+          <time className="conv-row-time">{compactTime(item.latest.receivedAt ?? item.latest.observedAt, todayKey)}</time>
+        </span>
+        <span className="conv-row-line">
+          <bdi className="conv-row-subj" title={subject}>{subject}</bdi>
+          {otp && (
+            <span
+              className="conv-otp-pill"
+              role="button"
+              tabIndex={-1}
+              title="点击复制验证码"
+              onClick={e => { e.stopPropagation(); onCopyOtp(otp); }}
+            >
+              {otp}
+            </span>
+          )}
+        </span>
+        <span className="conv-row-line">
+          <span className="conv-row-snip">{item.latest.snippet || subject}</span>
+          {mailboxLabel && <span className="conv-row-src" title={mailboxLabel}>{mailboxLabel}</span>}
+        </span>
+      </Button>
+    </li>
+  );
+});
 
 export function ConversationInbox({
   visible,
@@ -126,12 +184,14 @@ export function ConversationInbox({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [visible, items, selected]);
 
-  async function copyOtp(code: string) {
-    try {
-      await navigator.clipboard.writeText(code);
-      onNotice(`已复制验证码 ${code}`);
-    } catch { /* ignore */ }
-  }
+  const copyOtp = useCallback((code: string) => {
+    void navigator.clipboard.writeText(code)
+      .then(() => onNotice(`已复制验证码 ${code}`))
+      .catch(() => {});
+  }, [onNotice]);
+
+  const todayKey = new Date().toDateString();
+  const selectedKey = selected ? conversationKey(selected) : null;
 
   async function syncSelectedMailbox() {
     if (filter.kind !== "mailbox") { onRefresh(); return; }
@@ -164,50 +224,15 @@ export function ConversationInbox({
         <ul className="conv-list">
           {items.map(item => {
             const key = conversationKey(item);
-            const active = !!selected && conversationKey(selected) === key;
-            const subject = item.latest.subject || "（无主题）";
-            const who = parseSender(item.latest.sender).name;
-            const mailboxLabel = item.latest.mailboxAddress || item.latest.mailboxDisplayName || "";
-            const otp = item.latest.otpCode;
             return (
-              <li key={key} className="conv-list-li" data-unread={item.unreadCount > 0 ? "true" : "false"}>
-                <Button
-                  type="button"
-                  variant="quiet"
-                  className="conv-row-btn"
-                  aria-pressed={active}
-                  aria-label={subject}
-                  onClick={() => setSelected(item)}
-                  wrap
-                >
-                  <span className="conv-row-line">
-                    <span className="conv-row-who">
-                      {item.unreadCount > 0 && <span className="conv-unread-dot" aria-hidden="true" />}
-                      <span className="conv-who-text">{who}</span>
-                      {item.messageCount > 1 && <span className="conv-thread-cnt">{item.messageCount}</span>}
-                    </span>
-                    <time className="conv-row-time">{compactTime(item.latest.receivedAt ?? item.latest.observedAt)}</time>
-                  </span>
-                  <span className="conv-row-line">
-                    <bdi className="conv-row-subj" title={subject}>{subject}</bdi>
-                    {otp && (
-                      <span
-                        className="conv-otp-pill"
-                        role="button"
-                        tabIndex={-1}
-                        title="点击复制验证码"
-                        onClick={e => { e.stopPropagation(); void copyOtp(otp); }}
-                      >
-                        {otp}
-                      </span>
-                    )}
-                  </span>
-                  <span className="conv-row-line">
-                    <span className="conv-row-snip">{item.latest.snippet || subject}</span>
-                    {mailboxLabel && <span className="conv-row-src" title={mailboxLabel}>{mailboxLabel}</span>}
-                  </span>
-                </Button>
-              </li>
+              <ConversationListRow
+                key={key}
+                item={item}
+                active={selectedKey === key}
+                todayKey={todayKey}
+                onSelect={setSelected}
+                onCopyOtp={copyOtp}
+              />
             );
           })}
         </ul>

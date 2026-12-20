@@ -17,7 +17,7 @@ export async function unifiedConversations(request: Request, env: Env, identity:
   const contexts = sources !== "temporary" ? await normalSearchContexts(env, identity, accountId) : [];
   const query = await unifiedQuery(url, `conversations-unified:${identity.userId}:${anchor}`, contexts), { filters, limit, cursor, filter } = query;
   const includeNormal = sources !== "temporary" && !filters.mailboxId && !filters.providerId;
-  if (includeNormal) {
+  if (includeNormal && contexts.length) {
     await ensureNormalConversations(env, identity, contexts, accountId);
     await ensureNormalSearch(env, identity, contexts, accountId);
   }
@@ -30,7 +30,7 @@ export async function unifiedConversations(request: Request, env: Env, identity:
       rows.push({ sortTime: row.sortTime, id: row.id, sourceKind: "temporary", item: conversationView(row, latest => ({ ...messageView(latest), sourceKind: "temporary" }), { sourceKind: "temporary", mailboxId: row.mailboxId }) });
     }
   }
-  if (includeNormal) {
+  if (includeNormal && contexts.length) {
     const selection = await normalConversationSelection(env, identity, contexts, filters);
     if (anchor) for (const { sortTime, ...row } of await conversationMemberRows<NormalAggregateRow>(env, selection, anchor, limit, cursor)) {
       rows.push({ sortTime, id: row.id, sourceKind: "normal", item: normalAggregateView({ ...row, sortTime }) });

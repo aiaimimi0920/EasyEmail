@@ -1,5 +1,5 @@
 import { Button, IconButton, Notice, Textarea } from "@neuro/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, dateText, errorMessage, type Message } from "./api";
 import type { NormalAccount } from "./normal-accounts";
 import { normalMessagePath, type NormalMail, type UnifiedMessageSummary } from "./normal-inbox";
@@ -20,6 +20,80 @@ function detailEndpoint(msg: UnifiedMessageSummary): string {
     ? normalMessagePath({ accountId: msg.accountId, id: msg.id, serverFolderId: msg.serverFolderId })
     : `/mailboxes/${msg.mailboxId}/messages/${msg.id}`;
 }
+
+const ConversationMessageCard = memo(function ConversationMessageCard({
+  item,
+  cardKey,
+  expanded,
+  loaded,
+  isLatest,
+  onToggle,
+}: {
+  item: UnifiedMessageSummary;
+  cardKey: string;
+  expanded: boolean;
+  loaded: LoadedMail | undefined;
+  isLatest: boolean;
+  onToggle: (key: string) => void;
+}) {
+  const displaySender = parseSender(item.sender).name;
+  const senderEmail = extractEmailAddress(item.sender);
+  const initial = Array.from(displaySender)[0]?.toUpperCase() || "?";
+  const attachmentFilenames = useMemo(
+    () => loaded?.attachments?.map(a => a.filename),
+    [loaded?.attachments],
+  );
+  return (
+    <section className="conv-msg-card" data-expanded={expanded ? "true" : "false"}>
+      <Button
+        type="button"
+        variant="quiet"
+        className="conv-msg-head-btn"
+        aria-expanded={expanded}
+        onClick={() => onToggle(cardKey)}
+        wrap
+      >
+        <span className="conv-msg-sender">
+          <span className="conv-msg-av" aria-hidden="true">{initial}</span>
+          <span className="conv-msg-name">{displaySender}</span>
+          {senderEmail && <span className="conv-msg-addr">&lt;{senderEmail}&gt;</span>}
+        </span>
+        <time className="conv-msg-time">{dateText(item.receivedAt ?? item.observedAt)}</time>
+      </Button>
+
+      {!expanded ? (
+        <div className="conv-msg-collapsed-snip">{item.snippet || item.subject || "（无正文摘要）"}</div>
+      ) : (
+        <div className="conv-msg-body">
+          {item.otpCode && <OtpBanner code={item.otpCode} />}
+          {loaded ? (
+            <>
+              <SafeMailBody
+                subject={loaded.subject}
+                text={loaded.textBody || ""}
+                html={loaded.htmlBody || ""}
+                sender={loaded.sender}
+                replyAddress={"replyAddress" in loaded ? loaded.replyAddress : null}
+                attachmentFilenames={attachmentFilenames}
+              />
+              {loaded.attachments && loaded.attachments.length > 0 && (
+                <AttachmentList
+                  path={detailEndpoint(item)}
+                  items={loaded.attachments}
+                  truncated={"attachmentsTruncated" in loaded ? loaded.attachmentsTruncated : false}
+                />
+              )}
+            </>
+          ) : (
+            <div className="conv-msg-loading" data-testid={isLatest ? "mail-body-loading" : undefined}>
+              读取正文中…
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+});
 
 export function ConversationThreadReader({
   conversation,
@@ -56,6 +130,18 @@ export function ConversationThreadReader({
   const [sending, setSending] = useState(false);
   const [replyError, setReplyError] = useState("");
   const replyAttemptKey = useRef<string | null>(null);
+  const inFlightKeys = useRef<Set<string>>(new Set());
+  const unmountAbort = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    unmountAbort.current = controller;
+    return () => {
+      controller.abort();
+      unmountAbort.current = null;
+      inFlightKeys.current.clear();
+    };
+  }, []);
 
   const items = members.page?.items ?? [];
   const latest = items[items.length - 1] ?? conversation.latest;
@@ -71,28 +157,24 @@ export function ConversationThreadReader({
   }, [items.length, latest.id, latest.sourceKind]);
 
   useEffect(() => {
-    if (!items.length) return;
-    const controller = new AbortController();
+    if (!items.length || !unmountAbort.current) return;
+    const signal = unmountAbort.current.signal;
     const targets = items.filter(m => {
       const k = `${m.sourceKind ?? "temporary"}:${m.id}`;
-      return expandedKeys.has(k) && !details[k];
+      return expandedKeys.has(k) && !details[k] && !inFlightKeys.current.has(k);
     });
     if (!targets.length) return;
-    Promise.allSettled(
-      targets.map(async m => {
-        const key = `${m.sourceKind ?? "temporary"}:${m.id}`;
-        const res = await api<{ message: LoadedMail }>(detailEndpoint(m), "GET", undefined, undefined, controller.signal);
-        return { key, message: res.message };
-      }),
-    ).then(results => {
-      if (controller.signal.aborted) return;
-      const patch: Record<string, LoadedMail> = {};
-      for (const r of results) {
-        if (r.status === "fulfilled") patch[r.value.key] = r.value.message;
-      }
-      if (Object.keys(patch).length) setDetails(prev => ({ ...prev, ...patch }));
-    });
-    return () => controller.abort();
+    for (const m of targets) {
+      const key = `${m.sourceKind ?? "temporary"}:${m.id}`;
+      inFlightKeys.current.add(key);
+      void api<{ message: LoadedMail }>(detailEndpoint(m), "GET", undefined, undefined, signal)
+        .then(res => {
+          if (signal.aborted) return;
+          setDetails(prev => (prev[key] ? prev : { ...prev, [key]: res.message }));
+        })
+        .catch(() => {})
+        .finally(() => { inFlightKeys.current.delete(key); });
+    }
   }, [items, expandedKeys, details]);
 
   const replySource = useMemo(() => {
@@ -111,14 +193,14 @@ export function ConversationThreadReader({
     return extractEmailAddress(latest.sender);
   }, [latest, details]);
 
-  function toggleCard(key: string) {
+  const toggleCard = useCallback((key: string) => {
     setExpandedKeys(prev => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
-  }
+  }, []);
 
   async function sendInlineReply() {
     const text = replyText.trim();
@@ -240,60 +322,16 @@ export function ConversationThreadReader({
 
         {items.map((m, idx) => {
           const key = `${m.sourceKind ?? "temporary"}:${m.id}`;
-          const expanded = expandedKeys.has(key);
-          const loaded = details[key];
-          const displaySender = parseSender(m.sender).name;
-          const senderEmail = extractEmailAddress(m.sender);
-          const initial = Array.from(displaySender)[0]?.toUpperCase() || "?";
           return (
-            <section key={key} className="conv-msg-card" data-expanded={expanded ? "true" : "false"}>
-              <Button
-                type="button"
-                variant="quiet"
-                className="conv-msg-head-btn"
-                aria-expanded={expanded}
-                onClick={() => toggleCard(key)}
-                wrap
-              >
-                <span className="conv-msg-sender">
-                  <span className="conv-msg-av" aria-hidden="true">{initial}</span>
-                  <span className="conv-msg-name">{displaySender}</span>
-                  {senderEmail && <span className="conv-msg-addr">&lt;{senderEmail}&gt;</span>}
-                </span>
-                <time className="conv-msg-time">{dateText(m.receivedAt ?? m.observedAt)}</time>
-              </Button>
-
-              {!expanded ? (
-                <div className="conv-msg-collapsed-snip">{m.snippet || m.subject || "（无正文摘要）"}</div>
-              ) : (
-                <div className="conv-msg-body">
-                  {m.otpCode && <OtpBanner code={m.otpCode} />}
-                  {loaded ? (
-                    <>
-                      <SafeMailBody
-                        subject={loaded.subject}
-                        text={loaded.textBody || ""}
-                        html={loaded.htmlBody || ""}
-                        sender={loaded.sender}
-                        replyAddress={"replyAddress" in loaded ? loaded.replyAddress : null}
-                        attachmentFilenames={loaded.attachments?.map(a => a.filename)}
-                      />
-                      {loaded.attachments && loaded.attachments.length > 0 && (
-                        <AttachmentList
-                          path={detailEndpoint(m)}
-                          items={loaded.attachments}
-                          truncated={"attachmentsTruncated" in loaded ? loaded.attachmentsTruncated : false}
-                        />
-                      )}
-                    </>
-                  ) : (
-                    <div className="conv-msg-loading" data-testid={idx === items.length - 1 ? "mail-body-loading" : undefined}>
-                      读取正文中…
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
+            <ConversationMessageCard
+              key={key}
+              item={m}
+              cardKey={key}
+              expanded={expandedKeys.has(key)}
+              loaded={details[key]}
+              isLatest={idx === items.length - 1}
+              onToggle={toggleCard}
+            />
           );
         })}
       </div>

@@ -5,6 +5,7 @@ import { decryptCredential } from "./mailbox-vault";
 import { configuredProvider, connectProvider } from "./providers/registry";
 import { rateLimit } from "./rate-limits";
 import { mailCacheStatements } from "./mail-cache";
+import { loadInboundAutoRules } from "./inbox-rules-auto";
 import { assertMailboxUsable } from "./mailbox-access";
 import { assertProviderRevision, PROVIDER_REVISION_FENCE } from "./providers/settings";
 import { MAILBOX_QUOTAS } from "./quota-policy";
@@ -61,7 +62,8 @@ export async function syncMailboxPage(env: Env, identity: Identity, id: string, 
     const cursor = provider.cursorPaging ? await providerSyncCursor(env, row, page as number) : undefined;
     const result = await provider.read(row.address, credential, page as number, cursor, mailboxSessionCheckpoint(env, row, config, lease));
     const missing = (page === 1 ? 0 : row.sync_missing) + result.missing;
-    const cache = await Promise.all(result.items.map((mail) => mailCacheStatements(env, row, mail, lease)));
+    const rulesSnapshot = result.items.length ? await loadInboundAutoRules(env, row.user_id) : undefined;
+    const cache = await Promise.all(result.items.map((mail) => mailCacheStatements(env, row, mail, lease, rulesSnapshot)));
     const statements = cache.flat();
     let offset = 0;
     const insertedIndexes = cache.map(batch => { const index = offset + 1; offset += batch.length; return index; });

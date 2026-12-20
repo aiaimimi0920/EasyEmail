@@ -24,12 +24,12 @@ const DEFAULT_INBOUND_STATE: InboundAutoMailState = {
   trashedAt: null,
 };
 
-export async function resolveInboundAutoMailState(
-  env: Env,
-  userId: string,
-  mailboxId: string,
-  mail: MailContent,
-): Promise<InboundAutoMailState> {
+export interface InboundAutoRulesSnapshot {
+  blockPatterns: string[];
+  rules: InboxRuleDefinition[];
+}
+
+export async function loadInboundAutoRules(env: Env, userId: string): Promise<InboundAutoRulesSnapshot> {
   try {
     const [ruleRes, blockRes] = await Promise.all([
       env.DB.prepare(
@@ -49,35 +49,12 @@ export async function resolveInboundAutoMailState(
         .bind(userId)
         .all<{ pattern: string }>(),
     ]);
-
     const blockPatterns = blockRes.results.map((r) => r.pattern);
-    if (blockPatterns.length > 0 && isSenderBlockedByDomainRule(mail.sender, blockPatterns)) {
-      return {
-        hasAutoAction: true,
-        isRead: 1,
-        starred: 0,
-        archived: 0,
-        trashedAt: unixNow(),
-      };
-    }
-
-    if (ruleRes.results.length === 0) {
-      return DEFAULT_INBOUND_STATE;
-    }
-
     const rules: InboxRuleDefinition[] = ruleRes.results.map((row) => {
       let cond: { matchMode?: "all" | "any"; conditions?: InboxRuleCondition[] } = {};
       let act: InboxRuleActions = {};
-      try {
-        cond = JSON.parse(row.conditions_json);
-      } catch {
-        cond = {};
-      }
-      try {
-        act = JSON.parse(row.actions_json);
-      } catch {
-        act = {};
-      }
+      try { cond = JSON.parse(row.conditions_json); } catch { cond = {}; }
+      try { act = JSON.parse(row.actions_json); } catch { act = {}; }
       return {
         id: row.id,
         name: row.name,
@@ -89,10 +66,31 @@ export async function resolveInboundAutoMailState(
         actions: act,
       };
     });
+    return { blockPatterns, rules };
+  } catch {
+    return { blockPatterns: [], rules: [] };
+  }
+}
 
+export function evaluateInboundAutoMailState(
+  snapshot: InboundAutoRulesSnapshot,
+  mailboxId: string,
+  mail: MailContent,
+): InboundAutoMailState {
+  try {
+    if (snapshot.blockPatterns.length > 0 && isSenderBlockedByDomainRule(mail.sender, snapshot.blockPatterns)) {
+      return {
+        hasAutoAction: true,
+        isRead: 1,
+        starred: 0,
+        archived: 0,
+        trashedAt: unixNow(),
+      };
+    }
+    if (snapshot.rules.length === 0) return DEFAULT_INBOUND_STATE;
     const nowMs = Date.now();
     const report = evaluateInboxRulesDryRun(
-      rules,
+      snapshot.rules,
       [
         {
           id: "inbound",
@@ -114,17 +112,19 @@ export async function resolveInboundAutoMailState(
     const starred = act.star ? 1 : 0;
     const archived = act.archive ? 1 : 0;
     const trashedAt = act.trash ? unixNow() : null;
-    if (!isRead && !starred && !archived && trashedAt === null) {
-      return DEFAULT_INBOUND_STATE;
-    }
-    return {
-      hasAutoAction: true,
-      isRead,
-      starred,
-      archived,
-      trashedAt,
-    };
+    if (!isRead && !starred && !archived && trashedAt === null) return DEFAULT_INBOUND_STATE;
+    return { hasAutoAction: true, isRead, starred, archived, trashedAt };
   } catch {
     return DEFAULT_INBOUND_STATE;
   }
+}
+
+export async function resolveInboundAutoMailState(
+  env: Env,
+  userId: string,
+  mailboxId: string,
+  mail: MailContent,
+): Promise<InboundAutoMailState> {
+  const snapshot = await loadInboundAutoRules(env, userId);
+  return evaluateInboundAutoMailState(snapshot, mailboxId, mail);
 }

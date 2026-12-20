@@ -11,7 +11,7 @@ def verify_parent_assets(request, release, read=None):
     proof = json.loads((release / 'sba-release.json').read_text(encoding='utf8'))
     for role in ('email', 'platform'):
         base = request['configuration'][role]['origin']
-        value = json_body(read(base + RELEASE_PATH, limit=16384))
+        value = json_body(read(base + RELEASE_PATH, limit=65536))
         assets = marker(value, request, role)
         require(value == proof['markers'][role], 'EASYEMAIL_PARENT_RELEASE_UNVERIFIED')
         for asset in assets:

@@ -22,7 +22,7 @@ export function useSendSources({
   accounts: readonly NormalAccount[];
   enabled: boolean;
 }): AgentSendSource[] {
-  const [normalSources, setNormalSources] = useState<AgentSendSource[]>([]);
+  const [fetchedSmtp, setFetchedSmtp] = useState<Record<string, SmtpStatus["smtp"]>>({});
 
   const activeMailboxes = useMemo(
     () => mailboxes.filter(box => box.releasedAt === null && box.status === "active" && !box.disabled && !box.paused && !mailboxExpired(box)),
@@ -32,45 +32,54 @@ export function useSendSources({
     () => accounts.filter(acc => !acc.deleted && acc.enabled),
     [accounts],
   );
-  const accountKey = activeAccounts.map(acc => `${acc.id}:${acc.revision}`).join(",");
+  const missingSmtpAccounts = useMemo(
+    () => activeAccounts.filter(acc => acc.smtp === undefined),
+    [activeAccounts],
+  );
+  const missingKey = missingSmtpAccounts.map(acc => `${acc.id}:${acc.revision}`).join(",");
 
   useEffect(() => {
     if (!userId || !enabled) {
-      if (!userId) setNormalSources([]);
+      if (!userId) setFetchedSmtp({});
       return;
     }
-    if (!activeAccounts.length) {
-      setNormalSources([]);
-      return;
-    }
+    if (!missingSmtpAccounts.length) return;
     let mounted = true;
     Promise.allSettled(
-      activeAccounts.map(async acc => {
+      missingSmtpAccounts.map(async acc => {
         const res = await api<SmtpStatus>(`/normal-accounts/${acc.id}/smtp`);
-        return { acc, smtp: res.smtp };
+        return { id: acc.id, smtp: res.smtp };
       }),
     ).then(results => {
       if (!mounted) return;
-      const next: AgentSendSource[] = [];
+      const patch: Record<string, SmtpStatus["smtp"]> = {};
       for (const outcome of results) {
-        if (outcome.status !== "fulfilled") continue;
-        const { acc, smtp } = outcome.value;
-        if (smtp && smtp.enabled && smtp.current && smtp.credentialConfigured) {
-          next.push({
-            id: `normal:${acc.id}`,
-            kind: "normal",
-            address: acc.emailAddress,
-            label: `${acc.emailAddress}（外部 SMTP）`,
-            accountId: acc.id,
-            accountRevision: acc.revision,
-            smtpRevision: smtp.revision,
-          });
-        }
+        if (outcome.status === "fulfilled") patch[outcome.value.id] = outcome.value.smtp;
       }
-      setNormalSources(next);
+      setFetchedSmtp(prev => ({ ...prev, ...patch }));
     });
     return () => { mounted = false; };
-  }, [userId, enabled, accountKey]);
+  }, [userId, enabled, missingKey]);
+
+  const normalSources = useMemo(() => {
+    if (!userId || !enabled) return [];
+    const next: AgentSendSource[] = [];
+    for (const acc of activeAccounts) {
+      const smtp = acc.smtp ?? fetchedSmtp[acc.id];
+      if (smtp && smtp.enabled && smtp.current && smtp.credentialConfigured) {
+        next.push({
+          id: `normal:${acc.id}`,
+          kind: "normal",
+          address: acc.emailAddress,
+          label: `${acc.emailAddress}（外部 SMTP）`,
+          accountId: acc.id,
+          accountRevision: acc.revision,
+          smtpRevision: smtp.revision,
+        });
+      }
+    }
+    return next;
+  }, [userId, enabled, activeAccounts, fetchedSmtp]);
 
   return useMemo(() => {
     const sendableProviders = new Set(providers.filter(p => p.capabilities?.send).map(p => p.id));

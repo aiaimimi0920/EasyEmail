@@ -7,10 +7,10 @@ import { messageThreadPlan } from "./message-thread-input";
 import { threadWriteStatements } from "./message-thread-store";
 import { subscriptionPlan } from "./subscription-input";
 import { subscriptionWriteStatements } from "./subscription-cache";
-import { resolveInboundAutoMailState } from "./inbox-rules-auto";
+import { evaluateInboundAutoMailState, resolveInboundAutoMailState, type InboundAutoRulesSnapshot } from "./inbox-rules-auto";
 
-export async function mailCacheStatements(env: Env, row: OwnedMailbox, mail: MailContent, lease: string) {
-  const autoState = await resolveInboundAutoMailState(env, row.user_id, row.id, mail);
+export async function mailCacheStatements(env: Env, row: OwnedMailbox, mail: MailContent, lease: string, rulesSnapshot?: InboundAutoRulesSnapshot) {
+  const autoState = rulesSnapshot ? evaluateInboundAutoMailState(rulesSnapshot, row.id, mail) : await resolveInboundAutoMailState(env, row.user_id, row.id, mail);
   const { rfcMessageId, authenticationResults, replyToHeader, threadHeaders, subscriptionHeaders, attachmentsTruncated, resourceVersion, remoteDeleteEnabled, ...legacy } = mail;
   legacy.attachments = mail.attachments.map(({ index: _index, sha256: _sha256, ...item }) => item);
   const fingerprint = await tokenHash(JSON.stringify(legacy));

@@ -37,7 +37,7 @@ def prove_update_preserved(backup, api, store, config, directory, *, exporter=ex
                 if transient in before['tables']:
                     before['tables'][transient]['rows'] = {}
             if 'sessions' in before['tables'] and 'expires_at' in before['tables']['sessions']['columns'] and 'revoked_at' in before['tables']['sessions']['columns']:
-                database = open_snapshot(original / 'platform.sql')
+                database = open_snapshot(Path(backup.get('platformSql', original / 'platform.sql')))
                 try:
                     cutoff = int(backup.get('createdAt', 0) // 1000) + 600
                     entry = before['tables']['sessions']

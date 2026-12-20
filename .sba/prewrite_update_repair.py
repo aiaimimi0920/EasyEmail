@@ -34,7 +34,7 @@ def active_live_release(request, read=None):
     read = read or ReleaseReader().read
     found = {}
     for role in ('email', 'platform'):
-        marker = json_body(read(request['configuration'][role]['origin'] + RELEASE_PATH, limit=16384))
+        marker = json_body(read(request['configuration'][role]['origin'] + RELEASE_PATH, limit=65536))
         require(isinstance(marker, dict) and marker.get('applicationId') == 'easyemail'
                 and isinstance(marker.get('applicationVersion'), str)
                 and isinstance(marker.get('sourceSha'), str) and matches(r'[a-f0-9]{40}', marker['sourceSha']),

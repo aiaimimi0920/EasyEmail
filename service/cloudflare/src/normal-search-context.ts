@@ -21,8 +21,10 @@ export async function normalSearchContexts(env: Env, identity: Identity, account
     LEFT JOIN normal_inbox_state s ON s.account_id=a.id WHERE a.user_id=? AND a.deleted_at IS NULL AND u.status='active' ORDER BY a.id`)
     .bind(identity.userId).all<SearchAccount>()).results;
   if (accountId && !rows.some(row => row.id === accountId)) throw new HttpError(404, "not_found");
+  const accounts = rows.filter(row => !accountId || row.id === accountId);
+  if (!accounts.length) return [];
   const expanded = !!await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='normal_server_folder_state'").first();
-  const contexts: NormalSearchContext[] = [], accounts = rows.filter(row => !accountId || row.id === accountId);
+  const contexts: NormalSearchContext[] = [];
   for (const row of accounts) if (row.epoch_id && row.source_hash === await normalInboxSourceHash(row)) {
     contexts.push({ id: row.id, revision: row.revision, epochId: row.epoch_id, sourceHash: row.source_hash,
       cacheGeneration: row.cache_generation, ...(expanded ? { folderSchema: true as const } : {}) });

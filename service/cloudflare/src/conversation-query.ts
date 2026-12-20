@@ -10,7 +10,9 @@ interface Row extends MessageStateRow { mailboxId: string }
 export async function temporaryConversationSelection(env: Env, identity: Identity, filters: Awaited<ReturnType<typeof inboxQuery>>["filters"]) {
   const scope = await inboxSelection(env, identity, filters);
   if (await indexCachedConversations(env, identity)) throw new HttpError(503, "conversation_index_pending");
-  return { ...scope, visible: `visible AS (SELECT m.*,b.address AS mailboxAddress,b.provider_id AS providerId,b.display_name AS mailboxDisplayName
+  const bodyColumns = filters.q ? ",m.text_body,m.html_body" : "";
+  const columns = `m.id,m.mailbox_id,m.sender,m.recipient,m.subject,m.received_at,m.observed_at,m.is_read,m.starred,m.archived,m.thread_key,m.thread_basis,m.thread_limited${bodyColumns}`;
+  return { ...scope, visible: `visible AS (SELECT ${columns},b.address AS mailboxAddress,b.provider_id AS providerId,b.display_name AS mailboxDisplayName
     FROM messages m JOIN mailboxes b ON b.id=m.mailbox_id WHERE ${scope.location})`,
     partition: ["mailbox_id"], summary: `${MESSAGE_SUMMARY},m.mailboxAddress,m.providerId,m.mailboxDisplayName` };
 }

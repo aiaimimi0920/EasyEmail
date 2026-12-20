@@ -14,7 +14,7 @@ import { authenticateOrchDelegation, requireOrchIdentity } from "./orch-auth";
 import { rateLimit } from "./rate-limits";
 import { sendInputData } from "./send-input";
 import { executeSend } from "./send-message";
-import { smtpConfig, smtpView } from "./smtp-config-store";
+import { smtpView, type SmtpConfig } from "./smtp-config-store";
 import { unifiedInbox } from "./unified-inbox";
 
 export const isOrchPath = (path: string) => path === "/api/v1/orch" || path.startsWith("/api/v1/orch/");
@@ -36,17 +36,20 @@ interface TempMailboxSummary {
 async function listOrchMailboxes(env: Env, identity: Identity) {
   requireScope(identity, "mailboxes:read");
   requireScope(identity, "mail-accounts:read");
-  const [{ results: normals }, { results: temps }] = await Promise.all([
+  const [{ results: normals }, { results: smtpRows }, { results: temps }] = await Promise.all([
     env.DB.prepare("SELECT * FROM normal_accounts WHERE user_id=? AND deleted_at IS NULL ORDER BY created_at DESC, id LIMIT 100")
       .bind(identity.userId).all<NormalAccount>(),
+    env.DB.prepare("SELECT * FROM normal_smtp_configs WHERE user_id=?")
+      .bind(identity.userId).all<SmtpConfig>(),
     env.DB.prepare(`SELECT id, provider_id, address, display_name, status, paused, disabled_at, released_at, expires_at, expired_at, synced_at
       FROM mailboxes WHERE user_id=? AND released_at IS NULL ORDER BY created_at DESC, id LIMIT 100`)
       .bind(identity.userId).all<TempMailboxSummary>(),
   ]);
+  const smtpByAccount = new Map(smtpRows.map((row) => [row.account_id, row]));
   const now = unixNow();
-  const normalItems = await Promise.all(normals.map(async (row) => {
+  const normalItems = normals.map((row) => {
     const view = normalAccountView(row);
-    const smtp = smtpView(await smtpConfig(env, identity.userId, row.id), row.revision);
+    const smtp = smtpView(smtpByAccount.get(row.id) ?? null, row.revision);
     return {
       id: row.id,
       sourceKind: "normal" as const,
@@ -59,7 +62,7 @@ async function listOrchMailboxes(env: Env, identity: Identity) {
       accountRevision: row.revision,
       smtpRevision: smtp.revision,
     };
-  }));
+  });
   const tempItems = temps.map((row) => {
     const expired = row.expired_at !== null || (row.expires_at !== null && row.expires_at <= now);
     const active = row.status === "active" && row.disabled_at === null && !expired;
@@ -164,7 +167,12 @@ export async function orchRoute(request: Request, env: Env): Promise<Response> {
     if (url.searchParams.get("sources") !== "temporary") {
       const accountId = url.searchParams.get("accountId") ?? undefined;
       const contexts = await normalSearchContexts(env, identity, accountId);
-      for (let i = 0; i < 4; i += 1) await ensureNormalSearch(env, identity, contexts, accountId);
+      if (contexts.length) {
+        for (let i = 0; i < 4; i += 1) {
+          try { await ensureNormalSearch(env, identity, contexts, accountId); break; }
+          catch (err) { if (!(err instanceof HttpError && err.code === "normal_index_pending")) throw err; }
+        }
+      }
     }
     return unifiedInbox(new Request(url, request), env, identity);
   }

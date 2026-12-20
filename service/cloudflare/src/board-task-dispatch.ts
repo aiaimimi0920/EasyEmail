@@ -7,7 +7,7 @@ import { normalSendInput } from "./normal-send-input";
 import { normalAccount } from "./normal-account-store";
 import { smtpConfig } from "./smtp-config-store";
 import { computeNextRunAt, formatTaskCode, type BoardTaskRow } from "./board-task-model";
-import { appendBoardTaskEvent, findOwnedBoardTask, listBoardTasks } from "./board-task-store";
+import { appendBoardTaskEvent, findOwnedBoardTask } from "./board-task-store";
 
 export async function resolveTaskSenderAddress(
   env: Env,
@@ -142,7 +142,13 @@ function cleanSnippet(text: string): string {
 }
 
 export async function syncBoardTaskReplies(env: Env, userId: string): Promise<number> {
-  const tasks = (await listBoardTasks(env, userId)).filter(t => t.status === "running" || t.status === "review");
+  const { results: tasks } = await env.DB.prepare(
+    `SELECT t.*, s.display_name AS agent_name, s.email_address AS agent_email, s.service_kind AS agent_kind, 0 AS event_count
+     FROM board_tasks t
+     JOIN agent_services s ON s.user_id = t.user_id AND s.id = t.agent_service_id
+     WHERE t.user_id = ? AND t.status IN ('running', 'review')
+     ORDER BY t.updated_at DESC LIMIT 200`,
+  ).bind(userId).all<BoardTaskRow>();
   if (!tasks.length) return 0;
   const agentEmails = new Set(tasks.map(t => t.agent_email.trim().toLowerCase()));
   const minTime = Math.min(...tasks.map(t => t.last_dispatched_at ?? t.created_at)) - 60;
@@ -193,10 +199,11 @@ export async function syncBoardTaskReplies(env: Env, userId: string): Promise<nu
     const snippet = cleanSnippet(hit.body || hit.subject) || "收到 Agent 回信";
     const now = unixNow();
     const nextStatus = task.status === "running" ? "review" : task.status;
-    await env.DB.prepare(
+    const updated = await env.DB.prepare(
       `UPDATE board_tasks SET status = ?, last_source = 'reply', summary = ?, last_reply_key = ?, updated_at = ?
        WHERE id = ? AND user_id = ? AND (last_reply_key IS NULL OR last_reply_key != ?)`,
     ).bind(nextStatus, `回信触发：${snippet}`, hit.key, now, task.id, userId, hit.key).run();
+    if (!updated.meta.changes) continue;
     await appendBoardTaskEvent(env, {
       taskId: task.id,
       userId,

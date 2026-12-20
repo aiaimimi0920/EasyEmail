@@ -34,7 +34,7 @@ export function useMailSidebar(userId: string | undefined, outgoingRevision: num
   const bumpCatalog = useCallback(() => setCatalogRevision(value => value + 1), []);
   const refreshAccounts = useCallback(() => {
     if (!userId) return;
-    api<Page<NormalAccount>>("/normal-accounts")
+    api<Page<NormalAccount>>("/normal-accounts?includeSmtp=1")
       .then(res => setAccounts(res.items))
       .catch(() => {});
   }, [userId]);
@@ -53,7 +53,7 @@ export function useMailSidebar(userId: string | undefined, outgoingRevision: num
     Promise.allSettled([
       api<{ items: InboxProviderInfo[] }>("/providers"),
       api<Page<Mailbox>>("/mailboxes?limit=50"),
-      api<Page<NormalAccount>>("/normal-accounts"),
+      api<Page<NormalAccount>>("/normal-accounts?includeSmtp=1"),
     ]).then(([providerRes, mailboxRes, accountRes]) => {
       if (!active) return;
       if (providerRes.status === "fulfilled") { setProviders(providerRes.value.items); setLoadError(""); }
@@ -63,24 +63,6 @@ export function useMailSidebar(userId: string | undefined, outgoingRevision: num
     });
     return () => { active = false; };
   }, [userId, catalogRevision]);
-
-  useEffect(() => {
-    if (!userId) return;
-    let active = true;
-    Promise.allSettled([
-      api<Page<unknown>>("/drafts?limit=25"),
-      api<Page<unknown>>("/outgoing?limit=25"),
-      api<Page<unknown>>("/send-jobs?limit=25"),
-    ]).then(([draftsRes, sentRes, queueRes]) => {
-      if (!active) return;
-      setRailCounts({
-        drafts: draftsRes.status === "fulfilled" ? draftsRes.value.items.length : undefined,
-        sent: sentRes.status === "fulfilled" ? sentRes.value.items.length : undefined,
-        queue: queueRes.status === "fulfilled" ? queueRes.value.items.length : undefined,
-      });
-    });
-    return () => { active = false; };
-  }, [userId, catalogRevision, outgoingRevision]);
 
   const selectView = useCallback((view: InboxNavView) => {
     setSyncError("");
