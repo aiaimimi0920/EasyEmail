@@ -29,6 +29,7 @@ export function useMailSidebar(userId: string | undefined, outgoingRevision: num
   const [providers, setProviders] = useState<InboxProviderInfo[]>([]);
   const [mailboxes, setMailboxes] = useState<Mailbox[]>([]);
   const [accounts, setAccounts] = useState<NormalAccount[]>([]);
+  const [catalogReady, setCatalogReady] = useState(false);
   const [railCounts, setRailCounts] = useState<InboxRailCounts>({});
   const [catalogRevision, setCatalogRevision] = useState(0);
   const [selection, setSelection] = useState<MailSidebarSelection>({
@@ -63,7 +64,7 @@ export function useMailSidebar(userId: string | undefined, outgoingRevision: num
   const creation = useMailboxCreation(handleMailboxCreated);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId) { setCatalogReady(false); return; }
     let active = true;
     Promise.allSettled([
       api<{ items: InboxProviderInfo[] }>("/providers"),
@@ -75,6 +76,7 @@ export function useMailSidebar(userId: string | undefined, outgoingRevision: num
       else setLoadError(errorMessage(providerRes.reason));
       if (mailboxRes.status === "fulfilled") setMailboxes(mailboxRes.value);
       if (accountRes.status === "fulfilled") setAccounts(accountRes.value);
+      setCatalogReady(true);
     });
     return () => { active = false; };
   }, [userId, catalogRevision]);
@@ -124,6 +126,7 @@ export function useMailSidebar(userId: string | undefined, outgoingRevision: num
     setProviders([]);
     setMailboxes([]);
     setAccounts([]);
+    setCatalogReady(false);
     setRailCounts({});
     setSelection({ view: "inbox", mailboxId: "", accountId: "", nonce: "init" });
     setSyncingId(null);
@@ -139,6 +142,7 @@ export function useMailSidebar(userId: string | undefined, outgoingRevision: num
     providers,
     mailboxes,
     accounts,
+    catalogReady,
     railCounts,
     selection,
     syncingId,

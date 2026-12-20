@@ -210,6 +210,9 @@
   border-color: var(--n-line);
   color: var(--n-text);
 }
+.ee-ui .topbar-icon-btn.is-spinning svg {
+  animation: inbox-spin 700ms linear infinite;
+}
 
 .topbar-right {
   display: inline-flex;

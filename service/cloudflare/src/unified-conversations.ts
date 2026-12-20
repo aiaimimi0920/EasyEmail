@@ -2,6 +2,7 @@ import type { Env, Identity } from "./contracts";
 import { HttpError } from "./http";
 import { requireScope } from "./identity";
 import { messageView, type MessageStateRow } from "./message-view";
+import { messagePreview } from "./message-preview";
 import { temporaryConversationSelection } from "./conversation-query";
 import { normalConversationSelection } from "./normal-conversation-query";
 import { normalAggregateView, type NormalAggregateRow } from "./normal-aggregate-query";
@@ -9,6 +10,27 @@ import { conversationRows, conversationMemberRows, conversationView } from "./co
 import { ensureNormalConversations } from "./normal-conversation-index";
 import { normalSearchContexts, ensureNormalSearch, assertNormalSearchCurrent } from "./normal-search-index";
 import { unifiedQuery, unifiedSourceParams, sourceWindow, unifiedCursor } from "./unified-inbox-query";
+
+interface TemporaryPreviewRow extends MessageStateRow {
+  sender: string;
+  subject: string;
+  preview_text?: string;
+  preview_html?: string;
+}
+
+function temporaryUnifiedView<T extends TemporaryPreviewRow>(row: T) {
+  const { preview_text, preview_html, ...rest } = row;
+  return {
+    ...messageView(rest),
+    ...messagePreview({
+      sender: row.sender,
+      subject: row.subject,
+      textBody: preview_text ?? "",
+      htmlBody: preview_html ?? "",
+    }),
+    sourceKind: "temporary" as const,
+  };
+}
 
 export async function unifiedConversations(request: Request, env: Env, identity: Identity, anchor = "") {
   const url = new URL(request.url), { sources, accountId } = unifiedSourceParams(url);
@@ -23,11 +45,11 @@ export async function unifiedConversations(request: Request, env: Env, identity:
   }
   const rows: { sortTime: number; id: string; sourceKind: "temporary" | "normal"; item: unknown }[] = [];
   if (sources !== "normal" && !accountId) {
-    const selection = await temporaryConversationSelection(env, identity, filters);
-    if (anchor) for (const { sortTime, ...row } of await conversationMemberRows<MessageStateRow>(env, selection, anchor, limit, cursor)) {
-      rows.push({ sortTime, id: row.id, sourceKind: "temporary", item: { ...messageView(row), sourceKind: "temporary" } });
-    } else for (const row of await conversationRows<MessageStateRow & { mailboxId: string }>(env, selection, limit, sourceWindow("temporary", cursor))) {
-      rows.push({ sortTime: row.sortTime, id: row.id, sourceKind: "temporary", item: conversationView(row, latest => ({ ...messageView(latest), sourceKind: "temporary" }), { sourceKind: "temporary", mailboxId: row.mailboxId }) });
+    const selection = await temporaryConversationSelection(env, identity, filters, true);
+    if (anchor) for (const { sortTime, ...row } of await conversationMemberRows<TemporaryPreviewRow>(env, selection, anchor, limit, cursor)) {
+      rows.push({ sortTime, id: row.id, sourceKind: "temporary", item: temporaryUnifiedView(row) });
+    } else for (const row of await conversationRows<TemporaryPreviewRow & { mailboxId: string }>(env, selection, limit, sourceWindow("temporary", cursor))) {
+      rows.push({ sortTime: row.sortTime, id: row.id, sourceKind: "temporary", item: conversationView(row, temporaryUnifiedView, { sourceKind: "temporary", mailboxId: row.mailboxId }) });
     }
   }
   if (includeNormal && contexts.length) {

@@ -1,6 +1,6 @@
 import { Button, Notice } from "@neuro/ui";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { api, errorMessage, type Mailbox } from "./api";
+import type { Mailbox } from "./api";
 import type { NormalAccount } from "./normal-accounts";
 import type { AgentService } from "./agent-services-api";
 import type { AgentSendSource } from "./agent-hub-model";
@@ -91,12 +91,14 @@ export function ConversationInbox({
   sendSources,
   onCountChange,
   onRefresh,
+  onSync,
+  syncing = false,
+  onOpenSecurity,
   onAccountsChanged,
   onForwardToTask,
   onOpenTaskCode,
   onSentReply,
   onNotice,
-  onError,
 }: {
   visible: boolean;
   userId?: string;
@@ -109,15 +111,23 @@ export function ConversationInbox({
   sendSources: readonly AgentSendSource[];
   onCountChange: (count: number) => void;
   onRefresh: () => void;
+  onSync?: () => void;
+  syncing?: boolean;
+  onOpenSecurity?: () => void;
   onAccountsChanged?: () => void;
   onForwardToTask: (prefill: { title: string; prompt: string; agentId?: string }) => void;
   onOpenTaskCode: (code: string) => void;
   onSentReply: () => void;
   onNotice: (msg: string) => void;
-  onError?: (msg: string) => void;
 }) {
   const [selected, setSelected] = useState<Conversation | null>(null);
+  const [selectedAnchor, setSelectedAnchor] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState(searchQuery);
+
+  const selectConversation = useCallback((item: Conversation | null) => {
+    setSelected(item);
+    setSelectedAnchor(item ? conversationKey(item) : "");
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(searchQuery.trim()), 180);
@@ -163,12 +173,47 @@ export function ConversationInbox({
   }, [items.length, list.pending, list.error, onCountChange]);
 
   useEffect(() => {
+    setSelected(previous => {
+      if (!previous) return null;
+      if (filter.kind === "mailbox" && (previous.sourceKind === "normal" || previous.mailboxId !== filter.mailboxId)) {
+        setSelectedAnchor("");
+        return null;
+      }
+      if (filter.kind === "account" && (previous.sourceKind !== "normal" || previous.accountId !== filter.accountId)) {
+        setSelectedAnchor("");
+        return null;
+      }
+      return previous;
+    });
+  }, [filter]);
+
+  useEffect(() => {
     if (list.pending || list.error || !list.page) return;
     setSelected(previous => {
       if (!previous) return null;
-      return items.find(item => conversationKey(item) === conversationKey(previous)) ?? null;
+      const exact = items.find(item => conversationKey(item) === conversationKey(previous));
+      if (exact) return exact;
+      if (debouncedQuery || activeAgent) {
+        setSelectedAnchor("");
+        return null;
+      }
+      return previous;
     });
-  }, [items, list.page, list.pending, list.error]);
+  }, [items, list.page, list.pending, list.error, debouncedQuery, activeAgent]);
+
+  const handleResolvedLatestId = useCallback((latestId: string) => {
+    setSelected(previous => {
+      if (!previous || previous.id === latestId) return previous;
+      const match = items.find(item =>
+        item.id === latestId
+        && (item.sourceKind ?? "temporary") === (previous.sourceKind ?? "temporary")
+        && (item.sourceKind === "normal" && previous.sourceKind === "normal"
+          ? item.accountId === previous.accountId
+          : item.sourceKind !== "normal" && previous.sourceKind !== "normal" && item.mailboxId === previous.mailboxId),
+      );
+      return match ?? previous;
+    });
+  }, [items]);
 
   useEffect(() => {
     if (!visible || !items.length) return;
@@ -183,12 +228,12 @@ export function ConversationInbox({
         : (idx <= 0 ? 0 : idx - 1);
       if (nextIdx !== idx && items[nextIdx]) {
         event.preventDefault();
-        setSelected(items[nextIdx]!);
+        selectConversation(items[nextIdx]!);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [visible, items, selected]);
+  }, [visible, items, selected, selectConversation]);
 
   const copyOtp = useCallback((code: string) => {
     void navigator.clipboard.writeText(code)
@@ -198,19 +243,12 @@ export function ConversationInbox({
 
   const todayKey = new Date().toDateString();
   const selectedKey = selected ? conversationKey(selected) : null;
-
-  async function syncSelectedMailbox() {
-    if (filter.kind !== "mailbox") { onRefresh(); return; }
-    const box = mailboxes.find(b => b.id === filter.mailboxId);
-    if (!box) { onRefresh(); return; }
-    try {
-      const res = await api<{ sync?: { inserted?: number } }>(`/mailboxes/${box.id}/sync`, "POST", {});
-      onNotice(res.sync?.inserted ? `${box.address} 新增 ${res.sync.inserted} 封邮件` : `${box.address} 已是最新`);
-      onRefresh();
-    } catch (failure) {
-      (onError ?? onNotice)(errorMessage(failure));
-    }
-  }
+  const unreadyFilteredAccount = useMemo(() => {
+    if (filter.kind !== "account") return null;
+    const acc = accounts.find(a => a.id === filter.accountId && !a.deleted);
+    return acc && (!acc.enabled || !acc.credentialConfigured) ? acc : null;
+  }, [filter, accounts]);
+  const hasAnySource = mailboxes.length > 0 || accounts.some(a => !a.deleted);
 
   return (
     <section
@@ -236,7 +274,7 @@ export function ConversationInbox({
                 item={item}
                 active={selectedKey === key}
                 todayKey={todayKey}
-                onSelect={setSelected}
+                onSelect={selectConversation}
                 onCopyOtp={copyOtp}
               />
             );
@@ -245,9 +283,22 @@ export function ConversationInbox({
 
         {!list.pending && items.length === 0 && (
           <div className="conv-list-empty">
-            <span>暂无会话</span>
-            {filter.kind === "mailbox" && (
-              <Button type="button" variant="quiet" compact onClick={() => void syncSelectedMailbox()}>同步当前邮箱</Button>
+            {unreadyFilteredAccount ? (
+              <>
+                <span>待完成邮箱认证</span>
+                {onOpenSecurity && (
+                  <Button type="button" variant="secondary" compact onClick={onOpenSecurity}>前往账户认证</Button>
+                )}
+              </>
+            ) : (
+              <>
+                <span>{syncing ? "正在同步收信…" : "暂无会话"}</span>
+                {hasAnySource && onSync && (
+                  <Button type="button" variant="quiet" compact disabled={syncing} onClick={onSync}>
+                    {syncing ? "同步中…" : "同步收信"}
+                  </Button>
+                )}
+              </>
             )}
           </div>
         )}
@@ -264,14 +315,15 @@ export function ConversationInbox({
       <section className="conv-read-col" data-testid="message-reading-pane" aria-label="会话阅读区">
         {selected ? (
           <ConversationThreadReader
-            key={`${conversationKey(selected)}:${query}`}
+            key={`${selectedAnchor || conversationKey(selected)}:${query}`}
             conversation={selected}
             memberQuery={conversationMemberQuery(selected, query)}
             revision={revision}
             userId={userId}
             accounts={accounts}
             sendSources={sendSources}
-            onClose={() => setSelected(null)}
+            onClose={() => selectConversation(null)}
+            onResolvedLatestId={handleResolvedLatestId}
             onRefresh={onRefresh}
             onAccountsChanged={onAccountsChanged}
             onForwardToTask={onForwardToTask}

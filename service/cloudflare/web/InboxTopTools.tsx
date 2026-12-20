@@ -29,6 +29,7 @@ export function InboxTopTools({
   onOpenBindMail,
   onOpenBindAgent,
   onRefresh,
+  syncing = false,
   onCopied,
 }: {
   filter: InboxScopeFilter;
@@ -43,6 +44,7 @@ export function InboxTopTools({
   onOpenBindMail: () => void;
   onOpenBindAgent: () => void;
   onRefresh: () => void;
+  syncing?: boolean;
   onCopied?: (address: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -90,7 +92,8 @@ export function InboxTopTools({
     if (filter.kind === "account") {
       const acc = activeAccounts.find(a => a.id === filter.accountId);
       if (!acc) return { dot: null, label: "全部邮箱" };
-      return { dot: "is-long" as const, label: acc.emailAddress };
+      const ready = acc.enabled && acc.credentialConfigured;
+      return { dot: ready ? "is-long" as const : "is-short" as const, label: acc.emailAddress };
     }
     const ag = activeAgents.find(a => a.id === filter.agentId);
     if (!ag) return { dot: null, label: "全部邮箱" };
@@ -175,35 +178,39 @@ export function InboxTopTools({
                     </IconButton>
                   </div>
                 ))}
-                {activeAccounts.map(acc => (
-                  <div key={acc.id} className="topbar-pop-row">
-                    <Button
-                      type="button"
-                      variant="quiet"
-                      compact
-                      className="topbar-pop-item"
-                      aria-pressed={filter.kind === "account" && filter.accountId === acc.id}
-                      onClick={() => { onFilterChange({ kind: "account", accountId: acc.id }); setOpen(false); }}
-                    >
-                      <span className="topbar-pop-left">
-                        <span className="nm-dot is-long" aria-hidden="true" />
-                        <span className="topbar-pop-addr" title={acc.emailAddress}>{acc.emailAddress}</span>
-                      </span>
-                    </Button>
-                    <IconButton
-                      type="button"
-                      variant="quiet"
-                      compact
-                      className="topbar-pop-copy"
-                      label={`复制 ${acc.emailAddress}`}
-                      onClick={() => void copyAddress(acc.emailAddress)}
-                    >
-                      <svg viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
-                        <rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                      </svg>
-                    </IconButton>
-                  </div>
-                ))}
+                {activeAccounts.map(acc => {
+                  const ready = acc.enabled && acc.credentialConfigured;
+                  return (
+                    <div key={acc.id} className="topbar-pop-row">
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        compact
+                        className="topbar-pop-item"
+                        aria-pressed={filter.kind === "account" && filter.accountId === acc.id}
+                        onClick={() => { onFilterChange({ kind: "account", accountId: acc.id }); setOpen(false); }}
+                      >
+                        <span className="topbar-pop-left">
+                          <span className={`nm-dot ${ready ? "is-long" : "is-short"}`} aria-hidden="true" />
+                          <span className="topbar-pop-addr" title={acc.emailAddress}>{acc.emailAddress}</span>
+                        </span>
+                        {!ready && <span className="topbar-pop-cnt">待授权</span>}
+                      </Button>
+                      <IconButton
+                        type="button"
+                        variant="quiet"
+                        compact
+                        className="topbar-pop-copy"
+                        label={`复制 ${acc.emailAddress}`}
+                        onClick={() => void copyAddress(acc.emailAddress)}
+                      >
+                        <svg viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                        </svg>
+                      </IconButton>
+                    </div>
+                  );
+                })}
               </>
             )}
 
@@ -304,9 +311,10 @@ export function InboxTopTools({
         type="button"
         variant="quiet"
         compact
-        className="topbar-icon-btn"
+        className={`topbar-icon-btn${syncing ? " is-spinning" : ""}`}
         label="刷新会话"
-        title="刷新"
+        title={syncing ? "正在同步收信…" : "同步并刷新"}
+        disabled={syncing}
         onClick={onRefresh}
       >
         <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

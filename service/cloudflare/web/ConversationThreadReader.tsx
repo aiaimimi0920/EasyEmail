@@ -109,6 +109,7 @@ export function ConversationThreadReader({
   accounts,
   sendSources,
   onClose,
+  onResolvedLatestId,
   onRefresh,
   onAccountsChanged,
   onForwardToTask,
@@ -123,6 +124,7 @@ export function ConversationThreadReader({
   accounts: readonly NormalAccount[];
   sendSources: readonly AgentSendSource[];
   onClose: () => void;
+  onResolvedLatestId?: (latestId: string) => void;
   onRefresh: () => void;
   onAccountsChanged?: () => void;
   onForwardToTask: (prefill: { title: string; prompt: string; agentId?: string }) => void;
@@ -130,8 +132,9 @@ export function ConversationThreadReader({
   onSentReply: () => void;
   onNotice: (msg: string) => void;
 }) {
+  const anchorIdRef = useRef(conversation.id);
   const members = useConversationPage<UnifiedMessageSummary>(
-    `/conversations/${conversation.id}/messages?${memberQuery}`,
+    `/conversations/${anchorIdRef.current}/messages?${memberQuery}`,
     revision,
   );
   const [details, setDetails] = useState<Record<string, LoadedMail>>({});
@@ -166,7 +169,8 @@ export function ConversationThreadReader({
     if (!items.length) return;
     const latestKey = `${latest.sourceKind ?? "temporary"}:${latest.id}`;
     setExpandedKeys(prev => (prev.size > 0 ? prev : new Set([latestKey])));
-  }, [items.length, latest.id, latest.sourceKind]);
+    onResolvedLatestId?.(latest.id);
+  }, [items.length, latest.id, latest.sourceKind, onResolvedLatestId]);
 
   useEffect(() => {
     if (!items.length || !unmountAbort.current) return;
@@ -197,11 +201,6 @@ export function ConversationThreadReader({
     return sendSources.find(s => s.kind === "platform" && s.mailboxId === conversation.mailboxId)
       ?? sendSources[0] ?? null;
   }, [conversation, sendSources]);
-
-  useEffect(() => {
-    setReplySourceId("");
-    setReplyError("");
-  }, [conversation.id]);
 
   const replySource = useMemo(
     () => (replySourceId ? sendSources.find(s => s.id === replySourceId) ?? defaultReplySource : defaultReplySource),

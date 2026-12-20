@@ -2,22 +2,23 @@ import { Button, Icon, IconButton, NeuroProvider, Notice, ToastViewport, type To
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { Authentication } from "./Authentication";
-import { api, ApiError, errorMessage, type ApiKey, type Compose, type Page, type User } from "./api";
+import { api, errorMessage, type ApiKey, type Compose, type Page, type User } from "./api";
 import { useMailSidebar } from "./useMailSidebar";
 import { AccountIdentityBar } from "./AccountIdentityBar";
 import type { AgentService } from "./agent-services-api";
-import { completeGoogleReturn, discardGoogleReturn, hasGoogleReturn } from "./google-oauth-return";
-import { completeNaccountReturn, discardNaccountReturn, hasNaccountReturn, isBindingNaccountReturn, type AuthConfig } from "./naccount-auth";
+import { hasGoogleReturn } from "./google-oauth-return";
 import { WorkbenchShell } from "./WorkbenchShell";
 import { ConfirmationProvider } from "./Confirmation";
-import { pinSession, retireSession, sessionFailure, sessionRetired, subscribeSession, watchSession } from "./session-transport";
+import { retireSession, sessionFailure, subscribeSession, watchSession } from "./session-transport";
 import { DraftExitContext, useDraftExit } from "./draft-exit";
 import type { SettingsTab } from "./SettingsWorkspace";
 import { InboxTopTools, type InboxScopeFilter } from "./InboxTopTools";
 import { ConversationInbox } from "./ConversationInbox";
 import { TasksTopTools } from "./TasksTopTools";
 import type { UnifiedComposePrefill } from "./UnifiedComposeModal";
+import { useAppBootstrap, useInputModality } from "./useAppBootstrap";
 import { useBoardTasks } from "./useBoardTasks";
+import { useInboxSync } from "./useInboxSync";
 import { useSendSources } from "./useSendSources";
 import "@neuro/ui/styles.css";
 import "./app.css";
@@ -35,18 +36,7 @@ const SecurityPrivacyFooter = lazy(() => import("./SecurityPrivacyFooter").then(
 function SessionBoundary() {
   const failure = useSyncExternalStore(subscribeSession, sessionFailure);
   useEffect(watchSession, []);
-  useEffect(() => {
-    const onPointer = () => { document.documentElement.dataset.modality = "pointer"; };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Tab") document.documentElement.dataset.modality = "keyboard";
-    };
-    window.addEventListener("pointerdown", onPointer, true);
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      window.removeEventListener("pointerdown", onPointer, true);
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }, []);
+  useInputModality();
   if (!failure) return <ConfirmationProvider><App /></ConfirmationProvider>;
   return (
     <main className="auth-page">
@@ -61,9 +51,7 @@ function SessionBoundary() {
 function App() {
   const [user, setUser] = useState<User | null>(null);
   const exit = useDraftExit(user?.id);
-  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [authNotice, setAuthNotice] = useState("");
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
@@ -98,6 +86,31 @@ function App() {
 
   const refreshInbox = useCallback(() => setInboxRevision(v => v + 1), []);
   const sidebar = useMailSidebar(user?.id, outgoingRevision, refreshInbox);
+
+  const { authConfig, loading, setLoading } = useAppBootstrap({
+    loadAttempt,
+    onUserLoaded: setUser,
+    onGoogleAuthorized: scope => {
+      if (scope !== "agent") setView("security");
+      sidebar.bumpCatalog();
+      setMailBindingsRevision(v => v + 1);
+      pushToast("Google 邮箱授权已保存；SMTP 发信仍须单独启用", "info", 6000);
+    },
+    onError: setError,
+  });
+
+  const inboxSync = useInboxSync({
+    userId: user?.id,
+    visible: view === "inbox",
+    catalogReady: sidebar.catalogReady,
+    filter: inboxFilter,
+    mailboxes: sidebar.mailboxes,
+    accounts: sidebar.accounts,
+    onSynced: refreshInbox,
+    onAccountsChanged: () => { sidebar.refreshAccounts(); setMailBindingsRevision(v => v + 1); },
+    onNotice: (msg, tone) => pushToast(msg, tone ?? "success"),
+    onError: setError,
+  });
 
   useEffect(() => {
     if (!user?.id) { setAgents([]); return; }
@@ -143,84 +156,6 @@ function App() {
       },
     });
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    const returningFromNaccount = hasNaccountReturn();
-    Promise.allSettled([
-      api<{ auth: AuthConfig }>("/auth/config"),
-      returningFromNaccount ? Promise.reject(new ApiError(401, "pending_callback")) : api<{ user: User }>("/me"),
-    ]).then(async ([configOutcome, meOutcome]) => {
-      if (!active) return;
-      if (configOutcome.status === "rejected") {
-        setError(`无法加载登录配置：${errorMessage(configOutcome.reason)}`);
-        return;
-      }
-      const resolvedAuth = configOutcome.value.auth;
-      setAuthConfig(resolvedAuth);
-      if (returningFromNaccount) {
-        if (resolvedAuth.mode !== "naccount") {
-          discardNaccountReturn();
-          setError("当前环境未启用 NAccount 登录");
-          return;
-        }
-        const bindingAttempt = isBindingNaccountReturn(resolvedAuth);
-        try {
-          const nextUser = await completeNaccountReturn(resolvedAuth);
-          if (active) { setError(""); setUser(nextUser); }
-        } catch (failure) {
-          if (!active || sessionRetired()) return;
-          try {
-            const current = await api<{ user: User }>("/me");
-            if (active) {
-              pinSession(current.user?.id);
-              setError(bindingAttempt ? errorMessage(failure) : "");
-              setUser(current.user);
-            }
-          } catch (recovery) {
-            if (!active) return;
-            if (recovery instanceof ApiError && recovery.status === 401) {
-              setError(errorMessage(failure));
-            } else {
-              setError(`${errorMessage(failure)}；${errorMessage(recovery)}`);
-            }
-          }
-        }
-        return;
-      }
-      if (meOutcome.status === "fulfilled") {
-        const response = meOutcome.value;
-        pinSession(response.user?.id);
-        setUser(response.user);
-        if (hasGoogleReturn()) {
-          try {
-            const result = await completeGoogleReturn(response.user.id);
-            if (active) {
-              if (result.account.scope !== "agent") setView("security");
-              sidebar.bumpCatalog();
-              setMailBindingsRevision(v => v + 1);
-              pushToast("Google 邮箱授权已保存；SMTP 发信仍须单独启用", "info", 6000);
-            }
-          } catch (failure) { if (active) setError(errorMessage(failure)); }
-        }
-      } else {
-        const failure = meOutcome.reason;
-        if (hasGoogleReturn()) {
-          if (failure instanceof ApiError && failure.status === 401) {
-            discardGoogleReturn();
-            setError("授权会话已失效，请登录后重新发起 Google 授权");
-          } else {
-            setAuthConfig(null);
-            setError("暂时无法核对登录状态，尚未提交 Google 授权。请保留此页面并重试。");
-          }
-        } else if (!(failure instanceof ApiError && failure.status === 401)) {
-          setError(errorMessage(failure));
-        }
-      }
-    }).catch(failure => { if (active) setError(errorMessage(failure)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [loadAttempt]);
 
   useEffect(() => {
     if (!user?.id || view !== "settings" || settingsTab !== "keys" || keys !== null) return;
@@ -299,7 +234,8 @@ function App() {
       onOpenCreate={() => sidebar.setCreateOpen(true)}
       onOpenBindMail={() => setQuickMailBindOpen(true)}
       onOpenBindAgent={() => setAgentBindModal({ open: true, editing: null })}
-      onRefresh={refreshInbox}
+      onRefresh={() => void inboxSync.syncNow({ manual: true })}
+      syncing={inboxSync.syncing}
       onCopied={address => pushToast(`已复制 ${address}`, "success")}
     />
   ) : view === "tasks" ? (
@@ -369,12 +305,14 @@ function App() {
               sendSources={sendSources}
               onCountChange={setInboxCount}
               onRefresh={refreshInbox}
+              onSync={() => void inboxSync.syncNow({ manual: true })}
+              syncing={inboxSync.syncing}
+              onOpenSecurity={() => setView("security")}
               onAccountsChanged={() => { sidebar.refreshAccounts(); setMailBindingsRevision(v => v + 1); }}
               onForwardToTask={prefill => openComposeModal({ tab: "task", ...prefill })}
               onOpenTaskCode={code => { setView("tasks"); void boardTasks.openTask(code); }}
               onSentReply={() => setOutgoingRevision(v => v + 1)}
               onNotice={msg => pushToast(msg, msg.endsWith("已是最新") ? "info" : "success")}
-              onError={setError}
             />
           </div>
 
@@ -470,10 +408,11 @@ function App() {
               userId={user.id}
               leaving={exit.leaving}
               onClose={() => setQuickMailBindOpen(false)}
-              onChanged={msg => {
+              onChanged={(msg, boundAccount) => {
                 pushToast(msg, "success", 4200);
                 sidebar.refreshAccounts();
                 setMailBindingsRevision(v => v + 1);
+                if (boundAccount) void inboxSync.syncNow({ manual: false, singleAccount: boundAccount });
               }}
             />
           </Suspense>

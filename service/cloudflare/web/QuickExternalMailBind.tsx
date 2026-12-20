@@ -17,7 +17,7 @@ export function QuickExternalMailBind({
   userId: string;
   leaving: boolean;
   onClose: () => void;
-  onChanged: (message: string) => void;
+  onChanged: (message: string, account?: NormalAccount) => void;
 }) {
   const [accounts, setAccounts] = useState<NormalAccount[]>([]);
   const [endpoints, setEndpoints] = useState<ImapEndpoint[] | null>(null);
@@ -90,7 +90,7 @@ export function QuickExternalMailBind({
       userId={userId}
       leaving={leaving}
       onClose={onClose}
-      onBound={(_, msg) => onChanged(msg)}
+      onBound={(account, msg) => onChanged(msg, account)}
       onWorkBuddyBound={(_, msg) => onChanged(msg)}
     />
   );
