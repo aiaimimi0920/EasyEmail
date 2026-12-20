@@ -5,6 +5,8 @@ import { ApiKeys } from "./ApiKeys";
 import { Authentication } from "./Authentication";
 import { api, ApiError, errorMessage, type ApiKey, type Compose, type ComposeRequest, type Page, type User } from "./api";
 import { AggregateInbox } from "./AggregateInbox";
+import type { ComposeDockMode } from "./ComposeDock";
+import type { DraftOpenIntent } from "./InboxOutgoingDetail";
 import { Administration } from "./Administration";
 import { RetentionPanel } from "./RetentionPanel";
 import { AccountIdentityBar } from "./AccountIdentityBar";
@@ -57,11 +59,29 @@ function App() {
   const [notice, setNotice] = useState("");
   const [keys, setKeys] = useState<Page<ApiKey> | null>(null);
   const [view, setView] = useState("inbox");
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [composeMode, setComposeMode] = useState<ComposeDockMode>("docked");
   const [composeRequest, setComposeRequest] = useState<ComposeRequest | null>(null);
+  const [openDraft, setOpenDraft] = useState<DraftOpenIntent | null>(null);
+  const [outgoingRevision, setOutgoingRevision] = useState(0);
   const [authorizedId, setAuthorizedId] = useState<string>();
   const [authorizedAgentId, setAuthorizedAgentId] = useState<string>();
+  const openComposeDock = () => {
+    if (view === "normal") setView("inbox");
+    setComposeOpen(true);
+    setComposeMode(prev => (prev === "minimized" ? "docked" : prev));
+  };
   const compose: Compose = (mailboxId, message) => {
-    setComposeRequest({ nonce: crypto.randomUUID(), mailboxId, message }); setView("outgoing");
+    setComposeRequest({ nonce: crypto.randomUUID(), mailboxId, message });
+    if (view !== "inbox") setView("inbox");
+    setComposeOpen(true);
+    setComposeMode("docked");
+  };
+  const editDraft = (intent: DraftOpenIntent) => {
+    setOpenDraft(intent);
+    if (view !== "inbox") setView("inbox");
+    setComposeOpen(true);
+    setComposeMode("docked");
   };
 
   useEffect(() => {
@@ -146,7 +166,10 @@ function App() {
     setError("");
     setNotice(message);
     setView("inbox");
+    setComposeOpen(false);
+    setComposeMode("docked");
     setComposeRequest(null);
+    setOpenDraft(null);
     setAuthorizedId(undefined);
     setAuthorizedAgentId(undefined);
   }
@@ -172,16 +195,22 @@ function App() {
   </>;
   if (!user) return <main className="auth-page">{notices}<Authentication authConfig={authConfig} onAuthenticated={(next) => { setError(""); setNotice(""); setUser(next); }} /></main>;
   return <>{exit.leaving && <Notice role="status" tone="info">正在退出登录…</Notice>}
-  <WorkbenchShell user={user} naccount={authConfig.mode === "naccount"} view={view} onNavigate={setView}
+  <WorkbenchShell user={user} naccount={authConfig.mode === "naccount"} view={view} composeOpen={composeOpen}
+    onComposeOpen={openComposeDock} onNavigate={next => { if (next === "normal") setComposeOpen(false); setView(next); }}
     leaving={exit.leaving} onLogout={() => void exit.leave(logout)}>
     {notices}<OrganizationGateProvider key={user.id}>
-      <MixedOrganizationProvider><NormalOrganizationProvider><NormalRemoteFlagsProvider><NormalRemoteMutationsProvider><NormalReplyProvider view={view} onOpen={() => setView("outgoing")}>
+      <MixedOrganizationProvider><NormalOrganizationProvider><NormalRemoteFlagsProvider><NormalRemoteMutationsProvider><NormalReplyProvider view={view} onOpen={() => { if (view !== "inbox") setView("inbox"); setComposeOpen(true); setComposeMode("docked"); }}>
       <DraftExitContext.Provider value={exit.edits}>
       <NormalAccounts key={`normal:${user.id}`} visible={view === "normal"} authorizedId={authorizedId}
-        composeVisible={view === "outgoing"} composeRequest={composeRequest}
+        composeVisible={composeOpen} composeMode={composeMode} onComposeModeChange={setComposeMode}
+        onComposeClose={() => setComposeOpen(false)} onOpenCompose={openComposeDock}
+        composeRequest={composeRequest} openDraft={openDraft}
+        onOutgoingChanged={() => setOutgoingRevision(value => value + 1)}
         navigate={setView} />
       </DraftExitContext.Provider>
-      <div hidden={view !== "inbox"}><AggregateInbox key={user.id} onCompose={compose} visible={view === "inbox"} /></div>
+      <div hidden={view !== "inbox"}><AggregateInbox key={user.id} onCompose={compose} visible={view === "inbox"}
+        outgoingRevision={outgoingRevision} onEditDraft={editDraft}
+        onOutgoingChanged={() => setOutgoingRevision(value => value + 1)} /></div>
       <div hidden={view !== "contacts"}><Contacts key={user.id} visible={view === "contacts"} /></div>
       <div hidden={view !== "subscriptions"}><Subscriptions key={user.id} visible={view === "subscriptions"} onCompose={compose} /></div>
       <div hidden={view !== "agents"}><AgentServices key={user.id} visible={view === "agents"} /></div>

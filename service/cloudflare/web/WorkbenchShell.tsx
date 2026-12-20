@@ -68,23 +68,25 @@ function AccountButton({ user, naccount, active, onOpen }: {
   </div>;
 }
 
-export function WorkbenchShell({ user, naccount, view, onNavigate, onLogout, leaving, children }: {
+export function WorkbenchShell({ user, naccount, view, composeOpen, onComposeOpen, onNavigate, onLogout, leaving, children }: {
   leaving: boolean;
+  composeOpen: boolean;
+  onComposeOpen: () => void;
   user: User; naccount: boolean; view: string; onNavigate: (view: string) => void; onLogout: () => void; children: ReactNode;
 }) {
   const [more, setMore] = useState(false);
   const group = menus.find(menu => menu.items.some(item => item.id === view));
   const moreActive = !!group && view !== 'security';
   const current = group?.items.find(item => item.id === view) ?? mailViews.find(item => item.id === view);
-  const title = view === 'outgoing' ? '写信与发送记录' : current?.label ?? 'NeuroMail';
+  const title = current?.label ?? 'NeuroMail';
   function navigate(id: string) { setMore(false); onNavigate(id); }
   return <main className="ee-workbench" data-view={view} inert={leaving} aria-busy={leaving}>
     <ButtonLink className="skip-link" href="#workspace-content" variant="primary">跳到工作区</ButtonLink>
     <aside className="workbench-rail">
       <div className="workbench-brand" title="NeuroMail"><BrandIcon /><strong className="n-sr-only">NeuroMail</strong></div>
       <nav id="mail-navigation" aria-label="邮件工作台">
-        <Button className="compose-entry" variant={view === 'outgoing' ? 'quiet' : 'primary'} aria-label="写信与发送记录" title="写信与发送记录"
-          aria-current={view === 'outgoing' ? 'page' : undefined} onClick={() => navigate('outgoing')}>
+        <Button className="compose-entry" variant="primary" aria-label="写信" title="写信"
+          data-open={composeOpen ? 'true' : undefined} onClick={() => { setMore(false); onComposeOpen(); }}>
           <RailIcon kind="compose" /><span>写信</span>
         </Button>
         {mailViews.map(item => <NavigationItem key={item.id} className="navigation-item" aria-label={item.label}

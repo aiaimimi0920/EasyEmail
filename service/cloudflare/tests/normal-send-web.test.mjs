@@ -41,7 +41,7 @@ async function compose(ctx, t, width = 1280) {
   await button(page, "登录").click();
   const send = page.getByRole("region", { name: "普通邮箱发信", exact: true });
   const fill = async () => {
-    await button(page, "写信与发送记录").click();
+    await button(page, "写信").click();
     await field(send, "收件地址").fill("receiver@example.test");
     await field(send, "普通邮件主题").fill("送达核对");
     await field(send, "普通邮件正文").fill("这份原文不能丢失");
@@ -57,6 +57,7 @@ test("rejected mobile reply: recover without resending and save the original thr
   await button(page.getByRole("region", { name: "聚合邮件", exact: true }), "Reply acceptance").click();
   await button(page.getByRole("region", { name: "普通邮件详情", exact: true }), "回复").click();
   await body.fill("拒收后保留的回复");
+  await button(send, "密送").click();
   await field(send, "密送地址").fill("copy@example.test");
   await button(send, "发送普通邮件").click();
   await send.getByText(/服务器未接受/).waitFor();
@@ -79,7 +80,8 @@ test("rejected mobile reply: recover without resending and save the original thr
 test("rejected queued draft: only a matching terminal receipt unlocks a separate editable copy", async ctx => {
   const t = await normalQueueFixture(true); t.mode("second-rcpt-reject");
   const { page, send, submits, fill, body, save } = await compose(ctx, t);
-  await fill(); await field(send, "抄送地址").fill("invalid@example.test");
+  await fill(); await button(send, "抄送").click(); await field(send, "抄送地址").fill("invalid@example.test");
+  await button(send, "发送安排").click();
   await field(send, "发送方式").selectOption("queued"); await save.click();
   await send.getByText(/已保存到云端 · 版本 1/).waitFor();
   await button(send, "普通邮件加入队列").click();
@@ -128,12 +130,19 @@ test("rejected history: re-read by key, protect other work and retain expired at
     subject: "早先被拒收", text: "找回之前的正文", attachments: [assetRef(asset)] });
   assert.equal(result.body.outgoing.state, "rejected");
   await t.h.db.prepare("UPDATE outbox_assets SET expires_at=1 WHERE id=?").bind(asset.id).run();
-  await fill();
+  await navigateWorkbench(page, "普通邮箱");
+  const region = page.getByRole("region", { name: "普通邮箱", exact: true });
+  await region.getByRole("button", { name: "普通发信邮箱", exact: true }).click();
+  await field(send, "收件地址").fill("receiver@example.test");
+  await field(send, "普通邮件主题").fill("送达核对");
+  await field(send, "普通邮件正文").fill("这份原文不能丢失");
   await button(send, "刷新普通发送记录").click();
   const restore = button(send, "恢复到编辑器");
   await restore.waitFor(); assert.equal(await restore.isDisabled(), true);
   assert.equal(await body.inputValue(), "这份原文不能丢失");
-  await page.reload(); await button(page, "写信与发送记录").click();
+  await page.reload();
+  await navigateWorkbench(page, "普通邮箱");
+  await region.getByRole("button", { name: "普通发信邮箱", exact: true }).click();
   await button(send, "刷新普通发送记录").click();
   let reads = 0;
   await page.route(`**${t.path}/outgoing?requestKey=*`, async route => {
@@ -162,7 +171,9 @@ test("Chrome: SMTP validation is editable, direct send lost-response recovery is
     await smtp.getByLabel("SMTP 应用密码", { exact: true }).fill(SMTP_PASSWORD); await smtp.getByRole("button", { name: "保存 SMTP 配置", exact: true }).click();
     await smtp.getByRole("status").filter({ hasText: "SMTP 配置已保存" }).waitFor();
     assert.equal(await smtp.getByLabel("SMTP 应用密码", { exact: true }).inputValue(), "");
-    await send.getByLabel("收件地址", { exact: true }).fill("receiver@example.test"); await send.getByLabel("密送地址", { exact: true }).fill("private@example.test");
+    await send.getByLabel("收件地址", { exact: true }).fill("receiver@example.test");
+    await send.getByRole("button", { name: "密送", exact: true }).click();
+    await send.getByLabel("密送地址", { exact: true }).fill("private@example.test");
     await send.getByLabel("普通邮件主题", { exact: true }).fill("网页普通邮件"); await send.getByLabel("普通邮件正文", { exact: true }).fill("真实浏览器，合成 SMTP");
     const posts = [], gets = []; let once = false;
     await page.route(`**/api/v1/normal-accounts/${t.id}/send`, async route => { posts.push(route.request().headers()["idempotency-key"]); await route.fetch(); await route.abort("failed"); });

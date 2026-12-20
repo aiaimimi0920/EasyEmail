@@ -8,10 +8,12 @@ export function ComposeInlineAiHelper({
   draft,
   disabled,
   onApplyPolished,
+  inline,
 }: {
   draft: ComposeDraft;
   disabled?: boolean;
   onApplyPolished: (nextText: string) => void;
+  inline?: boolean;
 }) {
   const [consent, setConsent] = useState(false);
   const [pending, setPending] = useState(false);
@@ -65,42 +67,47 @@ export function ComposeInlineAiHelper({
   }
 
   const masked = /\[REDACTED_[A-Z_]+\]/.test(preview);
-  return (
-    <Disclosure title="AI 润色">
-      <Checkbox
-        checked={consent}
-        disabled={disabled || pending}
-        onChange={(e) => setConsent(e.target.checked)}
-        label="确认将当前草稿脱敏后发送至已配置的 BYOK 模型润色"
-      />
-      <div className="row">
-        <Button
-          type="button"
-          variant="quiet"
-          disabled={disabled || pending || !consent || !text.trim()}
-          onClick={() => void polishDraft()}
-          wrap
-        >
-          {pending ? "润色中…" : "生成润色建议"}
-        </Button>
-        {preview && !masked && (
+  const body = (
+    <div className="compose-ai-inline">
+      <div className="row compose-ai-bar">
+        <Checkbox
+          checked={consent}
+          disabled={disabled || pending}
+          onChange={(e) => setConsent(e.target.checked)}
+          label="脱敏后发送至已配置 BYOK 模型润色"
+        />
+        <div className="row">
           <Button
             type="button"
-            variant="primary"
-            disabled={disabled || pending}
-            onClick={() => {
-              onApplyPolished(preview);
-              setPreview("");
-            }}
+            variant="secondary"
+            compact
+            disabled={disabled || pending || !consent || !text.trim()}
+            onClick={() => void polishDraft()}
             wrap
           >
-            应用润色文本到草稿
+            {pending ? "润色中…" : "生成润色建议"}
           </Button>
-        )}
+          {preview && !masked && (
+            <Button
+              type="button"
+              variant="primary"
+              compact
+              disabled={disabled || pending}
+              onClick={() => {
+                onApplyPolished(preview);
+                setPreview("");
+              }}
+              wrap
+            >
+              应用润色文本到草稿
+            </Button>
+          )}
+        </div>
       </div>
       {error && <Notice role="alert" tone="danger">{error}</Notice>}
-      {masked && <Notice role="status" tone="info">建议含脱敏标记，仅供参考。请在原稿中手动修改，以免丢失地址或号码。</Notice>}
-      {preview && <pre aria-label="AI 润色预览">{preview}</pre>}
-    </Disclosure>
+      {masked && <Notice role="status" tone="info">建议含脱敏标记，仅供参考。</Notice>}
+      {preview && <pre className="compose-ai-preview" aria-label="AI 润色预览">{preview}</pre>}
+    </div>
   );
+  return inline ? body : <Disclosure title="AI 润色">{body}</Disclosure>;
 }

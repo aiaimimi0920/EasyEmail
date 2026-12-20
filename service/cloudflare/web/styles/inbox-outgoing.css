@@ -1,0 +1,39 @@
+.inbox-rail-badge {
+  font-family: var(--n-mono); font-size: .6875rem; font-variant-numeric: tabular-nums;
+  padding: 0 5px; height: 17px; border-radius: 4px; background: var(--n-control); color: var(--n-muted);
+  display: inline-grid; place-items: center; flex-shrink: 0;
+}
+.ee-ui .inbox-rail-nav[aria-current="true"] .inbox-rail-badge {
+  background: color-mix(in srgb, var(--n-signal) 18%, transparent); color: var(--n-signal);
+}
+.inbox-outgoing-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.inbox-outgoing-bar {
+  height: 34px; padding: 0 12px 0 14px; border-bottom: 1px solid var(--quiet-line);
+  display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+}
+.inbox-outgoing-title { font-size: .75rem; font-weight: 600; color: var(--n-text); }
+.outgoing-tag {
+  flex-shrink: 0; padding: 1px 6px; border-radius: 4px; font-family: var(--n-mono); font-size: .65625rem;
+  border: 1px solid var(--quiet-line); background: var(--n-control); color: var(--n-muted);
+}
+.outgoing-tag.tone-draft { border-color: var(--n-signal-line); background: var(--n-signal-soft); color: var(--n-signal); }
+.outgoing-tag.tone-sent {
+  border-color: color-mix(in srgb, var(--n-success) 38%, transparent);
+  background: color-mix(in srgb, var(--n-success) 12%, transparent); color: var(--n-success);
+}
+.outgoing-tag.tone-queue {
+  border-color: color-mix(in srgb, var(--n-info) 38%, transparent);
+  background: color-mix(in srgb, var(--n-info) 12%, transparent); color: var(--n-info);
+}
+.outgoing-tag.tone-danger {
+  border-color: color-mix(in srgb, var(--n-danger) 40%, transparent);
+  background: color-mix(in srgb, var(--n-danger) 12%, transparent); color: var(--n-danger);
+}
+.outgoing-meta-line { margin: 8px 0 0; font-size: .8125rem; color: var(--n-muted); }
+.outgoing-attach-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.outgoing-attach-list li {
+  padding: 4px 8px; border-radius: 5px; border: 1px solid var(--quiet-line);
+  background: var(--n-control); font-size: .75rem; color: var(--n-text);
+}
+.outgoing-body-pre { white-space: pre-wrap; word-break: break-word; font-family: inherit; }
+.outgoing-key-line { margin: 8px 0 0; font-size: .75rem; color: var(--n-muted); }

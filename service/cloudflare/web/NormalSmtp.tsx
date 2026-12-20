@@ -7,14 +7,44 @@ import { NormalSend } from "./NormalSend";
 import { normalizeProviderAppSecret } from "../../base/src/domain/mail-provider-presets";
 import type { NormalReplyIntent, ReplyGuard } from "./NormalReply";
 
+import type { ComposeDockMeta } from "./ComposeDock";
+import type { DraftOpenIntent } from "./InboxOutgoingDetail";
+
 interface Config { revision: number; accountRevision: number; endpointId: string; username: string; credentialConfigured: boolean; enabled: boolean; current: boolean }
 interface Endpoint { id: string; label: string; hostname: string; port: number; security?: "tls" | "starttls"; authentication?: "password" | "google-oauth2" }
 interface Write { accountId: string; key: string; body: Record<string, unknown> }
-export function NormalSmtp({ account, disabled, onBusy, onReady, focused, manage, reply, replyGuard, onReplyConsumed }: {
-  focused: boolean; manage(): void;
-  account: NormalAccount; disabled: boolean; onBusy: (busy: boolean) => void;
+export function NormalSmtp({
+  account,
+  disabled,
+  onBusy,
+  onReady,
+  focused,
+  manage,
+  reply,
+  replyGuard,
+  onReplyConsumed,
+  allAccounts,
+  canSwitchIdentity,
+  onSwitchIdentity,
+  openDraft,
+  onMetaChange,
+  onOutgoingChanged,
+}: {
+  focused: boolean;
+  manage(): void;
+  account: NormalAccount;
+  disabled: boolean;
+  onBusy: (busy: boolean) => void;
   onReady: (ready: boolean) => void;
-  reply: NormalReplyIntent | null; replyGuard: ReplyGuard; onReplyConsumed: () => void;
+  reply: NormalReplyIntent | null;
+  replyGuard: ReplyGuard;
+  onReplyConsumed: () => void;
+  allAccounts?: readonly NormalAccount[];
+  canSwitchIdentity?: boolean;
+  onSwitchIdentity?: (targetId: string) => void;
+  openDraft?: DraftOpenIntent | null;
+  onMetaChange?: (meta: ComposeDockMeta) => void;
+  onOutgoingChanged?: () => void;
 }) {
   const [config, setConfig] = useState<Config | null>(null), [endpoints, setEndpoints] = useState<Endpoint[]>([]);
   const [endpointId, setEndpointId] = useState(""), [username, setUsername] = useState(""), [password, setPassword] = useState("");
@@ -70,15 +100,14 @@ export function NormalSmtp({ account, disabled, onBusy, onReady, focused, manage
   }
   const confirm = useConfirmation([account.id, account.revision, config, endpointId, username, password, enabled, forget, disabled, locked]);
   const showSettings = !focused || expanded || dirty || !!attempt || !!error;
-  return <section aria-label="普通邮箱 SMTP">
-    {focused && !config && !error && <small role="status">正在核对发信设置…</small>}
-    {focused && config && !ready && !showSettings && <div className="compose-setup">
+  return <section className={focused ? "compose-smtp-focused" : undefined} aria-label="普通邮箱 SMTP">
+    {focused && !config && !error && <div className="compose-status-strip"><small role="status">正在核对发信设置…</small></div>}
+    {focused && config && !ready && !showSettings && <div className="compose-setup compose-status-strip">
       {!account.enabled || !account.credentialConfigured
-        ? <>请先完成邮箱连接，再设置发信。<Button onClick={manage}>管理邮箱</Button></>
-        : endpoints.length > 0 && <>此邮箱尚未开启发信。{oauth ? "可使用已连接的 Google 授权。" : "你仍可以先写信、保存草稿。"}
-          <Button onClick={() => setExpanded(true)}>设置发信</Button></>}
+        ? <><span>发信前请先完成邮箱连接</span><Button compact variant="secondary" onClick={manage}>管理邮箱</Button></>
+        : endpoints.length > 0 && <><span>此邮箱尚未开启发信</span><Button compact variant="secondary" onClick={() => setExpanded(true)}>设置发信</Button></>}
     </div>}
-    <div hidden={!showSettings}><h3>SMTP 配置</h3>
+    <div className={focused ? "compose-smtp-drawer" : undefined} hidden={!showSettings}><h3>SMTP 配置</h3>
     <Button disabled={disabled || locked} onClick={async () => {
       if (!dirty || (await confirm("刷新将丢弃未保存的 SMTP 配置，确认刷新？"))) setRefreshRevision(value => value + 1);
     }} variant="quiet" wrap>刷新 SMTP 配置</Button>
@@ -103,6 +132,8 @@ export function NormalSmtp({ account, disabled, onBusy, onReady, focused, manage
     <NormalSend key={`${account.id}:${account.revision}`} account={account} focused={focused} onDirty={setSendDirty}
       smtp={config ?? { revision: 0, enabled: false, current: false, credentialConfigured: false }}
       disabled={disabled || pending || !!attempt || dirty} onBusy={reportSend}
-      reply={reply} replyGuard={sendGuard} onReplyConsumed={onReplyConsumed} />
+      reply={reply} replyGuard={sendGuard} onReplyConsumed={onReplyConsumed}
+      allAccounts={allAccounts} canSwitchIdentity={canSwitchIdentity} onSwitchIdentity={onSwitchIdentity}
+      openDraft={openDraft} onMetaChange={onMetaChange} onOutgoingChanged={onOutgoingChanged} />
   </section>;
 }

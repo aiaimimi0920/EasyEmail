@@ -24,11 +24,11 @@ export function scheduledValue(mode: SendMode, localTime: string): number | null
   return Math.floor(time / 1000);
 }
 
-export function SendSchedule({ mode, time, disabled, onChange }: {
-  mode: SendMode; time: string; disabled: boolean; onChange: (mode: SendMode, time: string) => void;
+export function SendSchedule({ mode, time, disabled, onChange, compact }: {
+  mode: SendMode; time: string; disabled: boolean; onChange: (mode: SendMode, time: string) => void; compact?: boolean;
 }) {
   const id = useId(), date = new Date(time);
-  return <fieldset disabled={disabled}><legend>发送安排</legend>
+  return <fieldset className={compact ? "compose-schedule-compact" : undefined} disabled={disabled}><legend className={compact ? "n-sr-only" : undefined}>发送安排</legend>
     <Field label="发送方式"><Select id={`${id}-mode`} value={mode} onChange={e => onChange(e.target.value as SendMode, time)}>
       <option value="direct">立即发送</option>
       <option value="undo-5s">防误发撤回缓冲（5 秒）</option>

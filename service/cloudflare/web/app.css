@@ -6,7 +6,9 @@
 @import "./styles/account-workspace.css";
 @import "./styles/inbox.css";
 @import "./styles/inbox-rail.css";
+@import "./styles/inbox-outgoing.css";
 @import "./styles/connect-mailbox.css";
 @import "./styles/compose.css";
+@import "./styles/compose-dock.css";
 @import "./styles/external-bindings.css";
 @import "./styles/public.css";

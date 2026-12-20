@@ -4,7 +4,13 @@ import type { Mailbox } from "./api";
 import type { NormalAccount } from "./normal-accounts";
 import { providerMeta } from "./CreateMailboxRail";
 
-export type InboxNavView = "inbox" | "starred" | "archive" | "trash";
+export type InboxNavView = "inbox" | "starred" | "drafts" | "sent" | "queue" | "archive" | "trash";
+
+export interface InboxRailCounts {
+  drafts?: number;
+  sent?: number;
+  queue?: number;
+}
 
 export interface InboxProviderInfo {
   id: string;
@@ -19,6 +25,7 @@ export interface InboxMailboxRailProps {
   mailboxes: readonly Mailbox[];
   accounts: readonly NormalAccount[];
   providers: readonly InboxProviderInfo[];
+  counts?: InboxRailCounts;
   syncingId: string | null;
   locked: boolean;
   hasUnresolvedCreation: boolean;
@@ -30,9 +37,12 @@ export interface InboxMailboxRailProps {
   onCloseDrawer(): void;
 }
 
-const FOLDERS: readonly { id: InboxNavView; label: string; d: string }[] = [
+const FOLDERS: readonly { id: InboxNavView; label: string; d: string; countKey?: keyof InboxRailCounts }[] = [
   { id: "inbox", label: "全部收件箱", d: "M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" },
   { id: "starred", label: "已加星标", d: "M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" },
+  { id: "drafts", label: "草稿箱", countKey: "drafts", d: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" },
+  { id: "sent", label: "已发送", countKey: "sent", d: "M22 2 11 13M22 2l-7 20-4-9-9-4z" },
+  { id: "queue", label: "发送队列", countKey: "queue", d: "M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 5v5l3 2" },
   { id: "archive", label: "已归档", d: "M3 4h18v4H3zM5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M10 12h4" },
   { id: "trash", label: "回收站", d: "M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" },
 ];
@@ -45,6 +55,7 @@ export function InboxMailboxRail({
   mailboxes,
   accounts,
   providers,
+  counts,
   syncingId,
   locked,
   hasUnresolvedCreation,
@@ -86,7 +97,7 @@ export function InboxMailboxRail({
     {open && <div className="inbox-drawer-backdrop" aria-hidden="true" onClick={onCloseDrawer} />}
     <aside className="inbox-rail" data-open={open ? "true" : "false"} aria-label="邮箱与视图导航">
       <div className="inbox-rail-top">
-        <span className="inbox-rail-title">收件箱</span>
+        <span className="inbox-rail-title">邮件</span>
         <Button
           type="button"
           variant="secondary"
@@ -103,21 +114,25 @@ export function InboxMailboxRail({
 
       <div className="inbox-rail-scroll">
         <nav className="inbox-rail-group" aria-label="收件箱视图">
-          {FOLDERS.map(item => (
-            <Button
-              key={item.id}
-              type="button"
-              variant="quiet"
-              compact
-              disabled={locked}
-              className="inbox-rail-nav"
-              aria-current={activeView === item.id && !activeMailboxId && !activeAccountId ? "true" : undefined}
-              onClick={() => { onSelectView(item.id); onCloseDrawer(); }}
-            >
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={item.d} /></svg>
-              <span className="inbox-rail-label">{item.label}</span>
-            </Button>
-          ))}
+          {FOLDERS.map(item => {
+            const count = item.countKey ? counts?.[item.countKey] : undefined;
+            return (
+              <Button
+                key={item.id}
+                type="button"
+                variant="quiet"
+                compact
+                disabled={locked}
+                className="inbox-rail-nav"
+                aria-current={activeView === item.id && !activeMailboxId && !activeAccountId ? "true" : undefined}
+                onClick={() => { onSelectView(item.id); onCloseDrawer(); }}
+              >
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={item.d} /></svg>
+                <span className="inbox-rail-label">{item.label}</span>
+                {typeof count === "number" && count > 0 && <span className="inbox-rail-badge">{count}</span>}
+              </Button>
+            );
+          })}
         </nav>
 
         {totalSources > 0 && (

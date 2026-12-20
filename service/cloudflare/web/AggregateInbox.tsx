@@ -3,8 +3,10 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { api, errorMessage, type Compose, type Mailbox, type Page } from "./api";
 import type { NormalAccount } from "./normal-accounts";
 import { CreateMailboxDialog } from "./CreateMailboxDialog";
-import { InboxMailboxRail, type InboxNavView, type InboxProviderInfo } from "./InboxMailboxRail";
+import { InboxMailboxRail, type InboxNavView, type InboxProviderInfo, type InboxRailCounts } from "./InboxMailboxRail";
 import { InboxMailboxStrip } from "./InboxMailboxStrip";
+import { InboxOutgoingViews, type OutgoingViewKind } from "./InboxOutgoingViews";
+import type { DraftOpenIntent } from "./InboxOutgoingDetail";
 import { loadLabels, type Label } from "./labels-api";
 import { LabelManager } from "./LabelManager";
 import { useOrganization } from "./useOrganization";
@@ -17,10 +19,18 @@ import { useMailboxCreation } from "./useMailboxCreation";
 
 const initialQuery = "sources=all&folder=inbox";
 
-export function AggregateInbox({ onCompose, visible }: { onCompose: Compose; visible: boolean }) {
+export function AggregateInbox({ onCompose, visible, outgoingRevision = 0, onEditDraft, onOutgoingChanged }: {
+  onCompose: Compose;
+  visible: boolean;
+  outgoingRevision?: number;
+  onEditDraft?: (intent: DraftOpenIntent) => void;
+  onOutgoingChanged?: () => void;
+}) {
   const [query, setQuery] = useState(initialQuery);
   const [sources, setSources] = useState("all");
   const [folder, setFolder] = useState("inbox");
+  const [outgoingView, setOutgoingView] = useState<OutgoingViewKind | null>(null);
+  const [railCounts, setRailCounts] = useState<InboxRailCounts>({});
   const [mailboxId, setMailboxId] = useState("");
   const [accountId, setAccountId] = useState("");
   const [mode, setMode] = useState("messages");
@@ -96,6 +106,24 @@ export function AggregateInbox({ onCompose, visible }: { onCompose: Compose; vis
   useEffect(() => {
     if (!opened) return;
     let active = true;
+    Promise.allSettled([
+      api<Page<unknown>>("/drafts?limit=25"),
+      api<Page<unknown>>("/outgoing?limit=25"),
+      api<Page<unknown>>("/send-jobs?limit=25"),
+    ]).then(([draftsRes, sentRes, queueRes]) => {
+      if (!active) return;
+      setRailCounts({
+        drafts: draftsRes.status === "fulfilled" ? draftsRes.value.items.length : undefined,
+        sent: sentRes.status === "fulfilled" ? sentRes.value.items.length : undefined,
+        queue: queueRes.status === "fulfilled" ? queueRes.value.items.length : undefined,
+      });
+    });
+    return () => { active = false; };
+  }, [opened, catalogRevision, outgoingRevision]);
+
+  useEffect(() => {
+    if (!opened) return;
+    let active = true;
     loadLabels().then(value => { if (active) setLabels(value.items); }).catch(failure => { if (active) setError(errorMessage(failure)); });
     loadFolders().then(value => {
       if (!active) return;
@@ -132,15 +160,24 @@ export function AggregateInbox({ onCompose, visible }: { onCompose: Compose; vis
   }
 
   function handleSelectView(view: InboxNavView) {
+    if (view === "drafts" || view === "sent" || view === "queue") {
+      setOutgoingView(view);
+      setMailboxId("");
+      setAccountId("");
+      return;
+    }
+    setOutgoingView(null);
     if (view === "starred") applyQuery({ sources: "all", folder: "all", starred: "true" });
     else applyQuery({ sources: "all", folder: view });
   }
 
   function handleSelectMailbox(box: Mailbox) {
+    setOutgoingView(null);
     applyQuery({ sources: "temporary", folder: "inbox", mailboxId: box.id });
   }
 
   function handleSelectAccount(acc: NormalAccount) {
+    setOutgoingView(null);
     applyQuery({ sources: "normal", folder: "inbox", accountId: acc.id });
   }
 
@@ -199,7 +236,9 @@ export function AggregateInbox({ onCompose, visible }: { onCompose: Compose; vis
     setQuery(initialQuery);
   }
 
-  const activeNavView: InboxNavView | null = mailboxId || accountId
+  const activeNavView: InboxNavView | null = outgoingView
+    ? outgoingView
+    : mailboxId || accountId
     ? null
     : criteria.get("starred") === "true" && folder === "all"
       ? "starred"
@@ -231,6 +270,7 @@ export function AggregateInbox({ onCompose, visible }: { onCompose: Compose; vis
         mailboxes={mailboxes}
         accounts={accounts}
         providers={providers}
+        counts={railCounts}
         syncingId={syncingId}
         locked={locked}
         hasUnresolvedCreation={Boolean(creation.unresolved)}
@@ -332,7 +372,18 @@ export function AggregateInbox({ onCompose, visible }: { onCompose: Compose; vis
 
         {error && <Notice role="alert" tone="danger">{error}</Notice>}
 
-        {mode === "messages" ? (
+        {outgoingView ? (
+          <InboxOutgoingViews
+            kind={outgoingView}
+            accounts={accounts}
+            revision={outgoingRevision + revision}
+            onEditDraft={intent => onEditDraft?.(intent)}
+            onChanged={() => {
+              setCatalogRevision(value => value + 1);
+              onOutgoingChanged?.();
+            }}
+          />
+        ) : mode === "messages" ? (
           <UnifiedInboxResults
             key={query}
             query={query}

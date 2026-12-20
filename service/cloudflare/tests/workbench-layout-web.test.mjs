@@ -7,7 +7,7 @@ import { providerFixture } from './provider-fixture.mjs';
 import { navigateWorkbench, openTools } from './workbench-navigation-driver.mjs';
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-const views = ['聚合收件箱', '写信与发送记录', '联系人', '订阅邮件', '收件规则', '普通邮箱',
+const views = ['聚合收件箱', '联系人', '订阅邮件', '收件规则', '普通邮箱',
   'Agent 服务', 'Agent 邮箱', 'Agent 任务', 'Agent 线程', 'WorkBuddy 邮箱', 'AI 与翻译设置', 'API Key', '账户', '平台管理'];
 
 test('Workbench: responsive sections and keyboard accessible account menu for long identities', { timeout: 180000 }, async () => {
@@ -34,10 +34,17 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
     const nav = page.getByRole('navigation', { name: '邮件工作台' });
     await nav.waitFor();
     const trigger = button(page.locator('.workbench-account'), '账户');
-    const primary = ['写信与发送记录', '聚合收件箱'];
-    const entries = [...primary, '更多'];
+    const primary = ['聚合收件箱'];
+    const entries = ['写信', ...primary, '更多'];
     assert.deepEqual(await nav.getByRole('button').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))), entries);
     assert.equal(await button(nav, '聚合收件箱').getAttribute('aria-current'), 'page');
+    await button(nav, '写信').click();
+    const composeDock = page.getByRole('region', { name: '写信窗口', exact: true });
+    await composeDock.waitFor();
+    await button(composeDock, '最小化写信窗口').click();
+    await button(composeDock, '还原写信窗口').click();
+    await button(composeDock, '关闭写信窗口').click();
+    await composeDock.waitFor({ state: 'hidden' });
     await button(page, '创建邮箱').click();
     const createDialog = page.getByRole('dialog', { name: '创建邮箱', exact: true });
     await createDialog.waitFor();
@@ -69,8 +76,8 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
         await page.locator('#workspace-content h2:visible').first().waitFor();
         const admin = page.getByRole('region', { name: '平台管理', exact: true });
         assert.equal(await admin.count(), name === '平台管理' ? 1 : 0, name + ' must not retain an orphan admin panel');
-        if (name === '写信与发送记录') {
-          const entry = button(nav, name);
+        if (name === '聚合收件箱') {
+          const entry = button(nav, '写信');
           await entry.hover();
           const contrast = await entry.evaluate(async element => {
             await Promise.all(element.getAnimations().map(animation => animation.finished));
@@ -87,9 +94,7 @@ test('Workbench: responsive sections and keyboard accessible account menu for lo
             const bg = luminance(style.backgroundColor), fg = luminance(style.color);
             return (Math.max(bg, fg) + .05) / (Math.min(bg, fg) + .05);
           });
-          assert.ok(contrast >= 4.5, 'The active compose label must stay readable on hover');
-        }
-        if (name === '聚合收件箱') {
+          assert.ok(contrast >= 4.5, 'The compose trigger label must stay readable on hover');
           assert.equal(await button(page, '批量归档').isVisible(), false);
           const sender = page.getByLabel('发件人筛选', { exact: true });
           assert.equal(await sender.isVisible(), false);
