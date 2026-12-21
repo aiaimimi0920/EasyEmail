@@ -5,8 +5,9 @@ import time
 from boundary import DeploymentError, digest, require
 from d1_snapshot import export_database, prove_preserved
 from object_snapshot import PRIVATE_PREFIX, business_inventory
-from snapshot_bundle import file_digest, private_directory, seal_backup, open_backup
+from snapshot_bundle import MAX_OBJECT_BYTES, crypto_file, file_digest, private_directory, seal_backup, open_backup, open_zip_backup
 from snapshot_links import rebind_outbox
+from snapshot_parts import MAX_PART_PLAIN, persist_and_readback_chunked
 
 
 def _align_quiet_window(clock, pause, force_next_minute=False):
@@ -19,7 +20,7 @@ def _sample_consistent_state(api, store, config, directory, exporter, attempt, a
     suffix = '' if attempt == 0 else f'-{attempt}'
     data = private_directory(directory / ('data' + suffix))
     inventory = business_inventory(store)
-    require(sum(row['size'] for rows in inventory.values() for row in rows) <= 134217728, 'EASYEMAIL_SNAPSHOT_TOO_LARGE')
+    require(sum(row['size'] for rows in inventory.values() for row in rows) <= MAX_OBJECT_BYTES, 'EASYEMAIL_SNAPSHOT_TOO_LARGE')
     objects = []
     for bucket, rows in inventory.items():
         for row in rows:
@@ -40,7 +41,7 @@ def _sample_consistent_state(api, store, config, directory, exporter, attempt, a
 
 
 def capture_backup(api, store, source, key, directory, *, exporter=export_database, attempts=1,
-                   clock=time.time, pause=time.sleep):
+                   clock=time.time, pause=time.sleep, part_size=MAX_PART_PLAIN):
     require(type(attempts) is int and 1 <= attempts <= 4, 'EASYEMAIL_SNAPSHOT_SOURCE_INVALID')
     directory = private_directory(directory)
     config = source['configuration']
@@ -53,8 +54,17 @@ def capture_backup(api, store, source, key, directory, *, exporter=export_databa
         except DeploymentError as error:
             if error.code not in ('EASYEMAIL_SOURCE_DATABASE_CHANGED', 'EASYEMAIL_SOURCE_OBJECTS_CHANGED') or attempt + 1 == attempts:
                 raise
-    sealed = seal_backup(source, databases, objects, directory, key)
-    # Prove the archive is recoverable before creating the sole persistent backup object.
+    sealed = seal_backup(source, databases, objects, directory, key, part_size=part_size)
+    # Prove the archive is recoverable before creating any persistent backup object.
+    if sealed.get('format') == 'easyemail-snapshot-v2':
+        manifest = open_zip_backup(sealed['archivePath'], sealed['id'], directory / 'local-restore-proof', source, allow_deflate=True)
+        require(manifest == sealed['manifest'], 'EASYEMAIL_SNAPSHOT_CONTENT_CHANGED')
+        row, persisted_zip = persist_and_readback_chunked(store, sealed, source, key, directory, crypto_file, file_digest)
+        restore_dir = directory / 'persistent-restore-proof'
+        require(open_zip_backup(persisted_zip, sealed['id'], restore_dir, source, allow_deflate=True) == manifest,
+                'EASYEMAIL_SNAPSHOT_PERSISTENCE_UNCONFIRMED')
+        return {'id': sealed['id'], 'createdAt': sealed['createdAt'], 'sha256': sealed['sha256'], 'object': row,
+                'manifest': manifest, 'directory': restore_dir}
     manifest = open_backup(sealed['path'], key, sealed['id'], directory / 'local-restore-proof', source)
     require(manifest == sealed['manifest'], 'EASYEMAIL_SNAPSHOT_CONTENT_CHANGED')
     metadata = {'size': sealed['bytes'], 'httpMetadata': {'contentType': 'application/octet-stream'},
@@ -66,10 +76,11 @@ def capture_backup(api, store, source, key, directory, *, exporter=export_databa
     # A second independent GET is decrypted and checked, not merely acknowledged by the upload API.
     persisted = directory / 'persisted.eesba'
     require(store.get('OUTBOX', row, persisted) == sealed['sha256'], 'EASYEMAIL_SNAPSHOT_PERSISTENCE_UNCONFIRMED')
-    require(open_backup(persisted, key, sealed['id'], directory / 'persistent-restore-proof', source) == manifest,
+    restore_dir = directory / 'persistent-restore-proof'
+    require(open_backup(persisted, key, sealed['id'], restore_dir, source) == manifest,
             'EASYEMAIL_SNAPSHOT_PERSISTENCE_UNCONFIRMED')
     return {'id': sealed['id'], 'createdAt': sealed['createdAt'], 'sha256': sealed['sha256'], 'object': row,
-            'manifest': manifest, 'directory': directory / 'persistent-restore-proof'}
+            'manifest': manifest, 'directory': restore_dir}
 
 
 def restore_objects(store, manifest, directory):

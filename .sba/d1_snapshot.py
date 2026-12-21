@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 from boundary import DeploymentError, digest, require
 
 
-MAX_SQL = 67108864
+MAX_SQL = 268435456
 INTERNAL_FILTER = "name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'"
 
 
@@ -38,7 +38,7 @@ def open_snapshot(path):
     def bounded():
         nonlocal steps
         steps += 1
-        return int(steps > 100000)
+        return int(steps > 1000000)
     database.set_progress_handler(bounded, 1000)
     try:
         database.executescript(raw.decode('utf8'))
@@ -56,7 +56,7 @@ def row_hashes(database, table, columns, where='', parameters=()):
     cursor = database.execute('SELECT ' + ','.join(map(sql_name, columns)) + ' FROM ' + sql_name(table) + where, parameters)
     rows = Counter(); count = 0
     for row in cursor:
-        count += 1; require(count <= 100000, 'EASYEMAIL_SNAPSHOT_TOO_LARGE')
+        count += 1; require(count <= 500000, 'EASYEMAIL_SNAPSHOT_TOO_LARGE')
         # CAST(real AS TEXT) rounds distinct stored doubles to the same display value.
         typed = []
         for value in row:

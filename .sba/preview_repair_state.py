@@ -4,23 +4,33 @@ from pathlib import Path
 from boundary import matches, require
 from d1_snapshot import export_database
 from object_snapshot import PRIVATE_PREFIX, business_inventory
-from snapshot_bundle import open_backup, private_directory
+from snapshot_bundle import crypto_file, file_digest, open_backup, open_zip_backup, private_directory
 from snapshot_links import rebind_outbox
+from snapshot_parts import readback_chunked_backup
 
 
 def load_source_backup(source, store, key, directory):
     expected = {field: source[field] for field in ('configuration', 'sourceSha', 'applicationVersion', 'taskId')}
-    rows = [row for row in store.list('OUTBOX') if row['key'].startswith(PRIVATE_PREFIX + 'backups/')
-            and all(row['customMetadata'].get(key) == value for key, value in {
-                'format': 'easyemail-snapshot-v1', 'task': source['taskId'],
-                'sourceSha': source['sourceSha'], 'version': source['applicationVersion']}.items())]
+    outbox_rows = store.list('OUTBOX')
+    rows = [row for row in outbox_rows if row['key'].startswith(PRIVATE_PREFIX + 'backups/')
+            and row['customMetadata'].get('format') in ('easyemail-snapshot-v1', 'easyemail-snapshot-v2')
+            and all(row['customMetadata'].get(name) == value for name, value in {
+                'task': source['taskId'], 'sourceSha': source['sourceSha'], 'version': source['applicationVersion']}.items())]
     require(len(rows) == 1, 'EASYEMAIL_PREVIEW_REPAIR_BACKUP_AMBIGUOUS')
     row = rows[0]; identity = row['customMetadata'].get('snapshot'); checksum = row['customMetadata'].get('sha256')
     require(matches(r'[a-f0-9]{64}', identity) and matches(r'[a-f0-9]{64}', checksum)
             and row['key'] == PRIVATE_PREFIX + 'backups/' + identity + '.eesba', 'EASYEMAIL_PREVIEW_REPAIR_BACKUP_INVALID')
-    directory = private_directory(directory); archive = directory / 'persisted.eesba'
-    require(store.get('OUTBOX', row, archive) == checksum, 'EASYEMAIL_PREVIEW_REPAIR_BACKUP_INVALID')
-    manifest = open_backup(archive, key, identity, directory / 'restored', expected)
+    directory = private_directory(directory)
+    if row['customMetadata'].get('format') == 'easyemail-snapshot-v2':
+        reassembled = readback_chunked_backup(
+            store, row, identity, key, directory, crypto_file, file_digest,
+            part_rows=outbox_rows, error_code='EASYEMAIL_PREVIEW_REPAIR_BACKUP_INVALID',
+        )
+        manifest = open_zip_backup(reassembled, identity, directory / 'restored', expected, allow_deflate=True)
+    else:
+        archive = directory / 'persisted.eesba'
+        require(store.get('OUTBOX', row, archive) == checksum, 'EASYEMAIL_PREVIEW_REPAIR_BACKUP_INVALID')
+        manifest = open_backup(archive, key, identity, directory / 'restored', expected)
     return {'id': identity, 'createdAt': manifest['createdAt'], 'object': row,
             'manifest': manifest, 'directory': directory / 'restored'}
 

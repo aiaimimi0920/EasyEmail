@@ -47,14 +47,14 @@ class ObjectStore:
 
     def list(self, bucket):
         rows, cursors, cursor = [], set(), None
-        for _ in range(201):
+        for _ in range(1001):
             request = self._request('objects', bucket, cursor=cursor)
             value, _ = self.transport.request(request.full_url, headers=dict(request.header_items()))
             require(isinstance(value, dict) and set(value) == {'objects', 'truncated', 'cursor'}
                     and isinstance(value['objects'], list) and len(value['objects']) <= 50
                     and type(value['truncated']) is bool, 'EASYEMAIL_OBJECT_LIST_INCOMPLETE')
             rows.extend(metadata(row) for row in value['objects'])
-            require(len(rows) <= 10000 and len({row['key'] for row in rows}) == len(rows), 'EASYEMAIL_OBJECT_LIST_INCOMPLETE')
+            require(len(rows) <= 50000 and len({row['key'] for row in rows}) == len(rows), 'EASYEMAIL_OBJECT_LIST_INCOMPLETE')
             if not value['truncated']:
                 require(value['cursor'] is None, 'EASYEMAIL_OBJECT_LIST_INCOMPLETE')
                 return sorted(rows, key=lambda row: row['key'])
@@ -69,7 +69,7 @@ class ObjectStore:
         request = self._request('object', bucket, key=expected['key'])
         output = None
         try:
-            with self.transport.opener.open(request, timeout=60) as response:
+            with self.transport.opener.open(request, timeout=120) as response:
                 require(response.status == 200 and response.headers.get('Content-Length') == str(expected['size']), 'EASYEMAIL_OBJECT_READ_UNCONFIRMED')
                 raw = base64.b64decode(response.headers.get('x-easyemail-r2-metadata', ''), validate=True)
                 require(len(raw) <= 12288 and metadata(json.loads(raw.decode('utf8'))) == expected, 'EASYEMAIL_OBJECT_CHANGED')
@@ -115,7 +115,7 @@ class ObjectStore:
             with path.open('rb') as file:
                 request = self._request('object', bucket, key=key, method='PUT', data=file, headers=headers)
                 self.state.before_write(label)
-                with self.transport.opener.open(request, timeout=60) as response:
+                with self.transport.opener.open(request, timeout=120) as response:
                     require(response.status == 201, 'EASYEMAIL_OBJECT_WRITE_UNCONFIRMED')
                     raw = response.read(1048577); require(len(raw) <= 1048576, 'EASYEMAIL_OBJECT_WRITE_UNCONFIRMED')
                     actual = metadata(json.loads(raw.decode('utf8')))

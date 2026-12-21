@@ -39,6 +39,27 @@ class PreviewRepairStateTests(unittest.TestCase):
         self.store.rows['OUTBOX'][duplicate['key']] = (duplicate, body)
         with self.assertRaises(DeploymentError): load_source_backup(self.source, self.store, self.key, self.root / 'duplicate')
 
+    def test_reopens_authenticated_chunked_v2_backup_and_rejects_missing_or_tampered_part(self):
+        store = MemoryStore(); store.seed('INBOX', 'bulk/a.eml', os.urandom(6000)); store.seed('OUTBOX', 'restore/attachment', b'attachment')
+        captured = capture_backup(None, store, self.source, self.key, self.root / 'v2-capture', exporter=exporter_fixture(store), part_size=4096)
+        self.assertEqual(captured['object']['customMetadata']['format'], 'easyemail-snapshot-v2')
+        before = list(store.writes)
+        reopened = load_source_backup(self.source, store, self.key, self.root / 'v2-reopen')
+        self.assertEqual(reopened['manifest'], captured['manifest'])
+        self.assertEqual(store.writes, before)
+        with self.assertRaises(DeploymentError):
+            load_source_backup(self.source, store, 'b2' * 32, self.root / 'v2-wrong-key')
+        part_key = sorted(k for k in store.rows['OUTBOX'] if '.part-' in k)[0]
+        tampered = copy.deepcopy(store)
+        part_row, part_body = tampered.rows['OUTBOX'][part_key]
+        tampered.rows['OUTBOX'][part_key] = (part_row, part_body[:-1] + bytes([part_body[-1] ^ 0xFF]))
+        with self.assertRaises(DeploymentError):
+            load_source_backup(self.source, tampered, self.key, self.root / 'v2-tampered')
+        missing = copy.deepcopy(store)
+        del missing.rows['OUTBOX'][part_key]
+        with self.assertRaises(DeploymentError):
+            load_source_backup(self.source, missing, self.key, self.root / 'v2-missing')
+
     def test_reuses_existing_matching_native_objects_without_put_or_delete_and_rebinds_versions(self):
         before = list(self.target.writes)
         restored = reuse_objects(self.target, self.backup, self.root / 'rebound.sql')

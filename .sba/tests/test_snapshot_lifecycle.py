@@ -9,8 +9,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from boundary import DeploymentError
 from object_snapshot import business_inventory
-from snapshot_bundle import crypto_file, open_backup, seal_backup
+from snapshot_bundle import crypto_file, file_digest, open_backup, open_zip_backup, seal_backup
 from snapshot_lifecycle import capture_backup, restore_objects
+from snapshot_parts import readback_chunked_backup
 from snapshot_fixtures import MemoryStore, source_record, exporter_fixture, exported_sql
 
 
@@ -96,6 +97,46 @@ class SnapshotLifecycleTests(unittest.TestCase):
         self.assertEqual(self.source.writes, ['snapshot-archive-persisted'])
         self.assertEqual(pauses, [14, 14])
         self.assertEqual(len(result['manifest']['objects']), 2)
+
+    def test_large_backup_uses_compressed_chunked_v2_parts_and_independent_reassembly_proof(self):
+        self.source.seed('INBOX', 'bulk/mail-a.eml', os.urandom(6000))
+        self.source.seed('INBOX', 'bulk/mail-b.eml', os.urandom(6000))
+        before = business_inventory(self.source)
+        result = capture_backup(
+            None, self.source, self.record, self.key, self.root / 'chunked',
+            exporter=exporter_fixture(self.source), part_size=4096,
+        )
+        self.assertEqual(business_inventory(self.source), before)
+        part_keys = sorted(k for k in self.source.rows['OUTBOX'] if '.part-' in k)
+        self.assertGreaterEqual(len(part_keys), 3)
+        self.assertEqual(result['object']['customMetadata']['format'], 'easyemail-snapshot-v2')
+        self.assertEqual(result['object']['customMetadata']['task'], self.record['taskId'])
+        for part_key in part_keys:
+            self.assertNotIn('task', self.source.rows['OUTBOX'][part_key][0]['customMetadata'])
+        target = MemoryStore()
+        restored = restore_objects(target, result['manifest'], result['directory'])
+        self.assertTrue(restored['platformSql'].is_file())
+        self.assertEqual(
+            {b: {k: body for k, (_, body) in target.rows[b].items()} for b in target.rows},
+            {b: {k: body for k, (_, body) in self.source.rows[b].items() if not (b == 'OUTBOX' and k.startswith('_easyemail-sba/'))} for b in target.rows},
+        )
+        # Verify v2 readback rejects wrong key, missing part, and deflate-disabled open_zip_backup.
+        wrong_dir = self.root / 'v2-wrong-key'; wrong_dir.mkdir()
+        with self.assertRaises(DeploymentError):
+            readback_chunked_backup(self.source, result['object'], result['id'], 'b2' * 32,
+                                    wrong_dir, crypto_file, file_digest)
+        with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_SNAPSHOT_ARCHIVE_INVALID'):
+            open_zip_backup(self.root / 'chunked/persisted.zip', result['id'], self.root / 'v2-no-deflate', self.record, allow_deflate=False)
+        # Verify tampered compressed entry with forged content length or extra bytes is rejected.
+        corrupted = self.root / 'corrupted-deflate.zip'
+        with zipfile.ZipFile(self.root / 'chunked/persisted.zip', 'r') as src, zipfile.ZipFile(corrupted, 'w', compression=zipfile.ZIP_DEFLATED) as dst:
+            for item in src.infolist():
+                data = src.read(item.filename)
+                if item.filename == 'objects/0.object':
+                    data = data + b'extra-bomb-bytes'
+                dst.writestr(item.filename, data)
+        with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_SNAPSHOT_CONTENT_CHANGED'):
+            open_zip_backup(corrupted, result['id'], self.root / 'v2-corrupted', self.record, allow_deflate=True)
 
 
 if __name__ == '__main__': unittest.main()

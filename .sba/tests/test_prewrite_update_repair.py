@@ -29,7 +29,8 @@ def prewrite_update_request(error_code='EASYEMAIL_SOURCE_DATABASE_CHANGED'):
 class PrewriteUpdateRepairTests(unittest.TestCase):
     def test_contract_accepts_prewrite_and_result_invalid_errors_and_rejects_wrong_error(self):
         for code in ('EASYEMAIL_SOURCE_DATABASE_CHANGED', 'EASYEMAIL_SOURCE_OBJECTS_CHANGED',
-                     'EASYEMAIL_BUILD_FAILED', 'SBA_RESULT_INVALID', 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED'):
+                     'EASYEMAIL_BUILD_FAILED', 'EASYEMAIL_SNAPSHOT_TOO_LARGE',
+                     'SBA_RESULT_INVALID', 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED'):
             value = prewrite_update_request(code)
             with patch('contract.subprocess.check_output', side_effect=ContractTests().git):
                 self.assertEqual(validated_request(value, ROOT), value)
