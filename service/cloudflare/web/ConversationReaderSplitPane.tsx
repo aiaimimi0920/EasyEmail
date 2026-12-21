@@ -1,4 +1,5 @@
 import { Button, Notice } from "@neuro/ui";
+import type { MailReaderThemeMode } from "../../base/src/domain/mail-safe-css-engine";
 import {
   TRANSLATION_LANGUAGES,
   type CachedSummaryPayload,
@@ -14,8 +15,7 @@ export function ConversationReaderSplitPane({
   hasHtmlTranslated,
   translatedSrcDoc,
   translatedPlain,
-  iframeHeight,
-  onIframeLoad,
+  readerScheme,
   onClose,
   onRetry,
 }: {
@@ -27,8 +27,7 @@ export function ConversationReaderSplitPane({
   hasHtmlTranslated: boolean;
   translatedSrcDoc: string | null;
   translatedPlain: string;
-  iframeHeight: number;
-  onIframeLoad: (iframe: HTMLIFrameElement | null) => void;
+  readerScheme: MailReaderThemeMode;
   onClose: () => void;
   onRetry: () => void;
 }) {
@@ -93,12 +92,10 @@ export function ConversationReaderSplitPane({
             <iframe
               title="邮件译文正文"
               data-testid="mail-translated-body"
-              className="mail-html conv-mail-iframe"
-              style={{ height: `${iframeHeight}px` }}
+              className={`mail-html conv-mail-iframe${readerScheme === "document-light" ? " is-document-light" : ""}`}
               sandbox=""
               referrerPolicy="no-referrer"
               srcDoc={translatedSrcDoc}
-              onLoad={e => onIframeLoad(e.currentTarget)}
             />
           ) : (
             <pre className="conv-plain-pre" data-testid="mail-translated-body">

@@ -65,12 +65,14 @@ export function translatedFidelityHtml(purifiedHtml: string, translation: MailTr
 function purifyFidelityBody(rawHtml: string, allowRemoteImages: boolean) {
   const safe = sanitizeSafeMailHtml(rawHtml, { allowRemoteImages });
   const config = {
-    ALLOWED_TAGS: [...inertTags, "caption", "colgroup", "col", "img"],
+    ALLOWED_TAGS: [...inertTags, "caption", "colgroup", "col", "img", "font", "center"],
     ALLOWED_ATTR: [
       "class", "id", "style", "align", "valign", "width", "height", "bgcolor", "dir", "lang", "title",
+      "color", "face", "size",
       "border", "cellpadding", "cellspacing", "colspan", "rowspan", "scope", "headers",
       "href", "target", "rel", "alt", "src",
       "data-ee-remote-src", "data-ee-remote-bg", "data-ee-tracking-blocked", "data-ee-cid", "data-ee-cid-missing",
+      "data-ee-surface",
       ...(allowRemoteImages ? ["background"] : []),
     ],
     ALLOW_ARIA_ATTR: false, ALLOW_DATA_ATTR: false, FORBID_CONTENTS: forbiddenContents,

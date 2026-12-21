@@ -195,4 +195,13 @@ describe("extractOtpFromContent", () => {
       }),
     ).toBeUndefined();
   });
+
+  it("ignores 9-digit QQ group numbers and contextless 7-10 digit numeric identifiers", () => {
+    expect(
+      extractOtpFromContent({
+        subject: "【哔哩哔哩开放平台-直播创作者服务中心】官方交流群号变更通知",
+        textBody: "尊敬的创作者：原交流群已满，请加入新的官方交流群 642908379 获取支持。",
+      }),
+    ).toBeUndefined();
+  });
 });

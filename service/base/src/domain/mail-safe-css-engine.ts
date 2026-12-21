@@ -1,8 +1,102 @@
-export type MailReaderThemeMode = "adaptive-dark" | "paper-light";
+export type MailReaderThemeMode = "adaptive-dark" | "paper-light" | "document-light";
 
 export interface SanitizedCssResult {
   css: string;
   hadRemoteUrl: boolean;
+}
+
+const NAMED_COLOR_RGB: Readonly<Record<string, readonly [number, number, number]>> = {
+  white: [255, 255, 255], whitesmoke: [245, 245, 245], snow: [255, 250, 250],
+  ivory: [255, 255, 240], ghostwhite: [248, 248, 255], aliceblue: [240, 248, 255],
+  linen: [250, 240, 230], beige: [245, 245, 220], floralwhite: [255, 250, 240],
+  seashell: [255, 245, 238], oldlace: [253, 245, 230], mintcream: [245, 255, 250],
+  azure: [240, 255, 255], cornsilk: [255, 248, 220], lavender: [230, 230, 250],
+  lightgray: [211, 211, 211], lightgrey: [211, 211, 211], gainsboro: [220, 220, 220],
+  silver: [192, 192, 192], black: [0, 0, 0], dimgray: [105, 105, 105],
+  dimgrey: [105, 105, 105], darkslategray: [47, 79, 79], navy: [0, 0, 128],
+  midnightblue: [25, 25, 112], maroon: [128, 0, 0], darkgreen: [0, 100, 0],
+};
+
+export function parseCssColorLuminance(rawColor: string): number | null {
+  const cleaned = rawColor.replace(/!important/gi, "").trim().toLowerCase();
+  if (!cleaned || cleaned === "transparent" || cleaned === "inherit" || cleaned === "initial" || cleaned === "none") {
+    return null;
+  }
+  const named = NAMED_COLOR_RGB[cleaned];
+  if (named) return (0.2126 * named[0] + 0.7152 * named[1] + 0.0722 * named[2]) / 255;
+
+  const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(cleaned);
+  if (hexMatch?.[1]) {
+    const h = hexMatch[1];
+    if (h.length === 8 && Number.parseInt(h.slice(6, 8), 16) < 40) return null;
+    const r = h.length === 3 ? Number.parseInt(h[0]! + h[0]!, 16) : Number.parseInt(h.slice(0, 2), 16);
+    const g = h.length === 3 ? Number.parseInt(h[1]! + h[1]!, 16) : Number.parseInt(h.slice(2, 4), 16);
+    const b = h.length === 3 ? Number.parseInt(h[2]! + h[2]!, 16) : Number.parseInt(h.slice(4, 6), 16);
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  }
+
+  const rgbMatch = /^rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})(?:\s*[,/]\s*([0-9.]+%?))?\s*\)$/i.exec(cleaned);
+  if (rgbMatch) {
+    if (rgbMatch[4] !== undefined) {
+      const alpha = rgbMatch[4].endsWith("%") ? Number.parseFloat(rgbMatch[4]) / 100 : Number.parseFloat(rgbMatch[4]);
+      if (Number.isFinite(alpha) && alpha < 0.2) return null;
+    }
+    const r = Math.min(255, Number.parseInt(rgbMatch[1]!, 10));
+    const g = Math.min(255, Number.parseInt(rgbMatch[2]!, 10));
+    const b = Math.min(255, Number.parseInt(rgbMatch[3]!, 10));
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  }
+  return null;
+}
+
+export function extractCssColorToken(value: string): string {
+  const tokenMatch = /#[0-9a-f]{3,8}\b|rgba?\([^)]+\)|\b(?:white|whitesmoke|snow|ivory|ghostwhite|aliceblue|linen|beige|floralwhite|seashell|oldlace|mintcream|azure|cornsilk|lavender|lightgr[ae]y|gainsboro|silver|black|dimgr[ae]y|darkslategray|navy|midnightblue|maroon|darkgreen)\b/i.exec(value);
+  return tokenMatch?.[0] ?? "";
+}
+
+export function detectMailReaderScheme(rawHtml: string, sanitizedCss = ""): MailReaderThemeMode {
+  if (!rawHtml.trim()) return "adaptive-dark";
+  if (sanitizedCss.includes('data-ee-reader-scheme="adaptive-dark"')) return "adaptive-dark";
+
+  let hasLightBg = false;
+  let hasDarkBg = false;
+  let hasDarkText = false;
+
+  for (const m of rawHtml.matchAll(/\bbgcolor\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi)) {
+    const lum = parseCssColorLuminance(m[1] ?? m[2] ?? m[3] ?? "");
+    if (lum !== null) {
+      if (lum >= 0.65) hasLightBg = true;
+      else if (lum <= 0.28) hasDarkBg = true;
+    }
+  }
+
+  for (const m of rawHtml.matchAll(/\b(?:text|color)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi)) {
+    const lum = parseCssColorLuminance(m[1] ?? m[2] ?? m[3] ?? "");
+    if (lum !== null && lum <= 0.45) hasDarkText = true;
+  }
+
+  const combinedStyles = `${rawHtml}\n${sanitizedCss}`;
+  for (const m of combinedStyles.matchAll(/(?:^|[;{"'\s])background(?:-color)?\s*:\s*([^;"'}<>]{1,120})/gi)) {
+    const lum = parseCssColorLuminance(extractCssColorToken(m[1] ?? ""));
+    if (lum !== null) {
+      if (lum >= 0.65) hasLightBg = true;
+      else if (lum <= 0.28) hasDarkBg = true;
+    }
+  }
+
+  for (const m of combinedStyles.matchAll(/(?:^|[;{"'\s])color\s*:\s*([^;"'}<>]{1,80})/gi)) {
+    const lum = parseCssColorLuminance(extractCssColorToken(m[1] ?? ""));
+    if (lum !== null && lum <= 0.45) hasDarkText = true;
+  }
+
+  if (hasLightBg) return "document-light";
+  if (hasDarkText && !hasDarkBg) return "document-light";
+  if (hasDarkBg) return "adaptive-dark";
+  if (/<\s*table\b/i.test(rawHtml)) return "document-light";
+  if (/<\s*img\b(?![^>]*(?:width\s*=\s*["']?[01]["']?|data-ee-tracking-blocked))/i.test(rawHtml)) {
+    return "document-light";
+  }
+  return "adaptive-dark";
 }
 
 const SAFE_CSS_PROPERTIES = new Set([
@@ -259,19 +353,36 @@ function findMatchingBrace(source: string, openBraceIndex: number): number {
 }
 
 export function buildReaderBaseThemeCss(): string {
-  // Uses natural comfortable studio palettes (warm editorial cream #F5F2EB and soft slate #161B22, never pure #000000).
+  // Uses natural comfortable studio palettes (warm editorial cream #F5F2EB, crisp #FFFFFF document sheet, and Neuro panel slate #0E1218, never pure #000000).
   return [
-    "html, body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; line-height: 1.6; }",
-    ".ee-mail-root { padding: 16px 18px; overflow-wrap: break-word; word-break: break-word; box-sizing: border-box; }",
-    '.ee-mail-root[data-ee-reader-scheme="adaptive-dark"] { background-color: #161B22; color: #E6EDF3; color-scheme: dark; }',
-    '.ee-mail-root[data-ee-reader-scheme="adaptive-dark"] a { color: #58A6FF; }',
-    '.ee-mail-root[data-ee-reader-scheme="paper-light"] { background-color: #F5F2EB; color: #1F2328; color-scheme: light; }',
-    '.ee-mail-root[data-ee-reader-scheme="paper-light"] a { color: #0969DA; }',
-    ".ee-mail-root img { max-width: 100%; height: auto; }",
-    ".ee-mail-root table { max-width: 100%; border-collapse: collapse; }",
-    ".ee-mail-root pre, .ee-mail-root code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }",
-    ".ee-mail-root pre { overflow-x: auto; padding: 10px 12px; border-radius: 6px; background: rgba(127,138,154,0.12); }",
-    ".ee-mail-root blockquote { margin: 8px 0; padding-left: 12px; border-left: 3px solid rgba(127,138,154,0.45); }",
+    "html { height: 100%; scrollbar-width: thin; }",
+    'html[data-ee-reader-scheme="adaptive-dark"] { background-color: #0E1218; color-scheme: dark; scrollbar-color: rgba(247,248,239,0.22) transparent; }',
+    'html[data-ee-reader-scheme="paper-light"] { background-color: #F5F2EB; color-scheme: light; scrollbar-color: rgba(31,35,40,0.24) transparent; }',
+    'html[data-ee-reader-scheme="document-light"] { background-color: #FFFFFF; color-scheme: light; scrollbar-color: rgba(31,35,40,0.24) transparent; }',
+    "html::-webkit-scrollbar { width: 8px; height: 8px; }",
+    "html::-webkit-scrollbar-track { background: transparent; }",
+    'html[data-ee-reader-scheme="adaptive-dark"]::-webkit-scrollbar-thumb { background: rgba(247,248,239,0.20); border-radius: 4px; }',
+    'html[data-ee-reader-scheme="paper-light"]::-webkit-scrollbar-thumb, html[data-ee-reader-scheme="document-light"]::-webkit-scrollbar-thumb { background: rgba(31,35,40,0.22); border-radius: 4px; }',
+    "html, body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif; line-height: 1.65; }",
+    "body { min-height: 100%; box-sizing: border-box; }",
+    ".ee-mail-root { min-height: 100%; padding: 20px clamp(16px, 3vw, 32px); overflow-wrap: break-word; word-break: break-word; box-sizing: border-box; }",
+    ':where(.ee-mail-root[data-ee-reader-scheme="adaptive-dark"]) { background-color: #0E1218; color: #E8ECEF; color-scheme: dark; }',
+    ':where(.ee-mail-root[data-ee-reader-scheme="adaptive-dark"] a) { color: #58A6FF; }',
+    ':where(.ee-mail-root[data-ee-reader-scheme="paper-light"]) { background-color: #F5F2EB; color: #1F2328; color-scheme: light; }',
+    ':where(.ee-mail-root[data-ee-reader-scheme="paper-light"] a) { color: #0969DA; }',
+    ':where(.ee-mail-root[data-ee-reader-scheme="document-light"]) { background-color: #FFFFFF; color: #1F2328; color-scheme: light; }',
+    ':where(.ee-mail-root[data-ee-reader-scheme="document-light"] a) { color: #0969DA; }',
+    // Defensive contrast guard: light surfaces inside adaptive-dark never inherit light text.
+    '.ee-mail-root[data-ee-reader-scheme="adaptive-dark"] :where([data-ee-surface="light"], [bgcolor="#fff" i], [bgcolor="#ffffff" i], [bgcolor="white" i], [bgcolor="#fafafa" i], [bgcolor="#f8f9fa" i], [bgcolor="#f5f5f5" i], [bgcolor="#f4f4f4" i], [bgcolor="#f2f2f2" i], [bgcolor="#eeeeee" i], [bgcolor="#eee" i]) { color: #1F2328; }',
+    '.ee-mail-root[data-ee-reader-scheme="adaptive-dark"] :where([data-ee-surface="light"], [bgcolor="#fff" i], [bgcolor="#ffffff" i], [bgcolor="white" i], [bgcolor="#fafafa" i], [bgcolor="#f8f9fa" i], [bgcolor="#f5f5f5" i]) a { color: #0969DA; }',
+    // Center standalone fixed-width email cards while keeping full-width & explicit margins intact.
+    ':where(.ee-mail-root > table, .ee-mail-root > div > table, .ee-mail-root > center > table, .ee-mail-root > table > tbody > tr > td:only-child > table, .ee-mail-root > table > tr > td:only-child > table, .ee-mail-root tr[align="center"] > td > table, .ee-mail-root td[align="center"] > table, .ee-mail-root div[align="center"] > table) { margin-left: auto; margin-right: auto; }',
+    ':where(.ee-mail-root > div[style*="max-width"], .ee-mail-root > div[style*="width:"], .ee-mail-root > table > tbody > tr > td:only-child > div[style*="max-width"]) { margin-left: auto; margin-right: auto; }',
+    ":where(.ee-mail-root img) { max-width: 100%; height: auto; }",
+    ":where(.ee-mail-root table) { max-width: 100%; }",
+    ":where(.ee-mail-root pre, .ee-mail-root code) { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }",
+    ":where(.ee-mail-root pre) { overflow-x: auto; padding: 10px 12px; border-radius: 6px; background: rgba(127,138,154,0.12); }",
+    ":where(.ee-mail-root blockquote) { margin: 8px 0; padding-left: 12px; border-left: 3px solid rgba(127,138,154,0.45); }",
     ".ee-bilingual-translation { display: block; margin-top: 4px; padding: 4px 8px; border-left: 2px solid #38BDF8; opacity: 0.92; font-size: 0.95em; }",
     "img[data-ee-remote-src]:not([src]), img[data-ee-cid-missing]:not([src]) { display: inline-block; min-width: 24px; min-height: 18px; border: 1px dashed rgba(127,138,154,0.45); border-radius: 4px; padding: 2px 6px; font-size: 12px; }",
     "img[data-ee-tracking-blocked]:not([src]) { display: none; }",

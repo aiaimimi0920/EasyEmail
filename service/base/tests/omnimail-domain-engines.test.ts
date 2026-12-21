@@ -16,6 +16,7 @@ import {
   restoreSafeRemoteImagesInHtml,
   sanitizeSafeMailHtml,
 } from "../src/domain/mail-safe-html-engine.js";
+import { detectMailReaderScheme } from "../src/domain/mail-safe-css-engine.js";
 import {
   evaluateMailPhishingSecurity,
   inspectExternalLinkSafety,
@@ -333,5 +334,34 @@ describe("OmniMail-inspired shared domain engines", () => {
     expect(blocked.html).toContain('src="data:image/png;base64,iVBORw0KGgo="');
     expect(blocked.html).toContain('data-ee-remote-src="https://cdn.example/proto.png"');
     expect(blocked.html).toContain('data-ee-remote-src="https://cdn.example/unbalanced.png"');
+  });
+
+  it("auto-selects document-light for branded/light HTML emails, preserves font colors, and guards light surfaces in dark mode", () => {
+    const googleCard = `
+      <table width="100%" border="0" cellspacing="0" cellpadding="0">
+        <tr align="center"><td>
+          <table style="max-width: 516px;" border="0">
+            <tr><td bgcolor="#4184f3" style="color:#ffffff">Google 验证码</td></tr>
+            <tr><td bgcolor="#FAFAFA"><font color="#202124">尊敬的 Google 用户：564307</font><p>请勿转发</p></td></tr>
+          </table>
+        </td></tr>
+      </table>
+    `;
+    const safe = sanitizeSafeMailHtml(googleCard, { allowRemoteImages: true });
+    expect(safe.html).toContain('color="#202124"');
+    expect(safe.html).toContain('data-ee-surface="light"');
+    expect(detectMailReaderScheme(googleCard, safe.css)).toBe("document-light");
+
+    const lightDoc = buildSandboxedReaderDocument({ html: safe.html, css: safe.css, schemeMode: "document-light" });
+    expect(lightDoc).toContain('<html data-ee-reader-scheme="document-light">');
+    expect(lightDoc).toContain(':where(.ee-mail-root[data-ee-reader-scheme="document-light"])');
+    expect(lightDoc).toContain("color: #1F2328;");
+    expect(lightDoc).not.toContain("#000000");
+
+    // Simple semantic HTML without hardcoded light/dark colors or tables adapts to dark mode.
+    expect(detectMailReaderScheme("<p>Hello team, see you tomorrow.</p>", "")).toBe("adaptive-dark");
+    // Email with explicit prefers-color-scheme: dark stays in adaptive-dark.
+    const darkAware = sanitizeSafeMailHtml('<style>@media (prefers-color-scheme: dark) { .box { color: #f0f0f0; } }</style><div class="box">Hi</div>');
+    expect(detectMailReaderScheme('<div class="box">Hi</div>', darkAware.css)).toBe("adaptive-dark");
   });
 });

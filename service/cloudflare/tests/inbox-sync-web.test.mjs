@@ -47,7 +47,12 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
     pf.messages.set(box.address, [{
       ...cfMail(box.address, 1, "您的登录验证码为 518204，5分钟内有效。", nowIso),
       subject: "Platform Login Code",
-      html: '<p><img src="https://cdn.example.test/logo.png" alt="Brand Logo" width="120" height="32" /> 您的登录验证码为 <strong>518204</strong></p>',
+      html: '<table width="100%" border="0" cellpadding="0" cellspacing="0"><tr align="center"><td><table style="max-width:516px" border="0" cellpadding="0" cellspacing="0"><tr><td style="padding:12px 0"><img src="https://cdn.example.test/logo.png" alt="Brand Logo" width="120" height="32" /></td></tr><tr><td bgcolor="#4184f3" style="padding:18px 24px;color:#ffffff;font-size:20px">Google 验证码</td></tr><tr><td bgcolor="#FAFAFA" style="padding:20px 24px;border:1px solid #dadce0"><p>尊敬的用户：您的登录验证码为 <strong>518204</strong>，5分钟内有效。</p></td></tr></table></td></tr></table>',
+      attachments: [],
+    }, {
+      ...cfMail(box.address, 2, "", nowIso),
+      subject: "Truncated Html Snippet Mail",
+      html: `${"<style>".concat("a{color:#222}".repeat(310))}</style><td class="alert alert-warning" style="font-family: 'Helvetica Neue', Arial, sans-serif; color: #333`,
       attachments: [],
     }]);
 
@@ -122,9 +127,35 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
     assert.equal(await auxToolbar.getByRole("button", { name: /加载图片/ }).count(), 0);
     assert.equal(await auxToolbar.getByRole("button", { name: /纸张浅底/ }).count(), 0);
 
-    // HTML remote images are loaded by default inside the sandboxed reader iframe
+    // HTML remote images are loaded by default inside the sandboxed reader iframe, using document-light for branded tables
     const mailFrame = page.frameLocator('iframe[title="安全邮件正文"]');
     await mailFrame.locator('img[src="https://cdn.example.test/logo.png"]').waitFor({ state: "attached" });
+    assert.equal(await mailFrame.locator("html").getAttribute("data-ee-reader-scheme"), "document-light");
+    const bodyTextColor = await mailFrame.locator("p").evaluate(el => getComputedStyle(el).color);
+    assert.equal(bodyTextColor, "rgb(31, 35, 40)", "Branded HTML mail must render crisp dark text on light surface");
+
+    // Header, aux toolbar, email iframe, and reply dock share aligned right edges with no dead right-side void
+    const [headBox, auxBox, frameBox, dockBox] = await Promise.all([
+      inbox.locator(".conv-thread-lead").boundingBox(),
+      auxToolbar.boundingBox(),
+      inbox.locator('iframe[title="安全邮件正文"]').boundingBox(),
+      inbox.locator(".conv-reply-collapsed").boundingBox(),
+    ]);
+    assert.ok(headBox && auxBox && frameBox && dockBox);
+    assert.ok(Math.abs((headBox.x + headBox.width) - (auxBox.x + auxBox.width)) <= 2, "Header and aux toolbar must align on the right rail");
+    assert.ok(Math.abs((frameBox.x + frameBox.width) - (auxBox.x + auxBox.width)) <= 2, "Mail iframe must span full reading pane width without right void");
+    assert.ok(Math.abs((dockBox.x + dockBox.width) - (auxBox.x + auxBox.width)) <= 2, "Reply dock must align on the right rail");
+    assert.ok(frameBox.height >= 540, `Expected full-height mail iframe >= 540px at 960px viewport, got ${frameBox.height}`);
+    const innerCardBox = await mailFrame.locator('table[style*="max-width: 516px"], table[style*="max-width:516px"]').boundingBox();
+    assert.ok(innerCardBox, "Expected Google-style 516px card table inside iframe");
+    const leftGap = innerCardBox.x - frameBox.x;
+    const rightGap = (frameBox.x + frameBox.width) - (innerCardBox.x + innerCardBox.width);
+    assert.ok(Math.abs(leftGap - rightGap) <= 6, `Expected centered email card (leftGap=${leftGap}, rightGap=${rightGap})`);
+
+    // Truncated HTML tags in preview must never leak into inbox list rows
+    const truncRow = inbox.getByRole("button", { name: "Truncated Html Snippet Mail", exact: true });
+    await truncRow.waitFor();
+    assert.equal((await truncRow.textContent()).includes("<td"), false, "Truncated HTML tags must not leak into snippet");
 
     // Single-message reader omits redundant [1 封] pill; AI summary works directly on OTP mail in 50/50 split screen
     assert.equal(await inbox.locator(".conv-meta-pill", { hasText: "1 封" }).count(), 0);

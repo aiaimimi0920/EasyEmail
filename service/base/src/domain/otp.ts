@@ -25,7 +25,7 @@ const ALPHANUMERIC_CODE_RE = /(?<![#A-Za-z0-9])([A-Za-z0-9]{5,18})(?![A-Za-z0-9]
 const GROUPED_CODE_RE = /(?<![#A-Za-z0-9])([A-Za-z0-9]{2,8}(?:-[A-Za-z0-9]{2,8}){1,3})(?![A-Za-z0-9])/g;
 const CONTEXT_RE = /(?:verification\s*code|verify\s*code|security\s*code|primary\s*code|one[-\s]*time\s*(?:pass)?code|login\s*code|sign[\s-]*in\s*code|confirmation\s*code|email\s*code|otp|passcode|验证码|校验码|动态码|动态密码|取件码|口令|代码为|代码是|code\s*(?:is|:))/i;
 const VALIDITY_HINT_RE = /(?:expire|expired|expires|valid|validity|minute|minutes|min|mins|second|seconds|sec|secs|分钟|秒|有效期)/i;
-const NEGATIVE_RE = /(?:backup|ignore|secondary|order|invoice|tracking|parcel|shipment|ticket|reference|ref\b|phone|mobile|zip|postal|amount|price|total|订单|金额|价格|快递|包裹|物流|手机号|电话|邮编|尾号|参考号)/i;
+const NEGATIVE_RE = /(?:backup|ignore|secondary|order|invoice|tracking|parcel|shipment|ticket|reference|ref\b|phone|mobile|zip|postal|amount|price|total|group\s*(?:id|number|no\.?)|qq\b|订单|金额|价格|快递|包裹|物流|手机号|电话|邮编|尾号|参考号|群号|qq群|交流群|群聊|用户id|uid|账号|工单|编号)/i;
 const COLOR_STYLE_HINT_RE = /(?:color|background|border|fill|stroke|font-face|stylesheet|style=|rgba?\(|hsla?\(|#[0-9a-f]{3,8})/i;
 const HTML_NON_TEXT_BLOCK_RE = /<(?:style|script|head|svg|noscript)\b[^>]*>[\s\S]*?<\/(?:style|script|head|svg|noscript)>/gi;
 const HTML_TAG_RE = /<[^>]+>/g;
@@ -287,10 +287,10 @@ function isViableCandidate(code: string, context: string): boolean {
   }
 
   if (hasDigit && !hasLetter) {
-    if (compact.length < 6) {
-      return CONTEXT_RE.test(context);
+    if (compact.length < 6 || compact.length > 6) {
+      return compact.length <= 10 && CONTEXT_RE.test(context);
     }
-    return compact.length <= 10;
+    return true;
   }
 
   if (/[a-z]/.test(rawCompact) || !CONTEXT_RE.test(context)) {

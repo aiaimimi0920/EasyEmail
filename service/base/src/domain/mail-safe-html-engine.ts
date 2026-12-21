@@ -1,5 +1,7 @@
 import {
   buildReaderBaseThemeCss,
+  extractCssColorToken,
+  parseCssColorLuminance,
   sanitizeInlineStyleDeclarations,
   sanitizeMailStylesheet,
   type MailReaderThemeMode,
@@ -36,6 +38,9 @@ const ALLOWED_TAGS = new Set([
 
 const GLOBAL_ATTRS = new Set(["class", "id", "style", "align", "valign", "width", "height", "bgcolor", "dir", "lang", "title"]);
 const TABLE_ATTRS = new Set(["border", "cellpadding", "cellspacing", "colspan", "rowspan", "scope", "headers"]);
+const SAFE_FONT_COLOR_RE = /^(?:#[0-9A-Fa-f]{3,8}|[A-Za-z]{3,24}|rgba?\([0-9.,%\s/]{5,40}\))$/;
+const SAFE_FONT_FACE_RE = /^[A-Za-z0-9\s,'"_.-]{1,120}$/;
+const SAFE_FONT_SIZE_RE = /^[+-]?[1-7]$/;
 const SAFE_TOKEN_RE = /^[A-Za-z0-9_\-\s]{1,128}$/;
 const TRACKING_URL_HINT_RE = /(?:\/pixel\b|\/open\b|\/track(?:ing|er)?\b|utm_medium=email.*1x1|wf\/open|mailstat|beacon)/i;
 
@@ -163,6 +168,8 @@ export function sanitizeSafeMailHtml(
     let hasEmittedTrackingBlocked = false;
     let hasEmittedCid = false;
     let hasEmittedCidMissing = false;
+    let hasLightSurface = false;
+    let hasExplicitTextColor = false;
 
     for (const attr of parsedAttrs) {
       if (attr.name.startsWith("on")) continue;
@@ -174,7 +181,15 @@ export function sanitizeSafeMailHtml(
           remoteImageCount += 1;
         }
         if (styleRes.stashedBgUrl && !stashedBgUrl) stashedBgUrl = styleRes.stashedBgUrl;
-        if (styleRes.style) outAttrs.push(`style="${escapeHtmlAttr(styleRes.style)}"`);
+        if (styleRes.style) {
+          outAttrs.push(`style="${escapeHtmlAttr(styleRes.style)}"`);
+          if (/(?:^|;\s*)color\s*:/i.test(styleRes.style)) hasExplicitTextColor = true;
+          const bgMatch = /(?:^|;\s*)background(?:-color)?\s*:\s*([^;]+)/i.exec(styleRes.style);
+          if (bgMatch?.[1]) {
+            const lum = parseCssColorLuminance(extractCssColorToken(bgMatch[1]));
+            if (lum !== null && lum >= 0.65) hasLightSurface = true;
+          }
+        }
         continue;
       }
 
@@ -329,8 +344,28 @@ export function sanitizeSafeMailHtml(
         continue;
       }
 
+      if (tag === "font") {
+        if (attr.name === "color" && SAFE_FONT_COLOR_RE.test(attr.value.trim())) {
+          outAttrs.push(`color="${escapeHtmlAttr(attr.value.trim())}"`);
+          hasExplicitTextColor = true;
+          continue;
+        }
+        if (attr.name === "face" && SAFE_FONT_FACE_RE.test(attr.value.trim())) {
+          outAttrs.push(`face="${escapeHtmlAttr(attr.value.trim())}"`);
+          continue;
+        }
+        if (attr.name === "size" && SAFE_FONT_SIZE_RE.test(attr.value.trim())) {
+          outAttrs.push(`size="${escapeHtmlAttr(attr.value.trim())}"`);
+          continue;
+        }
+      }
+
       if (GLOBAL_ATTRS.has(attr.name) && attr.name !== "class" && attr.name !== "id" && attr.name !== "style") {
         if (!/[<>"]/.test(attr.value) && attr.value.length <= 120) {
+          if (attr.name === "bgcolor") {
+            const lum = parseCssColorLuminance(attr.value);
+            if (lum !== null && lum >= 0.65) hasLightSurface = true;
+          }
           outAttrs.push(`${attr.name}="${escapeHtmlAttr(attr.value)}"`);
         }
         continue;
@@ -345,6 +380,9 @@ export function sanitizeSafeMailHtml(
 
     if (stashedBgUrl && !allowRemote && !hasEmittedBg) {
       outAttrs.push(`data-ee-remote-bg="${escapeHtmlAttr(stashedBgUrl)}"`);
+    }
+    if (hasLightSurface && !hasExplicitTextColor) {
+      outAttrs.push('data-ee-surface="light"');
     }
 
     const attrSuffix = outAttrs.length > 0 ? ` ${outAttrs.join(" ")}` : "";
@@ -385,5 +423,5 @@ export function buildSandboxedReaderDocument(params: {
   const imgSrcDirective = params.allowRemoteImages ? "img-src data: blob: https: http:;" : "img-src data: blob:;";
   const csp = `default-src 'none'; style-src 'unsafe-inline'; ${imgSrcDirective} base-uri 'none'; form-action 'none';`;
   const combinedCss = [buildReaderBaseThemeCss(), params.css ?? ""].filter(Boolean).join("\n");
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><style>${combinedCss}</style></head><body><div class="ee-mail-root" data-ee-reader-scheme="${mode}">${params.html}</div></body></html>`;
+  return `<!doctype html><html data-ee-reader-scheme="${mode}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><style>${combinedCss}</style></head><body><div class="ee-mail-root" data-ee-reader-scheme="${mode}">${params.html}</div></body></html>`;
 }

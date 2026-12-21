@@ -1,11 +1,12 @@
 import { Button } from "@neuro/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   extractTranslatableTextSegments,
   groupSegmentsIntoBatches,
   type MailTranslationState,
 } from "../../base/src/domain/mail-dom-translation";
 import { evaluateMailPhishingSecurity, inspectExternalLinkSafety } from "../../base/src/domain/mail-phishing-evaluator";
+import { detectMailReaderScheme, type MailReaderThemeMode } from "../../base/src/domain/mail-safe-css-engine";
 import { buildSandboxedReaderDocument } from "../../base/src/domain/mail-safe-html-engine";
 import { api, errorMessage } from "./api";
 import { ConversationReaderSplitPane } from "./ConversationReaderSplitPane";
@@ -57,8 +58,6 @@ export function ConversationMailReader({
 
   const [trustedDomains, setTrustedDomains] = useState<string[]>([]);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
-  const [origFrameHeight, setOrigFrameHeight] = useState(520);
-  const [transFrameHeight, setTransFrameHeight] = useState(520);
 
   const langMenuRef = useRef<HTMLDivElement | null>(null);
   const activeTaskAbort = useRef<AbortController | null>(null);
@@ -120,15 +119,20 @@ export function ConversationMailReader({
     [viewMode, hasHtml, source],
   );
 
+  const readerScheme = useMemo<MailReaderThemeMode>(
+    () => (sanitized ? detectMailReaderScheme(html, sanitized.css) : "adaptive-dark"),
+    [html, sanitized],
+  );
+
   const htmlSrcDoc = useMemo(() => {
     if (!sanitized) return null;
     return buildSandboxedReaderDocument({
       html: sanitized.purified,
       css: sanitized.css,
-      schemeMode: "adaptive-dark",
+      schemeMode: readerScheme,
       allowRemoteImages: true,
     });
-  }, [sanitized]);
+  }, [sanitized, readerScheme]);
 
   const translationState = useMemo<MailTranslationState | null>(
     () => (translatedSegments ? { mode: "translated", targetLang, segments: translatedSegments } : null),
@@ -140,30 +144,15 @@ export function ConversationMailReader({
     return buildSandboxedReaderDocument({
       html: translatedFidelityHtml(sanitized.purified, translationState),
       css: sanitized.css,
-      schemeMode: "adaptive-dark",
+      schemeMode: readerScheme,
       allowRemoteImages: true,
     });
-  }, [sanitized, translationState]);
+  }, [sanitized, translationState, readerScheme]);
 
   const displayPlain = plainText || "（无正文）";
   const displayTranslatedPlain = useMemo(
     () => translatedPlainText(plainText, translationState) || "（无译文）",
     [plainText, translationState],
-  );
-
-  const measureIframeHeight = useCallback(
-    (iframe: HTMLIFrameElement | null, setter: (next: number) => void) => {
-      if (!iframe) return;
-      try {
-        const doc = iframe.contentDocument;
-        if (!doc) return;
-        const h = Math.max(doc.documentElement?.scrollHeight ?? 0, doc.body?.scrollHeight ?? 0);
-        if (h > 120) setter(Math.min(Math.max(h + 24, 320), 6400));
-      } catch {
-        // Cross-origin isolated sandbox fallback keeps default comfortable height.
-      }
-    },
-    [],
   );
 
   const pendingCheck = pendingHref ? inspectExternalLinkSafety(pendingHref, trustedDomains) : null;
@@ -329,18 +318,17 @@ export function ConversationMailReader({
   }
 
   const activeLangLabel = TRANSLATION_LANGUAGES.find(l => l.code === targetLang)?.label ?? "简体中文";
+  const iframeClass = `mail-html conv-mail-iframe${readerScheme === "document-light" ? " is-document-light" : ""}`;
   const originalContent = viewMode === "plain" ? (
     <pre className="conv-plain-pre" data-testid="mail-body">{displayPlain}</pre>
   ) : htmlSrcDoc !== null ? (
     <iframe
       title="安全邮件正文"
       data-testid="mail-body"
-      className="mail-html conv-mail-iframe"
-      style={{ height: `${origFrameHeight}px` }}
+      className={iframeClass}
       sandbox=""
       referrerPolicy="no-referrer"
       srcDoc={htmlSrcDoc}
-      onLoad={e => measureIframeHeight(e.currentTarget, setOrigFrameHeight)}
     />
   ) : (
     <ConversationSmartText text={displayPlain} onInspectUrl={url => setPendingHref(url)} />
@@ -474,8 +462,7 @@ export function ConversationMailReader({
             hasHtmlTranslated={viewMode === "clean" && hasHtml}
             translatedSrcDoc={translatedSrcDoc}
             translatedPlain={displayTranslatedPlain}
-            iframeHeight={transFrameHeight}
-            onIframeLoad={el => measureIframeHeight(el, setTransFrameHeight)}
+            readerScheme={readerScheme}
             onClose={closeSplitPane}
             onRetry={() => (splitMode === "ai" ? void openAiSummarySplit() : void selectLanguageAndTranslate(targetLang))}
           />

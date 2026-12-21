@@ -3,7 +3,7 @@
   min-height: 0;
   min-width: 0;
   display: grid;
-  grid-template-columns: 340px minmax(0, 1fr);
+  grid-template-columns: clamp(320px, 25vw, 396px) minmax(0, 1fr);
   background: var(--n-surface);
 }
 

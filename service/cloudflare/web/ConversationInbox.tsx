@@ -22,6 +22,16 @@ function compactTime(ts: number | null, todayKey: string): string {
 
 function cleanRowSnippet(snippet: string | undefined, subject: string): string {
   const cleaned = (snippet ?? "")
+    .replace(/<(?:style|script|head)\b[^>]*>[\s\S]*?(?:<\/(?:style|script|head)>|$)/gi, " ")
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
+    .replace(/<\/?[a-z][^>]*>/gi, " ")
+    .replace(/<\/?[a-z][a-z0-9:-]*(?:\s+[^>]*)?(?:…|\.\.\.)?$/gi, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, "\"")
+    .replace(/&#39;/gi, "'")
     .replace(/\[(?:image|cid|图片|图标|logo)\s*:[^\]]*\]/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
