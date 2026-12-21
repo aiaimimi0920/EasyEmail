@@ -48,7 +48,8 @@ test('Chrome: exact custom address, invalid input, persistent unknown and read-o
     assert.equal(await dialog.getByLabel('邮箱前缀', { exact: true }).isDisabled(), true);
     const row = await t.h.db.prepare("SELECT * FROM mailbox_creations WHERE state='unknown'").first();
     await page.reload();
-    await page.getByRole('button', { name: '创建邮箱', exact: true }).click();
+    await page.getByRole('button', { name: '切换邮箱或 Agent', exact: true }).click();
+    await page.getByRole('listbox', { name: '邮箱与 Agent 筛选', exact: true }).getByRole('button', { name: '创建邮箱', exact: true }).click();
     const reopened = page.getByRole('dialog', { name: '创建邮箱', exact: true });
     await reopened.getByRole('status').filter({ hasText: 'weblost@cf.example.test' }).waitFor();
     const checked = page.waitForResponse((res) => res.url().endsWith(`/mailbox-creations/${row.mailbox_id}`) && res.request().method() === 'GET');

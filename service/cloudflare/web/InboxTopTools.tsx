@@ -4,7 +4,6 @@ import type { Mailbox } from "./api";
 import type { NormalAccount } from "./normal-accounts";
 import type { AgentService } from "./agent-services-api";
 import { mailboxExpired } from "./mailbox-expiry";
-import { TopbarBindMenu } from "./TopbarBindMenu";
 
 export type InboxScopeFilter =
   | { kind: "all" }
@@ -142,7 +141,7 @@ export function InboxTopTools({
               <span className="topbar-pop-left">
                 <span className="topbar-pop-addr">全部邮箱</span>
               </span>
-              <span className="topbar-pop-cnt">{totalCount}</span>
+              {totalCount > 0 && <span className="topbar-pop-cnt">{totalCount}</span>}
             </Button>
 
             {(longMailboxes.length > 0 || activeAccounts.length > 0) && (
@@ -272,6 +271,39 @@ export function InboxTopTools({
                 ))}
               </>
             )}
+            <div className="topbar-pop-sep" />
+            <div className="topbar-pop-actions" role="group" aria-label="添加邮箱或 Agent">
+              <Button
+                type="button"
+                variant="secondary"
+                compact
+                className="topbar-pop-action-btn"
+                aria-label="创建邮箱"
+                onClick={() => { setOpen(false); onOpenCreate(); }}
+              >
+                + 创建邮箱
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                compact
+                className="topbar-pop-action-btn"
+                aria-label="绑定外部邮箱"
+                onClick={() => { setOpen(false); onOpenBindMail(); }}
+              >
+                + 外部邮箱
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                compact
+                className="topbar-pop-action-btn"
+                aria-label="绑定外部 Agent"
+                onClick={() => { setOpen(false); onOpenBindAgent(); }}
+              >
+                + Agent
+              </Button>
+            </div>
           </div>
         )}
       </div>
@@ -284,28 +316,11 @@ export function InboxTopTools({
           type="search"
           aria-label="搜索会话"
           className="topbar-search-input"
-          placeholder="搜索会话…"
+          placeholder="搜索发件人、主题…"
           value={query}
           onChange={e => onQueryChange(e.target.value)}
         />
       </div>
-
-      <IconButton
-        type="button"
-        variant="quiet"
-        compact
-        className="topbar-icon-btn"
-        label="创建邮箱"
-        title="创建邮箱"
-        onClick={onOpenCreate}
-      >
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
-          <path d="M19 3v3M17.5 4.5h3" />
-        </svg>
-      </IconButton>
-
-      <TopbarBindMenu onOpenBindMail={onOpenBindMail} onOpenBindAgent={onOpenBindAgent} />
 
       <IconButton
         type="button"

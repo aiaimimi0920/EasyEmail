@@ -5,6 +5,8 @@
 
 ## 当前入口与边界
 
+1.0.69 全面精简 NMail 收件箱信息密度、阅读器辅助栏排版与快捷回复交互：在共享提码核心 `otp.ts` 中剥离 HTML `<style>/<script>/<head>` 非正文块并过滤 CSS 尺寸单位（如 `600px`）、系统/架构词（如 `Win64`）与 ISO 日期等误检，配合 `message-preview.ts` 清洗摘要中的 `[image: ...]` 占位前缀；顶栏计数为 `0` 时自动隐藏，并将新建邮箱与绑定外部邮箱/Agent 入口收纳至邮箱筛选下拉菜单底部；左侧会话列表收敛至 `340px`、按筛选上下文智能隐藏重复来源标签并拉开未读/已读三级字阶；右侧阅读区对单封会话去除外层卡片框与冗余 `[1 封]` 胶囊、合并发件/收件就地复制信息行，统一单行 `28px` 阅读辅助栏（`AI 摘要 / 翻译 / 外链` 按需独立抽屉展开，固定右侧 `[阅读视图 | 纯文本]` 不掉行），将纯文本超长裸链转为紧凑域名核验芯片、消除正文 `<pre>` 嵌套滚动条，并将底部回复区收敛为默认单行轻触展开栏（自动识别 `noreply` 弱化提示）。无新增 D1 迁移或部署配置变更。
+
 1.0.68 消除 Cloudflare Workers 定时任务重复扫描 D1 `sqlite_master` 的无效行读取开销：移除 `runAgentFollowups`（`agent-followup-runner.ts`）、`runAgentAutoInbox`（`agent-auto-inbox-runner.ts`）与 `cleanupIdentity`（`rate-limits.ts`）进入前的独立 `sqlite_master` 表存在探测查询（68 项迁移下每次无索引全表扫描约 482 个 schema 对象），统一通过封闭白名单 `isMissingTableError`（`schema-capabilities.ts`）直接执行首条业务索引查询并在旧库缺表时按精确表名安全跳过（同步覆盖 `runBoardTaskSchedules` 预迁移缺表保护）。冷启动与热实例下两条每分钟 `sqlite_master` 探测均降为 `0` 次调用、`0` 行读取；旧库缺表安全跳过、原地迁移后零重启即时恢复、跨库隔离与瞬态 D1 错误透传保持不变。不改变 Cron 触发频率、执行顺序、重试、租约、幂等、索引或部署配置，无新增 D1 迁移。
 
 1.0.67 修复 NMail 收件箱无法拉取外部绑定邮箱（如 Gmail/QQ/163 IMAP 与 OAuth2）及自建/临时平台邮箱新收验证码邮件的问题：新增统一收信同步控制器 `useInboxSync`（支持进入收件箱首屏自动同步、绑定新邮箱即刻同步、切换单邮箱筛选同步、切回浏览器标签页与 30 秒前台静默轮询同步，以及顶栏 `↻` 按钮与空状态「同步收信」显式全量同步，按并发与限流边界调用 `POST /api/v1/normal-accounts/:id/sync` 与 `POST /api/v1/mailboxes/:id/sync`）；在顶栏筛选下拉与空状态中明确区分「待授权」外部邮箱并引导认证；`useConversationPage` 新增会话/检索索引构建中（`*_index_pending`）自动重试与同路径无闪烁刷新；统一会话接口（`sources=*`）为平台邮箱补齐正文预览 `snippet` 与 `otpCode` 自动提取，使验证码胶囊与阅读器验证码复制横幅全渠道一致展示。无新增 D1 迁移或部署配置变更。

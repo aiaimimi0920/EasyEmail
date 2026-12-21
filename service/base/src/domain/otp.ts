@@ -23,11 +23,14 @@ interface OtpCandidate {
 const NUMERIC_CODE_RE = /(?<![A-Za-z0-9])(\d{4,10})(?![A-Za-z0-9])/g;
 const ALPHANUMERIC_CODE_RE = /(?<![A-Za-z0-9])([A-Za-z0-9]{5,18})(?![A-Za-z0-9])/g;
 const GROUPED_CODE_RE = /(?<![A-Za-z0-9])([A-Za-z0-9]{2,8}(?:-[A-Za-z0-9]{2,8}){1,3})(?![A-Za-z0-9])/g;
-const CONTEXT_RE = /(?:verification\s*code|verify\s*code|security\s*code|one[-\s]*time\s*(?:pass)?code|login\s*code|sign[\s-]*in\s*code|confirmation\s*code|email\s*code|otp|passcode|验证码|校验码|动态码|动态密码|口令|代码为|代码是|code\s*(?:is|:))/i;
+const CONTEXT_RE = /(?:verification\s*code|verify\s*code|security\s*code|primary\s*code|one[-\s]*time\s*(?:pass)?code|login\s*code|sign[\s-]*in\s*code|confirmation\s*code|email\s*code|otp|passcode|验证码|校验码|动态码|动态密码|取件码|口令|代码为|代码是|code\s*(?:is|:))/i;
 const VALIDITY_HINT_RE = /(?:expire|expired|expires|valid|validity|minute|minutes|min|mins|second|seconds|sec|secs|分钟|秒|有效期)/i;
 const NEGATIVE_RE = /(?:backup|ignore|secondary|order|invoice|tracking|parcel|shipment|ticket|reference|ref\b|phone|mobile|zip|postal|amount|price|total|订单|金额|价格|快递|包裹|物流|手机号|电话|邮编|尾号|参考号)/i;
 const COLOR_STYLE_HINT_RE = /(?:color|background|border|fill|stroke|font-face|stylesheet|style=|rgba?\(|hsla?\(|#[0-9a-f]{3,8})/i;
+const HTML_NON_TEXT_BLOCK_RE = /<(?:style|script|head|svg|noscript)\b[^>]*>[\s\S]*?<\/(?:style|script|head|svg|noscript)>/gi;
 const HTML_TAG_RE = /<[^>]+>/g;
+const ISO_DATE_LIKE_RE = /^(?:(?:19|20)\d{2}-(?:0?[1-9]|1[0-2])(?:-(?:0?[1-9]|[12]\d|3[01]))?|(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01])-(?:19|20)\d{2})$/;
+const UNIT_OR_TECH_TOKEN_RE = /^(?:\d+(?:PX|PT|PC|EM|REM|VH|VW|VMIN|VMAX|CH|EX|CM|MM|MS|KB|MB|GB|TB|FPS|DPI|DEG|RAD)|WIN(?:32|64)|X86(?:-?64)?|AMD64|ARM64|AARCH64|UTF-?(?:8|16|32)|SHA-?(?:1|224|256|384|512)|IPV[46]|HTTP[123]|TLS1[0-3]|OAUTH2|HTML5|CSS3|BASE64|RFC\d+)$/i;
 const URL_RE = /https?:\/\/\S+/gi;
 const EMAIL_AROUND_CANDIDATE_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const CONTEXTUAL_NUMERIC_OTP_RE = /(?:verification\s*code|verify\s*code|security\s*code|one[-\s]*time\s*(?:pass)?code|login\s*code|sign[\s-]*in\s*code|confirmation\s*code|email\s*code|otp|passcode|验证码|校验码|动态码|动态密码|口令|代码为|代码是|enter\s+this\s+temporary\s+verification\s+code)[^0-9]{0,80}(\d{6})(?!\d)/i;
@@ -106,7 +109,7 @@ function normalizeContent(value: string | undefined, source: CodeSource): string
 
   const decoded = decodeTransferEncodedContent(value);
   const text = source === "html"
-    ? decoded.replace(HTML_TAG_RE, " ")
+    ? decoded.replace(HTML_NON_TEXT_BLOCK_RE, " ").replace(HTML_TAG_RE, " ")
     : decoded;
   const withoutUrls = text.replace(URL_RE, " ");
 
@@ -259,18 +262,16 @@ function isViableCandidate(code: string, context: string): boolean {
     return false;
   }
 
+  if (ISO_DATE_LIKE_RE.test(canonical) || UNIT_OR_TECH_TOKEN_RE.test(canonical) || UNIT_OR_TECH_TOKEN_RE.test(compact)) {
+    return false;
+  }
+
   if (isHexLikeColor && COLOR_STYLE_HINT_RE.test(context)) {
     return false;
   }
 
   if (hasLetter && !hasDigit) {
-    if (compact.length < 4 || compact.length > 12) {
-      return false;
-    }
-    if (/[a-z]/.test(rawCompact)) {
-      return false;
-    }
-    if (LETTER_ONLY_STOPWORDS.has(compact)) {
+    if (compact.length < 4 || compact.length > 12 || /[a-z]/.test(rawCompact) || LETTER_ONLY_STOPWORDS.has(compact)) {
       return false;
     }
     return CONTEXT_RE.test(context);
@@ -280,7 +281,7 @@ function isViableCandidate(code: string, context: string): boolean {
     const hasValidSegment = segments.some((segment) => /\d/.test(segment) || /^[A-Z]{4,12}$/.test(segment));
     const hasBlockedAlphaSegment = segments.some((segment) => /^[A-Z]+$/.test(segment) && LETTER_ONLY_STOPWORDS.has(segment));
     const hasLowercaseAlphaSegment = rawSegments.some((segment) => /[a-z]/.test(segment));
-    if (!hasValidSegment || hasBlockedAlphaSegment || hasLowercaseAlphaSegment) {
+    if (!hasValidSegment || hasBlockedAlphaSegment || hasLowercaseAlphaSegment || !CONTEXT_RE.test(context)) {
       return false;
     }
   }
@@ -290,6 +291,10 @@ function isViableCandidate(code: string, context: string): boolean {
       return CONTEXT_RE.test(context);
     }
     return compact.length <= 10;
+  }
+
+  if (/[a-z]/.test(rawCompact) || !CONTEXT_RE.test(context)) {
+    return false;
   }
 
   return compact.length >= 5 && compact.length <= 24;
@@ -435,7 +440,14 @@ function extractContextualShortOtp(input: ExtractOtpContentInput): ExtractedOtp 
         const code = fusedNumericMatch?.[1] && fusedNumericMatch[1] !== rawCode
           ? fusedNumericMatch[1]
           : trimmedMixedCode;
-        if (/[A-Za-z0-9]/.test(code)) {
+        const normalizedCode = normalizeCandidateCode(code);
+        const compactCode = normalizedCode.replace(/-/g, "");
+        if (
+          /[A-Za-z0-9]/.test(code)
+          && !ISO_DATE_LIKE_RE.test(normalizedCode)
+          && !UNIT_OR_TECH_TOKEN_RE.test(normalizedCode)
+          && !UNIT_OR_TECH_TOKEN_RE.test(compactCode)
+        ) {
           return {
             code,
             source: entry.source,

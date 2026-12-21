@@ -79,6 +79,7 @@ test('Chrome: actual standard theme, native form submission, field associations 
     await search.fill('neuro@example.test');
     assert.match(await search.getAttribute('class'), /n-input/);
     await search.fill('');
+    await page.getByRole('button', { name: '切换邮箱或 Agent', exact: true }).click();
     await page.getByRole('button', { name: '创建邮箱', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '创建邮箱', exact: true });
     await dialog.waitFor();

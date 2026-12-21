@@ -336,7 +336,8 @@
     "tests/mail-data-requests.test.mjs",
     "tests/omnimail-workbench-runtime.test.mjs",
     "tests/board-tasks-runtime.test.mjs",
-    "tests/performance-optimizations.test.mjs"
+    "tests/performance-optimizations.test.mjs",
+    "tests/scheduled-schema-probes.test.mjs"
   ],
   "web": [
     "tests/confirmation-web.test.mjs",
@@ -442,7 +443,8 @@
     "tests/agent-auto-inbox-recovery-web.test.mjs",
     "tests/agent-google-oauth-web.test.mjs",
     "tests/omnimail-workbench-web.test.mjs",
-    "tests/performance-web.test.mjs"
+    "tests/performance-web.test.mjs",
+    "tests/inbox-sync-web.test.mjs"
   ],
   "release": [
     "tests/deployment-config.test.mjs",

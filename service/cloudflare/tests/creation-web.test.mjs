@@ -40,7 +40,8 @@ test("Chrome: unknown creation survives reload, requires explicit risk confirmat
     assert.equal(newBox.providerId, "temporam"); assert.notEqual(newBox.id, original.mailbox_id);
     await reopened.getByText(newBox.address, { exact: true }).waitFor();
     await page.reload();
-    await page.getByRole("button", { name: "创建邮箱", exact: true }).click();
+    await page.getByRole("button", { name: "切换邮箱或 Agent", exact: true }).click();
+    await page.getByRole("listbox", { name: "邮箱与 Agent 筛选", exact: true }).getByRole("button", { name: "创建邮箱", exact: true }).click();
     const afterReload = page.getByRole("dialog", { name: "创建邮箱", exact: true });
     await afterReload.getByRole("button", { name: /已创建邮箱/ }).click();
     await afterReload.getByRole("region", { name: "创建历史", exact: true }).getByText("已知悉不确定性：", { exact: false }).waitFor();

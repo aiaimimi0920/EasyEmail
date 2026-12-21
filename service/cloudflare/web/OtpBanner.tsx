@@ -36,8 +36,8 @@ export function OtpBanner({ code }: { code?: string | null }) {
         <span className="reader-otp-label">验证码</span>
         <code className="reader-otp-code" data-testid="reader-otp-code">{code}</code>
       </div>
-      <Button type="button" variant="primary" compact onClick={() => void copyCode()}>
-        {copied ? "已复制" : "复制验证码"}
+      <Button type="button" variant="secondary" compact onClick={() => void copyCode()}>
+        {copied ? "✓ 已复制" : "复制验证码"}
       </Button>
     </div>
     {error && <Notice role="alert" tone="danger">{error}</Notice>}

@@ -12,9 +12,11 @@ function stripHtml(value: string): string {
     .replace(/&#39;/gi, "'");
 }
 
+const PLACEHOLDER_NOISE_RE = /\[(?:image|cid|图片|图标|logo)\s*:[^\]]*\]/gi;
+
 function cleanSnippet(textBody: string, htmlBody: string): string {
   const source = textBody.trim() ? textBody : htmlBody ? stripHtml(htmlBody) : "";
-  const compact = source.replace(/\s+/g, " ").trim();
+  const compact = source.replace(PLACEHOLDER_NOISE_RE, " ").replace(/\s+/g, " ").trim();
   return compact.length > 140 ? `${compact.slice(0, 140)}…` : compact;
 }
 

@@ -295,6 +295,7 @@ function App() {
             <ConversationInbox
               key={user.id}
               visible={view === "inbox"}
+              catalogReady={sidebar.catalogReady}
               userId={user.id}
               filter={inboxFilter}
               searchQuery={inboxQuery}
@@ -308,6 +309,8 @@ function App() {
               onSync={() => void inboxSync.syncNow({ manual: true })}
               syncing={inboxSync.syncing}
               onOpenSecurity={() => setView("security")}
+              onOpenCreate={() => sidebar.setCreateOpen(true)}
+              onOpenBindMail={() => setQuickMailBindOpen(true)}
               onAccountsChanged={() => { sidebar.refreshAccounts(); setMailBindingsRevision(v => v + 1); }}
               onForwardToTask={prefill => openComposeModal({ tab: "task", ...prefill })}
               onOpenTaskCode={code => { setView("tasks"); void boardTasks.openTask(code); }}

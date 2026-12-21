@@ -42,37 +42,40 @@ test("Workbench: Plan B zero-sidebar NMail topbar, 3-color switcher, 4-lane swim
     assert.equal(await page.getByRole("button", { name: "草稿箱", exact: true }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "回收站", exact: true }).count(), 0);
 
-    // Switcher button shows 全部邮箱 with NO dot before it
+    // Switcher button shows 全部邮箱 with NO dot before it; zero counts are hidden on segmented nav
     const switcher = button(page, "切换邮箱或 Agent");
     assert.equal((await switcher.innerText()).trim(), "全部邮箱");
     assert.equal(await switcher.locator(".nm-dot").count(), 0);
+    assert.equal((await nav.getByRole("button", { name: "任务", exact: true }).innerText()).trim(), "任务");
 
-    // Create mailbox via Sparkles button (✦) — closing modal after mouse click must not leave neon outline on trigger
-    const createTrigger = button(page, "创建邮箱");
-    await createTrigger.click();
+    // Topbar consolidates Create & Bind actions inside the Switcher popover instead of standalone icon clutter
+    assert.equal(await page.locator(".workbench-topbar").getByRole("button", { name: "创建邮箱", exact: true }).count(), 0);
+    assert.equal(await page.locator(".workbench-topbar").getByRole("button", { name: "绑定外部邮箱或 Agent", exact: true }).count(), 0);
+
+    await switcher.click();
+    const switcherPop = page.getByRole("listbox", { name: "邮箱与 Agent 筛选", exact: true });
+    await switcherPop.getByRole("button", { name: "创建邮箱", exact: true }).click();
     const createDialog = page.getByRole("dialog", { name: "创建邮箱", exact: true });
     await createDialog.waitFor();
     await page.keyboard.press("Escape");
     await createDialog.waitFor({ state: "hidden" });
-    assert.equal(await createTrigger.evaluate(el => getComputedStyle(el).outlineStyle), "none");
+    assert.equal(await switcher.evaluate(el => getComputedStyle(el).outlineStyle), "none");
 
     // Clicking search input with mouse must not draw a 2px outer neon outline ring
     const searchInput = page.getByLabel("搜索会话", { exact: true });
     await searchInput.click();
     assert.equal(await searchInput.evaluate(el => getComputedStyle(el).outlineStyle), "none");
 
-    // Dual-bind (+) popover -> Bind External Mail & Bind External Agent
-    await button(page, "绑定外部邮箱或 Agent").click();
-    const bindMenu = page.getByRole("menu", { name: "绑定选项", exact: true });
-    await bindMenu.waitFor();
-    await bindMenu.getByRole("menuitem", { name: "绑定外部邮箱", exact: true }).click();
+    // Bind External Mail & Bind External Agent via Switcher popover actions
+    await switcher.click();
+    await page.getByRole("listbox", { name: "邮箱与 Agent 筛选", exact: true }).getByRole("button", { name: "绑定外部邮箱", exact: true }).click();
     const mailBindDialog = page.getByRole("dialog", { name: "绑定外部邮箱", exact: true });
     await mailBindDialog.waitFor();
     await page.keyboard.press("Escape");
     await mailBindDialog.waitFor({ state: "hidden" });
 
-    await button(page, "绑定外部邮箱或 Agent").click();
-    await page.getByRole("menuitem", { name: "绑定外部 Agent", exact: true }).click();
+    await switcher.click();
+    await page.getByRole("listbox", { name: "邮箱与 Agent 筛选", exact: true }).getByRole("button", { name: "绑定外部 Agent", exact: true }).click();
     const agentBindDialog = page.getByRole("dialog", { name: "绑定外部 Agent", exact: true });
     await agentBindDialog.waitFor();
     await agentBindDialog.getByLabel("Agent 名称", { exact: true }).fill("Meta Muse Ops");
@@ -80,7 +83,7 @@ test("Workbench: Plan B zero-sidebar NMail topbar, 3-color switcher, 4-lane swim
     await agentBindDialog.getByRole("button", { name: "保存绑定", exact: true }).click();
     await agentBindDialog.waitFor({ state: "hidden" });
 
-    // Switcher dropdown now includes purple Agent category
+    // Switcher dropdown now includes Agent category
     await switcher.click();
     const pop = page.getByRole("listbox", { name: "邮箱与 Agent 筛选", exact: true });
     await pop.getByText("Meta Muse Ops", { exact: true }).waitFor();

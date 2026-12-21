@@ -14,6 +14,7 @@
 @import "./styles/external-bindings.css";
 @import "./styles/agent-hub.css";
 @import "./styles/conversation-inbox.css";
+@import "./styles/conversation-reader.css";
 @import "./styles/task-swimlane.css";
 @import "./styles/unified-compose.css";
 @import "./styles/public.css";

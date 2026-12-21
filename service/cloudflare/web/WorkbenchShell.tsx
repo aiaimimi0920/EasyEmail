@@ -70,7 +70,7 @@ export function WorkbenchShell({
               onClick={onSelectInboxHome}
             >
               <span>收件箱</span>
-              {typeof inboxCount === "number" && <span className="topbar-seg-cnt">{inboxCount}</span>}
+              {typeof inboxCount === "number" && inboxCount > 0 && <span className="topbar-seg-cnt">{inboxCount}</span>}
             </Button>
             <Button
               type="button"
@@ -81,17 +81,12 @@ export function WorkbenchShell({
               onClick={onSelectTasksHome}
             >
               <span>任务</span>
-              {typeof taskCount === "number" && <span className="topbar-seg-cnt">{taskCount}</span>}
+              {typeof taskCount === "number" && taskCount > 0 && <span className="topbar-seg-cnt">{taskCount}</span>}
             </Button>
           </nav>
-
-          {topTools && (
-            <>
-              <span className="topbar-sep" aria-hidden="true" />
-              <div className="topbar-tools">{topTools}</div>
-            </>
-          )}
         </div>
+
+        {topTools && <div className="topbar-tools">{topTools}</div>}
 
         <div className="topbar-right">
           {onOpenCompose && (view === "inbox" || view === "tasks") && (

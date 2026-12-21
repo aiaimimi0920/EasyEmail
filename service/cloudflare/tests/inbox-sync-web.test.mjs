@@ -79,18 +79,49 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
 
     await platformRow.click();
     await inbox.locator(".reader-otp-code", { hasText: "518204" }).waitFor();
+    // Single-message reader omits redundant [1 封] pill, collapses reply dock to 1 line until clicked, and keeps view mode bar aligned when AI drawer opens
+    assert.equal(await inbox.locator(".conv-meta-pill", { hasText: "1 封" }).count(), 0);
+    const viewGroup = inbox.getByRole("group", { name: "正文视图", exact: true });
+    const yBefore = (await viewGroup.boundingBox()).y;
+    await inbox.getByRole("toolbar", { name: "阅读辅助", exact: true }).getByRole("button", { name: /AI 摘要/ }).click();
+    await inbox.getByRole("region", { name: "AI 摘要与草稿", exact: true }).waitFor();
+    const yAfter = (await viewGroup.boundingBox()).y;
+    assert.equal(yBefore, yAfter, "Opening AI drawer must not push view mode buttons onto a new row");
+    const replyTrigger = inbox.getByRole("button", { name: "展开快捷回复", exact: true });
+    await replyTrigger.waitFor();
+    await replyTrigger.click();
+    await inbox.getByLabel("直接回复会话", { exact: true }).waitFor();
 
-    // New verification email arrives upstream on external IMAP; manual topbar refresh fetches it
+    // New verification email + Cloudflare-like non-OTP security alert arrive upstream on external IMAP
     const secondImap = rfc822OtpMail("vmjcv666@example.test", "Second Security Code", "Security code: 904716", "otp-imap-2");
+    const alertImap = rfc822OtpMail(
+      "vmjcv666@example.test",
+      "[提醒] 从不同 IP 地址登录",
+      "[image: Cloudflare] 您的帐户从新 IP 登录（Windows NT 10.0; Win64; x64 · 2026-12-20）。启用双因素认证: https://developers.cloudflare.com/fundamentals/account-security/2fa/\r\nCopyright © 2026 Cloudflare, Inc.",
+      "alert-imap-3",
+    );
     t.scenario({
-      messages: new Map([[1, firstImap], [2, secondImap]]),
-      uidNext: 3,
+      messages: new Map([[1, firstImap], [2, secondImap], [3, alertImap]]),
+      uidNext: 4,
     });
     await page.getByRole("button", { name: "刷新会话", exact: true }).click();
     const secondRow = inbox.getByRole("button", { name: "Second Security Code", exact: true });
+    const alertRow = inbox.getByRole("button", { name: "[提醒] 从不同 IP 地址登录", exact: true });
     await secondRow.waitFor();
+    await alertRow.waitFor();
     assert.ok((await secondRow.textContent()).includes("904716"), "Newly synced IMAP mail must render OTP pill 904716");
-    await page.getByText("已收取 1 封新邮件").waitFor();
+    assert.equal(await alertRow.locator(".conv-otp-pill").count(), 0, "Security alert with Win64/date must not render false-positive OTP pill");
+    assert.equal((await alertRow.textContent()).includes("[image:"), false, "Image placeholder noise must be stripped from snippet");
+    await page.getByText("已收取 2 封新邮件").waitFor();
+
+    // Filtering a single mailbox hides duplicate mailbox source labels on list rows; smart link chip opens domain check
+    await page.getByRole("button", { name: "切换邮箱或 Agent", exact: true }).click();
+    await page.getByRole("listbox", { name: "邮箱与 Agent 筛选", exact: true }).locator(".topbar-pop-item", { hasText: "vmjcv666@example.test" }).click();
+    assert.equal(await alertRow.locator(".conv-row-src").count(), 0, "Single-mailbox scope must hide redundant mailbox label on rows");
+    await alertRow.click();
+    assert.equal(await inbox.locator(".reader-otp-code").count(), 0);
+    await inbox.locator(".conv-link-chip", { hasText: /developers\.cloudflare\.com/ }).click();
+    await inbox.getByRole("region", { name: "确认打开外部链接", exact: true }).getByText("developers.cloudflare.com", { exact: true }).waitFor();
 
     // Unready/disabled account displays 待授权 in switcher and routes to 账户 workspace
     await page.getByRole("button", { name: "切换邮箱或 Agent", exact: true }).click();

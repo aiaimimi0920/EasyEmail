@@ -70,4 +70,13 @@ export const otpCases = [
     input: { textBody: "Verification code: 123456. Login code: 654321." },
     expected: { code: "123456", source: "text", candidates: ["123456", "654321"] },
   },
+  {
+    name: "CSS dimensions, OS tokens, and ISO dates are not misclassified as OTP",
+    input: {
+      subject: "[提醒] 从不同 IP 地址登录",
+      textBody: "浏览器环境 Windows NT 10.0; Win64; x64 · 2026-12-20",
+      htmlBody: "<style>.mail-wrap{width:600px;margin:0 auto}</style><div>安全提醒</div>",
+    },
+    expected: undefined,
+  },
 ];

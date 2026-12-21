@@ -61,9 +61,10 @@ test("Chrome: unified FAB compose modal (mail + task), inline conversation reply
     await button(page, "登录").click();
     await page.getByRole("navigation", { name: "邮件工作台", exact: true }).waitFor();
 
-    // 1. Open conversation and send inline reply directly
+    // 1. Open conversation, expand progressive quick-reply bar, and send inline reply directly
     await button(page, "Verify your account").click();
     await page.getByTestId("mail-body").waitFor();
+    await button(page, "展开快捷回复").click();
     await field(page, "直接回复会话").fill("收到，已核对验证码。");
     await button(page, "发送回复").click();
     await page.getByText("回复已发送", { exact: true }).waitFor();
@@ -198,9 +199,9 @@ test("Chrome: pre-existing and newly bound external mailboxes are selectable in 
     assert.equal(parsed.from.address, "ops@corp.example");
     assert.equal(parsed.subject, "系列外部邮箱发信验证");
 
-    // 3. Newly bound external mailbox via + -> 绑定外部邮箱 auto-enables SMTP and appears immediately in 发件邮箱
-    await button(page, "绑定外部邮箱或 Agent").click();
-    await page.getByRole("menuitem", { name: "绑定外部邮箱", exact: true }).click();
+    // 3. Newly bound external mailbox via Switcher -> 绑定外部邮箱 auto-enables SMTP and appears immediately in 发件邮箱
+    await button(page, "切换邮箱或 Agent").click();
+    await page.getByRole("listbox", { name: "邮箱与 Agent 筛选", exact: true }).getByRole("button", { name: "绑定外部邮箱", exact: true }).click();
     const bindDialog = page.getByRole("dialog", { name: "绑定外部邮箱", exact: true });
     await bindDialog.waitFor();
     await bindDialog.getByRole("complementary", { name: "外部邮箱服务商目录", exact: true }).getByRole("button", { name: /QQ 邮箱/ }).click();
@@ -274,8 +275,9 @@ test("Chrome: >100 platform mailboxes paginate into 发件邮箱 without truncat
     await page.keyboard.press("Escape");
     await modal.waitFor({ state: "hidden" });
 
-    // Create another self mailbox via ✦ 创建邮箱 and click 写信 immediately
-    await button(page, "创建邮箱").click();
+    // Create another self mailbox via Switcher -> 创建邮箱 and click 写信 immediately
+    await button(page, "切换邮箱或 Agent").click();
+    await page.getByRole("listbox", { name: "邮箱与 Agent 筛选", exact: true }).getByRole("button", { name: "创建邮箱", exact: true }).click();
     const createDialog = page.getByRole("dialog", { name: "创建邮箱", exact: true });
     await createDialog.waitFor();
     await createDialog.getByRole("button", { name: "创建邮箱", exact: true }).click();

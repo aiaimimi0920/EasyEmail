@@ -20,25 +20,39 @@ function compactTime(ts: number | null, todayKey: string): string {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
+function cleanRowSnippet(snippet: string | undefined, subject: string): string {
+  const cleaned = (snippet ?? "")
+    .replace(/\[(?:image|cid|图片|图标|logo)\s*:[^\]]*\]/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "";
+  if (cleaned.toLowerCase() === subject.trim().toLowerCase()) return "";
+  return cleaned;
+}
+
 const ConversationListRow = memo(function ConversationListRow({
   item,
   active,
   todayKey,
+  showMailboxHint,
   onSelect,
   onCopyOtp,
 }: {
   item: Conversation;
   active: boolean;
   todayKey: string;
+  showMailboxHint: boolean;
   onSelect: (item: Conversation) => void;
   onCopyOtp: (code: string) => void;
 }) {
   const subject = item.latest.subject || "（无主题）";
   const who = parseSender(item.latest.sender).name;
-  const mailboxLabel = item.latest.mailboxAddress || item.latest.mailboxDisplayName || "";
+  const mailboxLabel = showMailboxHint ? (item.latest.mailboxAddress || item.latest.mailboxDisplayName || "") : "";
+  const snippet = cleanRowSnippet(item.latest.snippet, subject);
   const otp = item.latest.otpCode;
+  const unread = item.unreadCount > 0;
   return (
-    <li className="conv-list-li" data-unread={item.unreadCount > 0 ? "true" : "false"}>
+    <li className="conv-list-li" data-unread={unread ? "true" : "false"}>
       <Button
         type="button"
         variant="quiet"
@@ -50,30 +64,34 @@ const ConversationListRow = memo(function ConversationListRow({
       >
         <span className="conv-row-line">
           <span className="conv-row-who">
-            {item.unreadCount > 0 && <span className="conv-unread-dot" aria-hidden="true" />}
+            <span className="conv-unread-dot" aria-hidden="true" />
             <span className="conv-who-text">{who}</span>
             {item.messageCount > 1 && <span className="conv-thread-cnt">{item.messageCount}</span>}
           </span>
-          <time className="conv-row-time">{compactTime(item.latest.receivedAt ?? item.latest.observedAt, todayKey)}</time>
+          <span className="conv-row-right">
+            {otp && (
+              <span
+                className="conv-otp-pill"
+                role="button"
+                tabIndex={-1}
+                title="点击复制验证码"
+                onClick={e => { e.stopPropagation(); onCopyOtp(otp); }}
+              >
+                {otp}
+              </span>
+            )}
+            <time className="conv-row-time">{compactTime(item.latest.receivedAt ?? item.latest.observedAt, todayKey)}</time>
+          </span>
         </span>
-        <span className="conv-row-line">
+        <span className="conv-row-line is-indented">
           <bdi className="conv-row-subj" title={subject}>{subject}</bdi>
-          {otp && (
-            <span
-              className="conv-otp-pill"
-              role="button"
-              tabIndex={-1}
-              title="点击复制验证码"
-              onClick={e => { e.stopPropagation(); onCopyOtp(otp); }}
-            >
-              {otp}
-            </span>
-          )}
         </span>
-        <span className="conv-row-line">
-          <span className="conv-row-snip">{item.latest.snippet || subject}</span>
-          {mailboxLabel && <span className="conv-row-src" title={mailboxLabel}>{mailboxLabel}</span>}
-        </span>
+        {(snippet || mailboxLabel) && (
+          <span className="conv-row-line is-indented">
+            <span className="conv-row-snip">{snippet}</span>
+            {mailboxLabel && <span className="conv-row-src" title={mailboxLabel}>{mailboxLabel}</span>}
+          </span>
+        )}
       </Button>
     </li>
   );
@@ -81,6 +99,7 @@ const ConversationListRow = memo(function ConversationListRow({
 
 export function ConversationInbox({
   visible,
+  catalogReady = true,
   userId,
   filter,
   searchQuery,
@@ -94,6 +113,8 @@ export function ConversationInbox({
   onSync,
   syncing = false,
   onOpenSecurity,
+  onOpenCreate,
+  onOpenBindMail,
   onAccountsChanged,
   onForwardToTask,
   onOpenTaskCode,
@@ -101,6 +122,7 @@ export function ConversationInbox({
   onNotice,
 }: {
   visible: boolean;
+  catalogReady?: boolean;
   userId?: string;
   filter: InboxScopeFilter;
   searchQuery: string;
@@ -114,6 +136,8 @@ export function ConversationInbox({
   onSync?: () => void;
   syncing?: boolean;
   onOpenSecurity?: () => void;
+  onOpenCreate?: () => void;
+  onOpenBindMail?: () => void;
   onAccountsChanged?: () => void;
   onForwardToTask: (prefill: { title: string; prompt: string; agentId?: string }) => void;
   onOpenTaskCode: (code: string) => void;
@@ -248,7 +272,12 @@ export function ConversationInbox({
     const acc = accounts.find(a => a.id === filter.accountId && !a.deleted);
     return acc && (!acc.enabled || !acc.credentialConfigured) ? acc : null;
   }, [filter, accounts]);
-  const hasAnySource = mailboxes.length > 0 || accounts.some(a => !a.deleted);
+  const activeSourceCount = useMemo(
+    () => mailboxes.filter(b => b.releasedAt === null && !b.disabled).length + accounts.filter(a => !a.deleted).length,
+    [mailboxes, accounts],
+  );
+  const showMailboxHint = filter.kind === "all" && activeSourceCount > 1;
+  const hasAnySource = activeSourceCount > 0;
 
   return (
     <section
@@ -274,6 +303,7 @@ export function ConversationInbox({
                 item={item}
                 active={selectedKey === key}
                 todayKey={todayKey}
+                showMailboxHint={showMailboxHint}
                 onSelect={selectConversation}
                 onCopyOtp={copyOtp}
               />
@@ -281,7 +311,7 @@ export function ConversationInbox({
           })}
         </ul>
 
-        {!list.pending && items.length === 0 && (
+        {!list.pending && catalogReady && items.length === 0 && (
           <div className="conv-list-empty">
             {unreadyFilteredAccount ? (
               <>
@@ -290,10 +320,22 @@ export function ConversationInbox({
                   <Button type="button" variant="secondary" compact onClick={onOpenSecurity}>前往账户认证</Button>
                 )}
               </>
+            ) : !hasAnySource ? (
+              <>
+                <span>尚无收信邮箱</span>
+                <div className="conv-empty-actions">
+                  {onOpenCreate && (
+                    <Button type="button" variant="secondary" compact onClick={onOpenCreate}>创建邮箱</Button>
+                  )}
+                  {onOpenBindMail && (
+                    <Button type="button" variant="quiet" compact onClick={onOpenBindMail}>绑定外部邮箱</Button>
+                  )}
+                </div>
+              </>
             ) : (
               <>
                 <span>{syncing ? "正在同步收信…" : "暂无会话"}</span>
-                {hasAnySource && onSync && (
+                {onSync && (
                   <Button type="button" variant="quiet" compact disabled={syncing} onClick={onSync}>
                     {syncing ? "同步中…" : "同步收信"}
                   </Button>

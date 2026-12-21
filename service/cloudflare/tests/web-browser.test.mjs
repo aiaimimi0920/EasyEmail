@@ -29,7 +29,8 @@ test("Chrome: register, cookie login, owned mailbox, one-time API key, revoke, r
     const other = await h.register("web-bob");
     await seedMailbox(h, other.id, "web-bob@example.test");
     await page.reload();
-    await page.getByRole("button", { name: "创建邮箱", exact: true }).click();
+    await page.getByRole("button", { name: "切换邮箱或 Agent", exact: true }).click();
+    await page.getByRole("listbox", { name: "邮箱与 Agent 筛选", exact: true }).getByRole("button", { name: "创建邮箱", exact: true }).click();
     const createDialog = page.getByRole("dialog", { name: "创建邮箱", exact: true });
     await createDialog.getByRole("button", { name: /已创建邮箱/ }).click();
     await createDialog.getByText("web-alice@example.test", { exact: true }).waitFor();
@@ -124,8 +125,9 @@ test("Chrome: register, cookie login, owned mailbox, one-time API key, revoke, r
     await page.getByLabel("用户名", { exact: true }).fill("web-alice");
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.getByRole("button", { name: /^收件箱/, pressed: true }).waitFor();
-    await page.getByRole("button", { name: "创建邮箱", exact: true }).click();
+    await page.locator('nav[aria-label="邮件工作台"] [aria-current="page"]', { hasText: /^收件箱/ }).waitFor();
+    await page.getByRole("button", { name: "切换邮箱或 Agent", exact: true }).click();
+    await page.getByRole("listbox", { name: "邮箱与 Agent 筛选", exact: true }).getByRole("button", { name: "创建邮箱", exact: true }).click();
     const reopened = page.getByRole("dialog", { name: "创建邮箱", exact: true });
     await reopened.getByRole("button", { name: /已创建邮箱/ }).click();
     await reopened.getByText("web-alice@example.test", { exact: true }).waitFor();
