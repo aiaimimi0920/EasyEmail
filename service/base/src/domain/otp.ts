@@ -20,9 +20,9 @@ interface OtpCandidate {
   canonicalCode: string;
 }
 
-const NUMERIC_CODE_RE = /(?<![A-Za-z0-9])(\d{4,10})(?![A-Za-z0-9])/g;
-const ALPHANUMERIC_CODE_RE = /(?<![A-Za-z0-9])([A-Za-z0-9]{5,18})(?![A-Za-z0-9])/g;
-const GROUPED_CODE_RE = /(?<![A-Za-z0-9])([A-Za-z0-9]{2,8}(?:-[A-Za-z0-9]{2,8}){1,3})(?![A-Za-z0-9])/g;
+const NUMERIC_CODE_RE = /(?<![#A-Za-z0-9])(\d{4,10})(?![A-Za-z0-9])/g;
+const ALPHANUMERIC_CODE_RE = /(?<![#A-Za-z0-9])([A-Za-z0-9]{5,18})(?![A-Za-z0-9])/g;
+const GROUPED_CODE_RE = /(?<![#A-Za-z0-9])([A-Za-z0-9]{2,8}(?:-[A-Za-z0-9]{2,8}){1,3})(?![A-Za-z0-9])/g;
 const CONTEXT_RE = /(?:verification\s*code|verify\s*code|security\s*code|primary\s*code|one[-\s]*time\s*(?:pass)?code|login\s*code|sign[\s-]*in\s*code|confirmation\s*code|email\s*code|otp|passcode|验证码|校验码|动态码|动态密码|取件码|口令|代码为|代码是|code\s*(?:is|:))/i;
 const VALIDITY_HINT_RE = /(?:expire|expired|expires|valid|validity|minute|minutes|min|mins|second|seconds|sec|secs|分钟|秒|有效期)/i;
 const NEGATIVE_RE = /(?:backup|ignore|secondary|order|invoice|tracking|parcel|shipment|ticket|reference|ref\b|phone|mobile|zip|postal|amount|price|total|订单|金额|价格|快递|包裹|物流|手机号|电话|邮编|尾号|参考号)/i;

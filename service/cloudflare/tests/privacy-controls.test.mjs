@@ -229,3 +229,101 @@ test("external AI and translation reject silent consent, unapproved destinations
     assert.equal((await request({ expectedRevision: 2, destination: endpointUrl })).body.error.code, "ai_destination_unavailable");
   } finally { await h.close(); }
 });
+
+test("OTP summary and translation cache per user in encrypted D1 storage and reuse without extra model requests", async () => {
+  const outbound = [];
+  const h = await createHarness({ ...vault, MAIL_AI_REVIEWED_ENDPOINT: endpointUrl }, false, null, null, {
+    async outboundService(request) {
+      const payload = await request.json();
+      outbound.push(payload);
+      const sys = payload.messages?.[0]?.content ?? "";
+      if (sys.includes("邮件正文翻译器")) {
+        const arr = JSON.parse(payload.messages[1].content);
+        return Response.json({
+          choices: [{ message: { content: JSON.stringify({ source: "zh-CN", segments: arr.map(s => `[EN] ${s}`) }) } }],
+        });
+      }
+      return Response.json({
+        choices: [{ message: { content: JSON.stringify({ summaryTitle: "登录验证码摘要", summary: "验证码为 9100863", deadlines: [] }) } }],
+      });
+    },
+  });
+  try {
+    const alice = await h.register("ai-cache-alice");
+    const bob = await h.register("ai-cache-bob");
+    await h.request("/api/v1/ai/config", {
+      cookie: alice.cookie,
+      method: "PUT",
+      body: { ...model, apiKey: "cache-test-key" },
+    });
+    const decision = { consentConfirmed: true, destination: endpointUrl, expectedRevision: 1 };
+
+    const firstSummary = await h.request("/api/v1/ai/analyze", {
+      cookie: alice.cookie,
+      method: "POST",
+      body: {
+        ...decision,
+        task: "summary",
+        cacheKey: "summary:temporary:msg-9100863",
+        subject: "您的登录验证码",
+        text: "您的登录验证码为 9100863，10分钟内有效。",
+      },
+    });
+    assert.equal(firstSummary.status, 200, firstSummary.text);
+    assert.equal(firstSummary.body.result.summaryTitle, "登录验证码摘要");
+    assert.equal(outbound.length, 1);
+
+    const secondSummary = await h.request("/api/v1/ai/analyze", {
+      cookie: alice.cookie,
+      method: "POST",
+      body: {
+        ...decision,
+        task: "summary",
+        cacheKey: "summary:temporary:msg-9100863",
+        subject: "您的登录验证码",
+        text: "您的登录验证码为 9100863，10分钟内有效。",
+      },
+    });
+    assert.equal(secondSummary.status, 200);
+    assert.equal(secondSummary.body.cached, true);
+    assert.equal(outbound.length, 1, "Second summary request must hit encrypted D1 cache");
+
+    const cacheReadAlice = await h.request("/api/v1/ai/cache?key=summary%3Atemporary%3Amsg-9100863", { cookie: alice.cookie });
+    assert.equal(cacheReadAlice.status, 200);
+    assert.equal(cacheReadAlice.body.hit.summaryTitle, "登录验证码摘要");
+
+    const cacheReadBob = await h.request("/api/v1/ai/cache?key=summary%3Atemporary%3Amsg-9100863", { cookie: bob.cookie });
+    assert.equal(cacheReadBob.status, 200);
+    assert.equal(cacheReadBob.body.hit, null, "Cached AI results must remain strictly isolated per user");
+
+    const firstTrans = await h.request("/api/v1/ai/translate", {
+      cookie: alice.cookie,
+      method: "POST",
+      body: {
+        ...decision,
+        cacheKey: "translate:en:temporary:msg-9100863",
+        targetLang: "en",
+        segments: ["您的登录验证码为 9100863"],
+      },
+    });
+    assert.equal(firstTrans.status, 200, firstTrans.text);
+    assert.deepEqual(firstTrans.body.translations, ["[EN] 您的登录验证码为 9100863"]);
+    assert.equal(outbound.length, 2);
+
+    const secondTrans = await h.request("/api/v1/ai/translate", {
+      cookie: alice.cookie,
+      method: "POST",
+      body: {
+        ...decision,
+        cacheKey: "translate:en:temporary:msg-9100863",
+        targetLang: "en",
+        segments: ["您的登录验证码为 9100863"],
+      },
+    });
+    assert.equal(secondTrans.status, 200);
+    assert.equal(secondTrans.body.cached, true);
+    assert.equal(outbound.length, 2, "Second translation request must hit encrypted D1 cache");
+  } finally {
+    await h.close();
+  }
+});

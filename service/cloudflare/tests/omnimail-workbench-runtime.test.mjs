@@ -62,7 +62,7 @@ test("Cloudflare Omnimail workbench routes: presets, PrivacyGuard BYOK vault, ru
     assert.equal(saveAi.body.config.credentialConfigured, true);
     assert.equal("apiKey" in saveAi.body.config, false);
 
-    const otpBlocked = await h.request("/api/v1/ai/analyze", {
+    const otpSummaryAllowedPastGuard = await h.request("/api/v1/ai/analyze", {
       cookie: user.cookie,
       method: "POST",
       body: {
@@ -72,7 +72,20 @@ test("Cloudflare Omnimail workbench routes: presets, PrivacyGuard BYOK vault, ru
         consentConfirmed: true,
       },
     });
-    assert.equal(otpBlocked.status, 422);
+    assert.equal(otpSummaryAllowedPastGuard.status, 403);
+    assert.equal(otpSummaryAllowedPastGuard.body.error.code, "ai_destination_unavailable");
+
+    const otpDraftBlocked = await h.request("/api/v1/ai/analyze", {
+      cookie: user.cookie,
+      method: "POST",
+      body: {
+        task: "draft",
+        subject: "Verify your login",
+        text: "Your verification code is 839201. Do not share it.",
+        consentConfirmed: true,
+      },
+    });
+    assert.equal(otpDraftBlocked.status, 422);
 
     // 3. Inbox rules + side-effect-free 30-day Dry-Run preview
     const mailboxId = await seedMailbox(h, user.id, "alice@example.test");

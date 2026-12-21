@@ -8,7 +8,6 @@ import type { AgentSendSource } from "./agent-hub-model";
 import { useConversationPage } from "./useConversationPage";
 import { extractEmailAddress } from "./agent-hub-model";
 import { parseSender } from "./sender-display";
-import { OtpBanner } from "./OtpBanner";
 import { AttachmentList } from "./AttachmentList";
 import { ConversationMailReader } from "./ConversationMailReader";
 import { ConversationReplyDock } from "./ConversationReplyDock";
@@ -30,8 +29,6 @@ const ConversationMessageItem = memo(function ConversationMessageItem({
   loaded,
   isLatest,
   onToggle,
-  onInsertReplyDraft,
-  onNotice,
 }: {
   item: UnifiedMessageSummary;
   cardKey: string;
@@ -40,8 +37,6 @@ const ConversationMessageItem = memo(function ConversationMessageItem({
   loaded: LoadedMail | undefined;
   isLatest: boolean;
   onToggle: (key: string) => void;
-  onInsertReplyDraft: (draft: string) => void;
-  onNotice: (msg: string) => void;
 }) {
   const displaySender = parseSender(item.sender).name;
   const senderEmail = extractEmailAddress(item.sender);
@@ -53,18 +48,16 @@ const ConversationMessageItem = memo(function ConversationMessageItem({
 
   const bodyContent = (
     <div className={singleMode ? "conv-single-body" : "conv-msg-body"}>
-      {item.otpCode && <OtpBanner code={item.otpCode} />}
       {loaded ? (
         <>
           <ConversationMailReader
+            messageKey={cardKey}
             subject={loaded.subject}
             text={loaded.textBody || ""}
             html={loaded.htmlBody || ""}
             sender={loaded.sender}
             replyAddress={"replyAddress" in loaded ? loaded.replyAddress : null}
             attachmentFilenames={attachmentFilenames}
-            onInsertReplyDraft={onInsertReplyDraft}
-            onNotice={onNotice}
           />
           {loaded.attachments && loaded.attachments.length > 0 && (
             <AttachmentList
@@ -344,8 +337,6 @@ export function ConversationThreadReader({
               loaded={details[key]}
               isLatest={idx === items.length - 1}
               onToggle={toggleCard}
-              onInsertReplyDraft={setInjectedDraft}
-              onNotice={onNotice}
             />
           );
         })}

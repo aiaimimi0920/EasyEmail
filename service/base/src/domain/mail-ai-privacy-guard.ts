@@ -7,6 +7,7 @@ export interface MailPrivacyGuardPolicy {
   includeSubject?: boolean;
   requireExplicitConsent?: boolean;
   autoSummarizeOnOpen?: boolean;
+  allowSensitiveMail?: boolean;
   provider: MailAiProviderId | "free_translate";
   endpointUrl: string;
 }
@@ -192,8 +193,8 @@ export function evaluateMailPrivacyGuard(
   }
   const endpointHost = endpointCheck.hostname;
 
-  // Step 2: Hard-block OTP, password reset, financial alerts, PEM private keys, spam/trash, and high-risk phishing BEFORE consent.
-  if (isSensitiveMailForAi(input)) {
+  // Step 2: Hard-block OTP, password reset, financial alerts, PEM private keys, spam/trash, and high-risk phishing BEFORE consent unless explicitly allowed for user-initiated reading summary/translation.
+  if (!policy.allowSensitiveMail && isSensitiveMailForAi(input)) {
     return {
       allowed: false,
       code: "SENSITIVE_MAIL_BLOCKED",

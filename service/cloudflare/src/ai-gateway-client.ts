@@ -226,6 +226,7 @@ export async function translateSegmentsWithGateway(input: TransferDecision & {
     {
       enabled: true,
       requireExplicitConsent: true,
+      allowSensitiveMail: true,
       provider: input.config.translationProvider === "free" ? "free_translate" : toGuardProvider(input.config.provider),
       endpointUrl:
         input.config.translationProvider === "free"
@@ -356,6 +357,7 @@ export async function analyzeMailWithPrivacyGuard(input: TransferDecision & {
       enabled: true,
       includeSubject: input.config.includeSubject && input.task !== "polish",
       requireExplicitConsent: input.task !== "preview",
+      allowSensitiveMail: input.task === "summary",
       provider: toGuardProvider(input.config.provider),
       endpointUrl: input.config.endpointUrl,
     },

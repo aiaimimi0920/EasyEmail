@@ -9,6 +9,7 @@ import {
   type AiProviderKind,
   type ResolvedAiRuntimeConfig,
 } from "./ai-gateway-client";
+import { normalizeAiCacheKey, readCachedAiResult, writeCachedAiResult } from "./ai-result-cache";
 import { validateByokOrTranslationEndpoint } from "../../base/src/domain/mail-ai-privacy-guard";
 
 interface UserAiConfigRow {
@@ -107,6 +108,7 @@ async function resolveRuntimeConfig(env: Env, userId: string): Promise<ResolvedA
 
 export const isAiGatewayPath = (path: string) =>
   path === "/api/v1/ai/config" ||
+  path === "/api/v1/ai/cache" ||
   path === "/api/v1/ai/test" ||
   path === "/api/v1/ai/translate" ||
   path === "/api/v1/ai/analyze";
@@ -118,6 +120,14 @@ export async function aiGatewayRoute(request: Request, env: Env, identity: Ident
     requireScope(identity, "ai:read");
     const row = await loadConfigRow(env, identity.userId);
     return json({ config: toPublicDto(row, env) });
+  }
+
+  if (path === "/api/v1/ai/cache" && request.method === "GET") {
+    requireSession(identity, request, env);
+    const cacheKey = normalizeAiCacheKey(new URL(request.url).searchParams.get("key"));
+    if (!cacheKey) throw new HttpError(400, "invalid_ai_request");
+    const hit = await readCachedAiResult<unknown>(env, identity.userId, cacheKey);
+    return json({ hit });
   }
 
   if (path === "/api/v1/ai/config" && request.method === "PUT") {
@@ -220,6 +230,22 @@ export async function aiGatewayRoute(request: Request, env: Env, identity: Ident
     if (!Array.isArray(body.segments) || !body.segments.every((s) => typeof s === "string")) {
       throw new HttpError(400, "invalid_translation_segments");
     }
+    const targetLang = typeof body.targetLang === "string" ? body.targetLang : undefined;
+    const cacheKey = normalizeAiCacheKey(body.cacheKey);
+    if (cacheKey?.startsWith("translate:")) {
+      const cached = await readCachedAiResult<{ sourceLanguage: string; segmentsMap: Record<string, string> }>(
+        env,
+        identity.userId,
+        cacheKey,
+      );
+      if (cached?.segmentsMap && (body.segments as string[]).every((s) => typeof cached.segmentsMap[s] === "string")) {
+        return json({
+          sourceLanguage: cached.sourceLanguage,
+          translations: (body.segments as string[]).map((s) => cached.segmentsMap[s]!),
+          cached: true,
+        });
+      }
+    }
     const cfg = await resolveRuntimeConfig(env, identity.userId);
     const result = await translateSegmentsWithGateway({
       config: cfg,
@@ -228,12 +254,28 @@ export async function aiGatewayRoute(request: Request, env: Env, identity: Ident
       destination: body.destination,
       freeEndpoint: env.FREE_TRANSLATE_ENDPOINT,
       sourceLang: typeof body.sourceLang === "string" ? body.sourceLang : "auto",
-      targetLang: typeof body.targetLang === "string" ? body.targetLang : cfg.translationTargetLang,
+      targetLang: targetLang ?? cfg.translationTargetLang,
       segments: body.segments as string[],
       folder: typeof body.folder === "string" ? body.folder : undefined,
       securityLevel:
         body.securityLevel === "danger" || body.securityLevel === "warning" ? body.securityLevel : "safe",
     });
+    if (cacheKey?.startsWith("translate:")) {
+      const existing = await readCachedAiResult<{ sourceLanguage: string; segmentsMap: Record<string, string> }>(
+        env,
+        identity.userId,
+        cacheKey,
+      );
+      const mergedMap: Record<string, string> = { ...(existing?.segmentsMap ?? {}) };
+      (body.segments as string[]).forEach((seg, idx) => {
+        const val = result.translations[idx]?.trim();
+        if (val) mergedMap[seg] = val;
+      });
+      await writeCachedAiResult(env, identity.userId, cacheKey, {
+        sourceLanguage: result.sourceLanguage,
+        segmentsMap: mergedMap,
+      });
+    }
     return json(result);
   }
 
@@ -247,6 +289,13 @@ export async function aiGatewayRoute(request: Request, env: Env, identity: Ident
     }
     if (task !== "preview" && task !== "summary" && task !== "draft" && task !== "polish") {
       throw new HttpError(400, "invalid_ai_request");
+    }
+    const cacheKey = task === "summary" ? normalizeAiCacheKey(body.cacheKey) : null;
+    if (cacheKey?.startsWith("summary:")) {
+      const cached = await readCachedAiResult<Record<string, unknown>>(env, identity.userId, cacheKey);
+      if (cached && cached.kind === "summary") {
+        return json({ result: cached, cached: true });
+      }
     }
     const cfg = await resolveRuntimeConfig(env, identity.userId);
     const result = await analyzeMailWithPrivacyGuard({
@@ -264,6 +313,9 @@ export async function aiGatewayRoute(request: Request, env: Env, identity: Ident
       targetLang: typeof body.targetLang === "string" ? body.targetLang : undefined,
       consentConfirmed: body.consentConfirmed === true,
     });
+    if (cacheKey?.startsWith("summary:") && result.kind === "summary") {
+      await writeCachedAiResult(env, identity.userId, cacheKey, result);
+    }
     return json({ result });
   }
 

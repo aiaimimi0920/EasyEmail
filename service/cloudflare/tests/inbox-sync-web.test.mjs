@@ -47,7 +47,7 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
     pf.messages.set(box.address, [{
       ...cfMail(box.address, 1, "您的登录验证码为 518204，5分钟内有效。", nowIso),
       subject: "Platform Login Code",
-      html: "<p>您的登录验证码为 <strong>518204</strong></p>",
+      html: '<p><img src="https://cdn.example.test/logo.png" alt="Brand Logo" width="120" height="32" /> 您的登录验证码为 <strong>518204</strong></p>',
       attachments: [],
     }]);
 
@@ -77,16 +77,93 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
     assert.ok((await platformRow.textContent()).includes("518204"), "Platform mailbox row must render OTP pill 518204");
     assert.ok((await platformRow.textContent()).includes(box.address));
 
+    await page.route("**/api/v1/ai/config", route => route.fulfill({
+      json: {
+        config: {
+          revision: 3,
+          analysisDestination: "https://model.example.test/v1",
+          translationDestination: "https://model.example.test/v1",
+        },
+      },
+    }));
+    let analyzeCalls = 0;
+    let translateCalls = 0;
+    await page.route("**/api/v1/ai/analyze", route => {
+      analyzeCalls += 1;
+      return route.fulfill({
+        json: {
+          result: {
+            kind: "summary",
+            summaryTitle: "平台登录验证码核验",
+            summary: "一次性验证码为 518204，请在 5 分钟内完成核验。",
+            deadlines: [{ label: "输入验证码", timeText: "5 分钟内", urgent: true }],
+          },
+        },
+      });
+    });
+    await page.route("**/api/v1/ai/translate", route => {
+      translateCalls += 1;
+      const body = route.request().postDataJSON();
+      return route.fulfill({
+        json: {
+          sourceLanguage: "zh-CN",
+          translations: body.segments.map(seg => `[EN] ${seg}`),
+        },
+      });
+    });
+
     await platformRow.click();
-    await inbox.locator(".reader-otp-code", { hasText: "518204" }).waitFor();
-    // Single-message reader omits redundant [1 封] pill, collapses reply dock to 1 line until clicked, and keeps view mode bar aligned when AI drawer opens
+    await inbox.getByTestId("mail-body").waitFor();
+    // Redundant reading-pane OTP banner and low-frequency auxiliary toggles are removed
+    assert.equal(await inbox.locator(".reader-otp-banner").count(), 0, "Reading pane must not render redundant OTP banner");
+    assert.equal(await inbox.locator(".reader-otp-code").count(), 0);
+    const auxToolbar = inbox.getByRole("toolbar", { name: "阅读辅助", exact: true });
+    assert.equal(await auxToolbar.getByRole("button", { name: /外链/ }).count(), 0);
+    assert.equal(await auxToolbar.getByRole("button", { name: /加载图片/ }).count(), 0);
+    assert.equal(await auxToolbar.getByRole("button", { name: /纸张浅底/ }).count(), 0);
+
+    // HTML remote images are loaded by default inside the sandboxed reader iframe
+    const mailFrame = page.frameLocator('iframe[title="安全邮件正文"]');
+    await mailFrame.locator('img[src="https://cdn.example.test/logo.png"]').waitFor({ state: "attached" });
+
+    // Single-message reader omits redundant [1 封] pill; AI summary works directly on OTP mail in 50/50 split screen
     assert.equal(await inbox.locator(".conv-meta-pill", { hasText: "1 封" }).count(), 0);
     const viewGroup = inbox.getByRole("group", { name: "正文视图", exact: true });
     const yBefore = (await viewGroup.boundingBox()).y;
-    await inbox.getByRole("toolbar", { name: "阅读辅助", exact: true }).getByRole("button", { name: /AI 摘要/ }).click();
-    await inbox.getByRole("region", { name: "AI 摘要与草稿", exact: true }).waitFor();
+    await auxToolbar.getByRole("button", { name: "✦ AI 摘要", exact: true }).click();
+    await page.getByRole("alertdialog").filter({ hasText: "model.example.test" }).getByRole("button", { name: "确认", exact: true }).click();
+    const aiRegion = inbox.getByRole("region", { name: "AI 邮件摘要", exact: true });
+    await aiRegion.getByText("平台登录验证码核验", { exact: true }).waitFor();
+    assert.equal(analyzeCalls, 1);
     const yAfter = (await viewGroup.boundingBox()).y;
-    assert.equal(yBefore, yAfter, "Opening AI drawer must not push view mode buttons onto a new row");
+    assert.equal(yBefore, yAfter, "Opening split pane must not push view mode buttons onto a new row");
+
+    // Floating language menu opens and switches mutually exclusively to translation split screen
+    await auxToolbar.getByRole("button", { name: /翻译/ }).click();
+    const langMenu = inbox.getByRole("menu", { name: "选择翻译语言", exact: true });
+    await langMenu.waitFor();
+    await langMenu.getByRole("menuitem", { name: "English" }).click();
+    await page.getByRole("alertdialog").filter({ hasText: "model.example.test" }).getByRole("button", { name: "确认", exact: true }).click();
+    const transRegion = inbox.getByRole("region", { name: "邮件译文", exact: true });
+    await transRegion.waitFor();
+    assert.equal(await inbox.getByRole("region", { name: "AI 邮件摘要", exact: true }).count(), 0, "AI summary and translation split panes must be mutually exclusive");
+    assert.equal(translateCalls, 1);
+
+    // Switching back to AI summary and back to English translation hits cache with 0 additional network requests
+    await auxToolbar.getByRole("button", { name: "✦ AI 摘要", exact: true }).click();
+    await inbox.getByRole("region", { name: "AI 邮件摘要", exact: true }).getByText("平台登录验证码核验", { exact: true }).waitFor();
+    assert.equal(analyzeCalls, 1, "Cached AI summary must not re-request");
+
+    await auxToolbar.getByRole("button", { name: /翻译/ }).click();
+    await inbox.getByRole("menu", { name: "选择翻译语言", exact: true }).getByRole("menuitem", { name: /English/ }).click();
+    await inbox.getByRole("region", { name: "邮件译文", exact: true }).waitFor();
+    assert.equal(translateCalls, 1, "Cached English translation must not re-request");
+
+    // Closing via top-right ✕ restores full-width original reading pane
+    await inbox.getByRole("button", { name: "关闭分屏", exact: true }).click();
+    assert.equal(await inbox.getByRole("region", { name: "邮件译文", exact: true }).count(), 0);
+    assert.equal(await inbox.getByRole("region", { name: "AI 邮件摘要", exact: true }).count(), 0);
+
     const replyTrigger = inbox.getByRole("button", { name: "展开快捷回复", exact: true });
     await replyTrigger.waitFor();
     await replyTrigger.click();

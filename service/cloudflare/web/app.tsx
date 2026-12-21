@@ -9,6 +9,7 @@ import type { AgentService } from "./agent-services-api";
 import { hasGoogleReturn } from "./google-oauth-return";
 import { WorkbenchShell } from "./WorkbenchShell";
 import { ConfirmationProvider } from "./Confirmation";
+import { clearInMemoryAiCachesForLogout } from "./mail-ai-cache";
 import { retireSession, sessionFailure, subscribeSession, watchSession } from "./session-transport";
 import { DraftExitContext, useDraftExit } from "./draft-exit";
 import type { SettingsTab } from "./SettingsWorkspace";
@@ -168,6 +169,7 @@ function App() {
 
   function signedOut(message = "") {
     retireSession();
+    clearInMemoryAiCachesForLogout();
     setUser(null);
     setKeys(null);
     setAgents([]);

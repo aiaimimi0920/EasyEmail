@@ -186,12 +186,12 @@ describe("extractOtpFromContent", () => {
     expect(extracted).toBeUndefined();
   });
 
-  it("ignores CSS pixel widths, User-Agent tokens like Win64, and ISO dates without OTP context", () => {
+  it("ignores CSS pixel widths, hex colors like #151515, User-Agent tokens like Win64, and ISO dates without OTP context", () => {
     expect(
       extractOtpFromContent({
-        subject: "[提醒] 从不同 IP 地址登录",
-        textBody: "您的帐户从 San Jose 附近的 IP 登录（Mozilla/5.0 Windows NT 10.0; Win64; x64），日期 2026-12-20。",
-        htmlBody: "<style>.container { max-width: 600px; padding: 24px; }</style><p>安全提醒通知</p>",
+        subject: "[开发调优] ChatGPT的Windows端也更新了Skydisk",
+        textBody: "您的帐户从 San Jose 附近的 IP 登录（Mozilla/5.0 Windows NT 10.0; Win64; x64），日期 2026-12-20，背景色 #151515。",
+        htmlBody: '<style>.container { max-width: 600px; padding: 24px; }</style><div style="background:#151515;color:#222222">安全提醒通知</div>',
       }),
     ).toBeUndefined();
   });
