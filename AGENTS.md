@@ -68,7 +68,7 @@
 5. Run `node --test scripts/tests/effective-code-lines.test.mjs`.
 6. Run `node scripts/effective-code-lines.mjs --mode ratchet`.
 7. Run the task-relevant build and tests, then inspect `git diff --check` and the scoped Git diff.
-8. Batch independent file reads/searches in parallel, plan 150-500 effective-line boundaries upfront before coding (avoiding overshoot-then-resplit rework), and run fast targeted type/line checks during iteration before running full builds once per completed slice.
+8. Batch independent reads, plan module boundaries before coding, and run targeted type and line checks during iteration. Run required full builds once per completed slice. Run `npm run ui:sync` from `service/cloudflare` when the design library changes, before testing its consumers. Verify the current checkout and branch first; never copy a detached checkout's older policy over this file.
 
 ## Exceptions
 
