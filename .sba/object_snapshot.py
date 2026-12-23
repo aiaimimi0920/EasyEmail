@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from boundary import DeploymentError, require
-from cloud_transport import JsonTransport
+from cloud_transport import JsonTransport, snapshot_request
 
 
 PRIVATE_PREFIX = '_easyemail-sba/'
@@ -50,7 +50,8 @@ class ObjectStore:
         rows, cursors, cursor = [], set(), None
         for _ in range(1001):
             request = self._request('objects', bucket, cursor=cursor)
-            value, _ = self.transport.request(request.full_url, headers=dict(request.header_items()))
+            value, _ = snapshot_request(bucket + '_LIST', lambda: self.transport.request(
+                request.full_url, headers=dict(request.header_items())), read_only=True)
             require(isinstance(value, dict) and set(value) == {'objects', 'truncated', 'cursor'}
                     and isinstance(value['objects'], list) and len(value['objects']) <= 50
                     and type(value['truncated']) is bool, 'EASYEMAIL_OBJECT_LIST_INCOMPLETE')

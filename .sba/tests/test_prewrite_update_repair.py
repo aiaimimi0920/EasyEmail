@@ -23,6 +23,8 @@ def prewrite_update_request(error_code='EASYEMAIL_SOURCE_DATABASE_CHANGED'):
     value = repair_request()
     value['previous'] = {'sourceSha': 'd' * 40, 'applicationVersion': '1.0.17'}
     value['context'].update(repairId='complete-prewrite-update', errorCode=error_code)
+    if error_code == 'EASYEMAIL_CLOUD_REQUEST_FAILED':
+        value['previous'] = {'applicationVersion': '1.0.75', 'sourceSha': 'ea1a9d7996341666c7e4da807b6ca7e8dcb2e62b'}
     return value
 
 
@@ -145,6 +147,22 @@ class PrewriteUpdateRepairTests(unittest.TestCase):
             result, events = self.run_repair(failure=stage)
             self.assertEqual(result['status'], 'unknown')
             self.assertLessEqual(events.count('publish-email'), 1)
+
+    def test_generic_cloud_failure_is_not_a_general_repair_permission(self):
+        code = 'EASYEMAIL_CLOUD_REQUEST_FAILED'
+        req = prewrite_update_request(code)
+        with patch('contract.subprocess.check_output', side_effect=ContractTests().git):
+            self.assertEqual(validated_request(req, ROOT), req)
+            req['previous']['sourceSha'] = 'c' * 40
+            with self.assertRaises(DeploymentError): validated_request(req, ROOT)
+        active = {'active_version': '1.0.72', 'active_sha': 'dd1ebcd1a7b67215eb87436e0cbad639bb255cf8'}
+        for args in [dict(active, parent_backup=True), dict(active, active_sha='a' * 40), dict(active, failure='backup')]:
+            result, events = self.run_repair(error_code=code, **args)
+            self.assertEqual(result['status'], 'failed')
+            self.assertNotIn('migrations', events)
+        result, events = self.run_repair(error_code=code, **active)
+        self.assertEqual(result['status'], 'succeeded')
+        self.assertLess(events.index('backup'), events.index('migrations'))
 
 
 if __name__ == '__main__': unittest.main()

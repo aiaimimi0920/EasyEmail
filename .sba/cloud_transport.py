@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -32,6 +33,24 @@ class OperationState:
         self._save()
 
 
+class CloudRequestError(DeploymentError):
+    def __init__(self, status=None):
+        super().__init__('EASYEMAIL_CLOUD_REQUEST_FAILED')
+        self.status = status if type(status) is int and 100 <= status <= 599 else None
+
+
+def snapshot_request(stage, invoke, *, read_only=False):
+    # A POST that starts or polls an export must never be replayed, even on timeout.
+    for attempt in range(3):
+        try: return invoke()
+        except CloudRequestError as error:
+            transient = error.status in (None, 408, 429, 500, 502, 503, 504)
+            if not read_only or not transient or attempt == 2:
+                reason = f'HTTP_{error.status}' if error.status else 'NETWORK'
+                raise DeploymentError(f'EASYEMAIL_{stage}_{reason}') from None
+            time.sleep((5 if error.status == 429 else 1) * (attempt + 1))
+
+
 class JsonTransport:
     def __init__(self, state, opener=None):
         self.state = state
@@ -49,11 +68,14 @@ class JsonTransport:
             try: response = self.opener.open(request, timeout=30)
             except urllib.error.HTTPError as error: response = error
             with response:
-                require(response.status in status if isinstance(status, tuple) else response.status == status, 'EASYEMAIL_CLOUD_REQUEST_FAILED')
+                if response.status not in (status if isinstance(status, tuple) else (status,)):
+                    raise CloudRequestError(response.status)
                 content = response.read(1024 * 1024 + 1)
                 require(len(content) <= 1024 * 1024, 'EASYEMAIL_CLOUD_RESPONSE_INVALID')
                 return None if allow_empty and not content else json.loads(content.decode('utf8')), response.headers, response.status
-        except (OSError, ValueError, UnicodeError, urllib.error.URLError):
+        except OSError:
+            raise CloudRequestError() from None
+        except ValueError:
             # Raw response/error bodies may echo SQL parameters or credentials. Do not retain them.
             raise DeploymentError('EASYEMAIL_CLOUD_REQUEST_FAILED') from None
 

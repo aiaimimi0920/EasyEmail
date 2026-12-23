@@ -24,6 +24,9 @@ def validate_repair(request, manifest):
                 for key in ('requestDigest', 'resultDigest')))
     repairs = [row for row in manifest['repairs'] if row['id'] == context['repairId']]
     require(len(repairs) == 1 and context['errorCode'] in repairs[0]['fromErrorCodes'])
+    if context['repairId'] == 'complete-prewrite-update' and context['errorCode'] == 'EASYEMAIL_CLOUD_REQUEST_FAILED':
+        require(not is_preview and request['previous'] == {
+            'applicationVersion': '1.0.75', 'sourceSha': 'ea1a9d7996341666c7e4da807b6ca7e8dcb2e62b'})
     require(is_preview or context['repairId'] != 'complete-preview-credentials')
     actions = repairs[0].get('fromActions', ['deploy', 'update', 'repair'])
     require(is_cleanup == (context['repairId'] == 'complete-preview-cleanup'))

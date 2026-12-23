@@ -185,6 +185,24 @@ class D1SnapshotTests(unittest.TestCase):
             with self.assertRaises(DeploymentError): export_database(api, '11111111-1111-1111-1111-111111111111', 'email', directory, pause=lambda _: None)
             self.assertEqual(len(opener.calls), len(values)); self.assertTrue(api.transport.state.attempted)
 
+    def test_export_failure_is_classified_by_stage_without_replaying_or_echoing_response(self):
+        opener = ExportOpener([export_response('active'), Response({'error': 'secret'}, 429)])
+        api, state = self.client(opener)
+        with self.assertRaisesRegex(DeploymentError, '^EASYEMAIL_PLATFORM_POLL_HTTP_429$'):
+            export_database(api, '11111111-1111-1111-1111-111111111111', 'platform', self.root, pause=lambda _: None)
+        self.assertEqual(len(opener.calls), 2)
+        self.assertEqual(len(state.value['writes']), 2)
+
+    def test_snapshot_select_only_retries_transient_failures_and_stops_on_auth_error(self):
+        opener = ExportOpener([Response({}, 503), urllib.error.URLError('private'), Response({}, 403)])
+        state = OperationState(self.root, 'dc-' + '1' * 32)
+        api = CloudApi('a' * 32, 'synthetic-private-token', state, opener)
+        with patch('time.sleep') as sleep, self.assertRaisesRegex(DeploymentError, '^EASYEMAIL_EMAIL_SEQUENCE_HTTP_403$'):
+            export_database(api, '11111111-1111-1111-1111-111111111111', 'email', self.root)
+        self.assertEqual(len(opener.calls), 3)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertFalse(state.attempted)
+
     def test_export_must_include_the_actual_live_allocator_not_just_surviving_rows(self):
         sql = b'CREATE TABLE address(id INTEGER PRIMARY KEY AUTOINCREMENT); INSERT INTO address VALUES(1);'
         api, _ = self.client(ExportOpener([export_response('complete'), Binary(sql)]))

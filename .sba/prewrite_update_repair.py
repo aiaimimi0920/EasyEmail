@@ -28,6 +28,7 @@ ALLOWED_PREWRITE_ERRORS = (
     'EASYEMAIL_SNAPSHOT_TOO_LARGE',
     'EASYEMAIL_SNAPSHOT_SQL_INVALID',
     'EASYEMAIL_PLATFORM_SQL_NUL',
+    'EASYEMAIL_CLOUD_REQUEST_FAILED',
 )
 POST_PUBLISH_REPAIR_ERRORS = ('SBA_RESULT_INVALID', 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED')
 ALLOWED_REPAIR_ERRORS = (*ALLOWED_PREWRITE_ERRORS, *POST_PUBLISH_REPAIR_ERRORS)
@@ -45,6 +46,9 @@ def active_live_release(request, read=None):
         found[role] = (marker['applicationVersion'], marker['sourceSha'])
     require(found['email'] == found['platform'], 'EASYEMAIL_UPDATE_REPAIR_NOT_SUPPORTED')
     active_version, active_sha = found['email']
+    if request['context']['errorCode'] == 'EASYEMAIL_CLOUD_REQUEST_FAILED':
+        require((active_version, active_sha) == ('1.0.72', 'dd1ebcd1a7b67215eb87436e0cbad639bb255cf8'),
+                'EASYEMAIL_UPDATE_REPAIR_NOT_SUPPORTED')
     require(active_sha != request['sourceSha'], 'EASYEMAIL_UPDATE_REPAIR_NOT_SUPPORTED')
     if request['context']['errorCode'] in POST_PUBLISH_REPAIR_ERRORS:
         require(active_version == request['previous']['applicationVersion']

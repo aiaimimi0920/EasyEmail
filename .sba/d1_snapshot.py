@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from boundary import DeploymentError, digest, require
+from cloud_transport import snapshot_request
 from d1_sql import executable_sql
 
 
@@ -145,11 +146,13 @@ def sequences(database):
     return dict(rows)
 
 
-def live_sequences(api, database):
-    exists = api.query(database, "SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='sqlite_sequence'")
+def live_sequences(api, database, role):
+    def select(sql):
+        return snapshot_request(role.upper() + '_SEQUENCE', lambda: api.query(database, sql), read_only=True)
+    exists = select("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='sqlite_sequence'")
     if exists == []: return {}
     require(exists == [{'present': 1}], 'EASYEMAIL_SNAPSHOT_ALLOCATOR_INVALID')
-    rows = api.query(database, "SELECT name,seq FROM sqlite_sequence WHERE name NOT GLOB '_cf_*' ORDER BY name")
+    rows = select("SELECT name,seq FROM sqlite_sequence WHERE name NOT GLOB '_cf_*' ORDER BY name")
     require(len(rows) <= 256 and all(isinstance(row, dict) and set(row) == {'name', 'seq'}
             and isinstance(row['name'], str) and type(row['seq']) is int and 0 <= row['seq'] <= 9223372036854775807 for row in rows)
             and len({row['name'] for row in rows}) == len(rows), 'EASYEMAIL_SNAPSHOT_ALLOCATOR_INVALID')
@@ -179,12 +182,14 @@ def export_database(api, database, role, directory, pause=time.sleep, *, phase='
             and re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', database),
             'EASYEMAIL_SNAPSHOT_SOURCE_INVALID')
     deadline = time.monotonic() + 180; bookmark = None
-    allocators = live_sequences(api, database)
+    allocators = live_sequences(api, database, role)
     for attempt in range(120):
         require(time.monotonic() < deadline, 'EASYEMAIL_SNAPSHOT_EXPORT_TIMEOUT')
         payload = {'output_format': 'polling', 'dump_options': {'compatibility': 'd1', 'no_schema': False, 'no_data': False, 'tables': []}}
         if bookmark is not None: payload['current_bookmark'] = bookmark
-        value = api.request('POST', '/d1/database/' + database + '/export', payload, write=f'{phase}-{role}-export-{attempt}')['result']
+        stage = role.upper() + ('_POLL' if bookmark is not None else '_EXPORT')
+        value = snapshot_request(stage, lambda: api.request('POST', '/d1/database/' + database + '/export', payload,
+                                                            write=f'{phase}-{role}-export-{attempt}'))['result']
         require(isinstance(value, dict) and value.get('success') is True and value.get('type') == 'export', 'EASYEMAIL_SNAPSHOT_EXPORT_INVALID')
         if value.get('status') == 'complete':
             require(bookmark is None or value.get('at_bookmark', bookmark) == bookmark, 'EASYEMAIL_SNAPSHOT_EXPORT_INVALID')
@@ -209,7 +214,7 @@ def export_database(api, database, role, directory, pause=time.sleep, *, phase='
                             hashed.update(block); output.write(block)
                         output.flush(); os.fsync(output.fileno())
                 measured = export_witness(path, role)
-                require(measured['sequences'] == allocators == live_sequences(api, database), 'EASYEMAIL_SNAPSHOT_ALLOCATOR_NOT_EXPORTED')
+                require(measured['sequences'] == allocators == live_sequences(api, database, role), 'EASYEMAIL_SNAPSHOT_ALLOCATOR_NOT_EXPORTED')
                 return {'path': path, 'sha256': hashed.hexdigest(), 'bytes': size, 'witness': measured,
                         'bookmark': value.get('at_bookmark', bookmark)}
             except DeploymentError:
