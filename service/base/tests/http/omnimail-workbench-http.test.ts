@@ -52,8 +52,8 @@ describe("Omnimail Workbench HTTP & SQLite v13 Restart Durability", () => {
     try {
       const base = runtime1.server.baseUrl;
 
-      // 1. Presets + Linux.do detection + local Muse catalog presence
-      const presetRes = await fetch(`${base}/mail/provider-presets?email=alice@linux.do`, {
+      // 1. Presets + AgentMail detection + local Muse catalog presence
+      const presetRes = await fetch(`${base}/mail/provider-presets?email=alice@agentmail.to`, {
         headers: AUTH,
       });
       expect(presetRes.status).toBe(200);
@@ -61,8 +61,9 @@ describe("Omnimail Workbench HTTP & SQLite v13 Restart Durability", () => {
         presets: Array<{ id: string }>;
         detected?: { preset: { id: string; defaultImapHost: string } | null };
       };
-      expect(presetJson.detected?.preset?.id).toBe("linuxdo");
-      expect(presetJson.detected?.preset?.defaultImapHost).toBe("mail.linux.do");
+      expect(presetJson.detected?.preset?.id).toBe("agentmail");
+      expect(presetJson.detected?.preset?.defaultImapHost).toBe("imap.agentmail.to");
+      expect(presetJson.presets.some((p) => p.id === "linuxdo")).toBe(false);
       expect(presetJson.presets.some((p) => p.id === "muse_agent")).toBe(true);
 
       // 2. Save BYOK AI settings (secret encrypted at rest, redacted in response) + OTP PrivacyGuard block

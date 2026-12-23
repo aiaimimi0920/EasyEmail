@@ -50,13 +50,14 @@ import {
 } from "../src/domain/mail-ics-calendar.js";
 
 describe("OmniMail-inspired shared domain engines", () => {
-  it("resolves 18+ provider presets, Linux.do, NetEase RFC2971 ID, and enterprise MX hosts", () => {
+  it("resolves active provider presets, AgentMail, NetEase RFC2971 ID, and enterprise MX hosts", () => {
     expect(listMailProviderPresets(true).length).toBeGreaterThanOrEqual(18);
     expect(listMailProviderPresets(false).some((item) => item.id === "muse_agent")).toBe(false);
 
-    const linuxdo = detectMailProviderPreset("geek@linux.do");
-    expect(linuxdo?.id).toBe("linuxdo");
-    expect(linuxdo?.defaultImapHost).toBe("mail.linux.do");
+    expect(detectMailProviderPreset("geek@linux.do")).toBeUndefined();
+    const agentmail = detectMailProviderPreset("agent@agentmail.cc");
+    expect(agentmail?.id).toBe("agentmail");
+    expect(agentmail?.defaultImapHost).toBe("imap.agentmail.to");
 
     const netease126 = detectMailProviderPreset("user@126.com");
     expect(netease126?.defaultImapHost).toBe("imap.126.com");
