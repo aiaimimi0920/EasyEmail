@@ -10,6 +10,14 @@ function createSanitizer() {
   return createComposeHtmlSanitizer(dom.window as unknown as WindowLike);
 }
 
+test("stops compose when HTML parsing yields no document body", () => {
+  const { window } = new JSDOM();
+  window.DOMParser.prototype.parseFromString = () =>
+    window.document.implementation.createDocument(null, "root");
+  const sanitize = createComposeHtmlSanitizer(window as unknown as WindowLike);
+  assert.throws(() => sanitize("<p>draft</p>"), /Compose HTML sanitization failed/);
+});
+
 test("removes executable markup event handlers and unsafe links", () => {
   const sanitize = createSanitizer();
   const result = sanitize(

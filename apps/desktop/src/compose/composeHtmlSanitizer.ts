@@ -195,6 +195,9 @@ export function createComposeHtmlSanitizer(windowLike: WindowLike): ComposeHtmlS
 
   return (html: string) => {
     const sanitized = purifier.sanitize(html, COMPOSE_SANITIZE_CONFIG);
+    if (sanitized === null) {
+      throw new Error("Compose HTML sanitization failed.");
+    }
     sanitized.querySelectorAll("*").forEach((element) =>
       hardenComposeElement(document, element),
     );
