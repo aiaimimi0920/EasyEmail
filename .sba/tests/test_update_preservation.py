@@ -23,11 +23,40 @@ class UpdatePreservationTests(unittest.TestCase):
         self.backup = {'manifest': self.manifest, 'directory': self.root}
         self.store = MemoryStore()
 
-    def prove(self, name, email=None, platform=None, checks=None):
+    def prove(self, name, email=None, platform=None, checks=None, **window):
         def export(api, database, role, directory, **kwargs):
             self.assertEqual(kwargs, {'phase': 'postupdate'})
             return exported_sql(Path(directory) / (role + '.sql'), (email or self.email) if role == 'email' else (platform or self.platform))
-        prove_update_preserved(self.backup, None, self.store, configuration(), self.root / name, exporter=export, checks=checks)
+        prove_update_preserved(self.backup, None, self.store, configuration(), self.root / name, exporter=export, checks=checks, **window)
+
+    def test_address_activity_is_scoped_to_the_upgrade_and_preserves_every_other_cell(self):
+        import time
+        from datetime import datetime, timezone
+        now = int(time.time())
+        def stamp(offset):
+            return datetime.fromtimestamp(now + offset, timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+        schema = ' CREATE TABLE address(id INTEGER PRIMARY KEY, name TEXT, password TEXT, source_meta BLOB, created_at TEXT, updated_at TEXT);'
+        old = f" INSERT INTO address VALUES(1,'first','keep',X'01','created','{stamp(-50)}'),(2,'second',NULL,NULL,'created','{stamp(-15)}');"
+        base = self.email + schema
+        source = self.root / 'original'
+        source.mkdir()
+        self.backup['directory'] = source
+        self.manifest['databases']['email'] = exported_sql(source / 'email.sql', base + old)
+        touch = old.replace(stamp(-50), stamp(-2))
+        checks = []
+        self.prove('valid-touch', base + touch + " INSERT INTO address(id) VALUES(3);", checks=checks, upgrade_started=now - 30)
+        self.assertIn({'id': 'address-activity-verified', 'passed': True}, checks)
+        for index, sql in enumerate([
+            '', touch.replace('first', 'renamed'), touch.replace('keep', 'changed'), touch.replace("X'01'", "X'02'"),
+            touch.replace('created', 'changed'), touch.replace("1,'first'", "3,'first'"),
+            touch.replace(stamp(-2), stamp(-35)), touch.replace(stamp(-15), stamp(-20)),
+            touch.replace(stamp(-2), stamp(3600)), touch.replace(stamp(-2), 'invalid'),
+            touch.replace("'" + stamp(-2) + "'", 'NULL'), touch + ' DELETE FROM address WHERE id=2;',
+        ]):
+            with self.subTest(index=index), self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED'):
+                self.prove('invalid-touch-' + str(index), base + sql, upgrade_started=now - 30)
+        with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED'):
+            self.prove('no-window', base + touch)
 
     def test_mismatches_fail_closed_with_only_bounded_schema_labels(self):
         cases = [

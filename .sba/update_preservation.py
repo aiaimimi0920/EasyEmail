@@ -1,5 +1,8 @@
 """Upgrade preservation policy: all old business cells, plus independently checked version metadata."""
 import copy
+import time
+from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 
 from boundary import digest, require
@@ -32,7 +35,63 @@ RECEIPT_TABLES = frozenset('''
 '''.split())
 
 
-def prove_update_preserved(backup, api, store, config, directory, *, exporter=export_database, checks=None):
+def activity_second(value):
+    if not isinstance(value, str) or len(value) != 19:
+        return None
+    try:
+        parsed = datetime.strptime(value, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+        return int(parsed.timestamp()) if parsed.strftime('%Y-%m-%d %H:%M:%S') == value else None
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def address_activity(database):
+    # The native address id must remain a single, unique integer key on both sides.
+    info = database.execute('PRAGMA table_info(address)').fetchall()
+    if [row[1] for row in info if row[5]] != ['id']:
+        raise PreservationMismatch('address', 'rows')
+    values = {}
+    for key, stamp in database.execute('SELECT id, updated_at FROM address'):
+        if type(key) is not int or key in values:
+            raise PreservationMismatch('address', 'rows')
+        values[key] = stamp
+    return values
+
+
+def prove_database_update(before, path, role, original, upgrade_started, checks):
+    try:
+        prove_preserved(before, path)
+        return
+    except PreservationMismatch as error:
+        if (role, error.table, error.kind) != ('email', 'address', 'rows') or upgrade_started is None:
+            raise
+        entry = before['tables']['address']
+        if not {'id', 'updated_at'} <= set(entry['columns']):
+            raise
+        # Listing the first page touches address.updated_at via datetime('now').
+        # Bind each timestamp to its own id, then re-prove all other typed cells, including that id.
+        with closing(open_snapshot(original / 'email.sql')) as previous, closing(open_snapshot(path)) as current:
+            if row_hashes(previous, 'address', entry['columns']) != entry['rows']:
+                raise
+            old = address_activity(previous)
+            new = address_activity(current)
+            end = int(time.time())
+            if not 0 <= end - upgrade_started <= 3600 or not old.keys() <= new.keys():
+                raise
+            for key, stamp in old.items():
+                if type(stamp) is type(new[key]) and stamp == new[key]:
+                    continue
+                prior, updated = activity_second(stamp), activity_second(new[key])
+                if prior is None or updated is None or not (prior < updated and upgrade_started <= updated <= end):
+                    raise
+            columns = [name for name in entry['columns'] if name != 'updated_at']
+            entry.update(columns=columns, rows=row_hashes(previous, 'address', columns))
+        prove_preserved(before, path)
+        if checks is not None:
+            checks.append({'id': 'address-activity-verified', 'passed': True})
+
+
+def prove_update_preserved(backup, api, store, config, directory, *, exporter=export_database, checks=None, upgrade_started=None):
     directory = private_directory(directory)
     manifest, original = backup['manifest'], Path(backup['directory'])
     for role in ('email', 'platform'):
@@ -59,7 +118,7 @@ def prove_update_preserved(backup, api, store, config, directory, *, exporter=ex
                 finally: database.close()
         current = exporter(api, config[role]['database']['id'], role, directory, phase='postupdate')
         try:
-            prove_preserved(before, current['path'])
+            prove_database_update(before, current['path'], role, original, upgrade_started, checks)
         except PreservationMismatch as error:
             if checks is not None:
                 label = error.table.replace('_', '-') if error.table in RECEIPT_TABLES else 'other'

@@ -1,6 +1,7 @@
 """Independent upgrade completion after a proven pre-write abort or post-publish receipt-schema rejection."""
 import json
 import os
+import time
 
 from boundary import DeploymentError, matches, require, version
 from cloud_transport import CloudApi, OperationState, RuntimeClient
@@ -95,6 +96,7 @@ def repair_prewrite_update(request, directory):
                     'passed': True},
                    {'id': 'previous-release-verified', 'passed': True}]
         source = {'configuration': config, **active, 'taskId': request['taskId']}
+        upgrade_started = int(time.time())
         backup = capture_backup(api, store, source, material.archive_key, directory / 'backup', attempts=4)
         with secret_file(directory / 'backup-reference.json') as file:
             json.dump({key: backup[key] for key in ('id', 'createdAt', 'object')}, file)
@@ -110,7 +112,7 @@ def repair_prewrite_update(request, directory):
         verify_settings(config, api, release, material.workers, before['domains'])
         require(managed_state(config, api) == before, 'EASYEMAIL_INSTANCE_CHANGED')
         checks.append({'id': 'unchanged-resources-verified', 'passed': True})
-        prove_update_preserved(backup, api, store, config, directory / 'postupdate', checks=checks)
+        prove_update_preserved(backup, api, store, config, directory / 'postupdate', checks=checks, upgrade_started=upgrade_started)
         checks.append({'id': 'data-preserved', 'passed': True})
         bind_extra_routing(config, api, extra_routing)
         verify_administrator(config, material, runtime)

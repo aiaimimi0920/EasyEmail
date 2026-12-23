@@ -1,6 +1,7 @@
 """Same-instance update: independently verified persistent backup precedes every upgrade write."""
 import json
 import os
+import time
 
 from boundary import DeploymentError, require
 from cloud_transport import CloudApi, OperationState, RuntimeClient
@@ -37,6 +38,7 @@ def update(request, directory):
         checks.append({'id': 'previous-release-verified', 'passed': True})
         store = ObjectStore(config, material.workers['platform']['EASYEMAIL_SBA_CONTROL_SECRET'], state)
         source = {'configuration': config, **request['previous'], 'taskId': request['taskId']}
+        upgrade_started = int(time.time())
         backup = capture_backup(api, store, source, material.archive_key, directory / 'backup', attempts=4)
         with secret_file(directory / 'backup-reference.json') as file:
             json.dump({key: backup[key] for key in ('id', 'createdAt', 'object')}, file)
@@ -51,7 +53,7 @@ def update(request, directory):
         verify_database_initialization(config, api, release)
         verify_settings(config, api, release, material.workers, before['domains'])
         require(managed_state(config, api) == before, 'EASYEMAIL_INSTANCE_CHANGED')
-        prove_update_preserved(backup, api, store, config, directory / 'postupdate', checks=checks)
+        prove_update_preserved(backup, api, store, config, directory / 'postupdate', checks=checks, upgrade_started=upgrade_started)
         checks.append({'id': 'data-preserved', 'passed': True})
         bind_extra_routing(config, api, extra_routing)
         verify_administrator(config, material, runtime)
