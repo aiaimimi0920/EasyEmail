@@ -177,6 +177,11 @@ def export_witness(path, role):
 
 
 def export_database(api, database, role, directory, pause=time.sleep, *, phase='backup'):
+    return prepare_export(api, database, role, directory, pause, phase=phase)()
+
+
+def prepare_export(api, database, role, directory, pause=time.sleep, *, phase='backup'):
+    """Finish the native export now; return a local download/check operation, never the signed URL."""
     require(re.fullmatch(r'(?:backup|postupdate|sourcecheck|sourcefinal|repaircheck|repairready)(?:-[1-9])?', str(phase))
             and role in ('email', 'platform')
             and re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', database),
@@ -195,33 +200,39 @@ def export_database(api, database, role, directory, pause=time.sleep, *, phase='
             require(bookmark is None or value.get('at_bookmark', bookmark) == bookmark, 'EASYEMAIL_SNAPSHOT_EXPORT_INVALID')
             result = value.get('result'); require(isinstance(result, dict), 'EASYEMAIL_SNAPSHOT_EXPORT_INVALID')
             url = result.get('signed_url'); require(isinstance(url, str), 'EASYEMAIL_SNAPSHOT_EXPORT_INVALID')
-            path = Path(directory) / (role + '.sql')
-            try:
-                parsed = urlparse(url)
-                require(parsed.scheme == 'https' and parsed.hostname and parsed.hostname.endswith('.cloudflarestorage.com')
-                        and not parsed.username and not parsed.password and parsed.port in (None, 443) and not parsed.fragment,
-                        'EASYEMAIL_SNAPSHOT_DOWNLOAD_INVALID')
-                # No cloud Authorization header is forwarded to this short-lived, API-issued download URL.
-                with api.transport.opener.open(urllib.request.Request(url, method='GET'), timeout=60) as response:
-                    require(response.status == 200, 'EASYEMAIL_SNAPSHOT_DOWNLOAD_INVALID')
-                    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as output:
-                        size = 0; hashed = hashlib.sha256()
-                        while True:
-                            require(time.monotonic() < deadline, 'EASYEMAIL_SNAPSHOT_EXPORT_TIMEOUT')
-                            block = response.read(65536)
-                            if not block: break
-                            size += len(block); require(size <= MAX_SQL, 'EASYEMAIL_SNAPSHOT_TOO_LARGE')
-                            hashed.update(block); output.write(block)
-                        output.flush(); os.fsync(output.fileno())
+            def download():
+                path = Path(directory) / (role + '.sql')
+                checksum, size = _download_sql(api.transport.opener, url, path, deadline)
                 measured = export_witness(path, role)
                 require(measured['sequences'] == allocators == live_sequences(api, database, role), 'EASYEMAIL_SNAPSHOT_ALLOCATOR_NOT_EXPORTED')
-                return {'path': path, 'sha256': hashed.hexdigest(), 'bytes': size, 'witness': measured,
+                return {'path': path, 'sha256': checksum, 'bytes': size, 'witness': measured,
                         'bookmark': value.get('at_bookmark', bookmark)}
-            except DeploymentError:
-                raise
-            except (OSError, ValueError, UnicodeError, urllib.error.URLError):
-                raise DeploymentError('EASYEMAIL_SNAPSHOT_DOWNLOAD_INVALID') from None
+            return download
         require(value.get('status') == 'active' and isinstance(value.get('at_bookmark'), str) and 1 <= len(value['at_bookmark']) <= 256
                 and (bookmark is None or value['at_bookmark'] == bookmark), 'EASYEMAIL_SNAPSHOT_EXPORT_INVALID')
         bookmark = value['at_bookmark']; pause(1)
     raise DeploymentError('EASYEMAIL_SNAPSHOT_EXPORT_TIMEOUT')
+
+
+def _download_sql(opener, url, path, deadline):
+    try:
+        parsed = urlparse(url)
+        require(parsed.scheme == 'https' and parsed.hostname and parsed.hostname.endswith('.cloudflarestorage.com')
+                and not parsed.username and not parsed.password and parsed.port in (None, 443) and not parsed.fragment,
+                'EASYEMAIL_SNAPSHOT_DOWNLOAD_INVALID')
+        require(time.monotonic() < deadline, 'EASYEMAIL_SNAPSHOT_EXPORT_TIMEOUT')
+        # No cloud Authorization header is forwarded to the short-lived, API-issued URL.
+        with opener.open(urllib.request.Request(url, method='GET'), timeout=60) as response:
+            require(response.status == 200, 'EASYEMAIL_SNAPSHOT_DOWNLOAD_INVALID')
+            with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as output:
+                size = 0; hashed = hashlib.sha256()
+                while True:
+                    require(time.monotonic() < deadline, 'EASYEMAIL_SNAPSHOT_EXPORT_TIMEOUT')
+                    block = response.read(65536)
+                    if not block: break
+                    size += len(block); require(size <= MAX_SQL, 'EASYEMAIL_SNAPSHOT_TOO_LARGE')
+                    hashed.update(block); output.write(block)
+                output.flush(); os.fsync(output.fileno())
+        return hashed.hexdigest(), size
+    except (OSError, ValueError):
+        raise DeploymentError('EASYEMAIL_SNAPSHOT_DOWNLOAD_INVALID') from None

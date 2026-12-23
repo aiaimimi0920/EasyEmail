@@ -193,6 +193,18 @@ class D1SnapshotTests(unittest.TestCase):
         self.assertEqual(len(opener.calls), 2)
         self.assertEqual(len(state.value['writes']), 2)
 
+    def test_prepare_export_defers_only_download_and_preserves_allocator_guard(self):
+        from d1_snapshot import prepare_export
+        opener = ExportOpener([export_response('complete'), Binary(b'CREATE TABLE mail(id);')])
+        api, state = self.client(opener)
+        download = prepare_export(api, '11111111-1111-1111-1111-111111111111', 'platform', self.root)
+        self.assertEqual(len(opener.calls), 1)
+        self.assertFalse((self.root / 'platform.sql').exists())
+        api.query = lambda *args: [{'present': 1}] if 'sqlite_master' in args[1] else [{'name': 'mail', 'seq': 1}]
+        with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_SNAPSHOT_ALLOCATOR_NOT_EXPORTED'): download()
+        self.assertEqual(len(opener.calls), 2)
+        self.assertEqual(state.value['writes'], ['backup-platform-export-0'])
+
     def test_snapshot_select_only_retries_transient_failures_and_stops_on_auth_error(self):
         opener = ExportOpener([Response({}, 503), urllib.error.URLError('private'), Response({}, 403)])
         state = OperationState(self.root, 'dc-' + '1' * 32)

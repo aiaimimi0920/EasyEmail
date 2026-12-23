@@ -5,6 +5,7 @@ import tempfile
 import threading
 import unittest
 import zipfile
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -70,6 +71,20 @@ class SnapshotLifecycleTests(unittest.TestCase):
             return original(api, database, role, directory, **kwargs)
         with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_SOURCE_DATABASE_CHANGED'): self.capture(exporter=drifting)
         self.assertEqual(self.source.writes, [])
+
+    def test_native_samples_overlap_and_finish_before_download_or_replay(self):
+        export = exporter_fixture(self.source); events = []
+        def prepare(api, database, role, directory, *, phase):
+            events.append((role, phase))
+            def download():
+                events.append((role, 'download'))
+                return export(api, database, role, directory, phase=phase)
+            return download
+        with patch('snapshot_lifecycle.prepare_export', prepare, create=True):
+            capture_backup(None, self.source, self.record, self.key, self.root / 'paired')
+        self.assertEqual(events[:4], [('email', 'backup'), ('platform', 'backup'),
+                                      ('platform', 'sourcecheck'), ('email', 'sourcecheck')])
+        self.assertEqual([step for _, step in events[4:]], ['download'] * 4)
 
     def test_detected_object_drift_blocks_archive_persistence(self):
         exporter = exporter_fixture(self.source)

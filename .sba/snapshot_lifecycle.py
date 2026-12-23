@@ -3,7 +3,7 @@ from pathlib import Path
 import time
 
 from boundary import DeploymentError, digest, require
-from d1_snapshot import export_database, prove_preserved
+from d1_snapshot import prepare_export, prove_preserved
 from object_snapshot import PRIVATE_PREFIX, business_inventory, read_business_objects
 from snapshot_bundle import MAX_OBJECT_BYTES, crypto_file, file_digest, private_directory, seal_backup, open_backup, open_zip_backup
 from snapshot_links import rebind_outbox
@@ -23,20 +23,29 @@ def _sample_consistent_state(api, store, config, directory, exporter, attempt, a
     require(sum(row['size'] for rows in inventory.values() for row in rows) <= MAX_OBJECT_BYTES, 'EASYEMAIL_SNAPSHOT_TOO_LARGE')
     sources = [{'bucket': bucket, 'source': row} for bucket, rows in inventory.items() for row in rows]
     objects = read_business_objects(store, sources, data)
-    if align:
-        _align_quiet_window(clock, pause, force_next_minute=attempt > 0)
-    databases = {role: exporter(api, config[role]['database']['id'], role, data, phase='backup' + suffix)
-                 for role in ('email', 'platform')}
     require(digest(business_inventory(store)) == digest(inventory), 'EASYEMAIL_SOURCE_OBJECTS_CHANGED')
     checks = private_directory(directory / ('sourcecheck' + suffix))
+    def prepare(role, directory, phase):
+        database = config[role]['database']['id']
+        if exporter is None: return prepare_export(api, database, role, directory, phase=phase + suffix)
+        result = exporter(api, database, role, directory, phase=phase + suffix)
+        return lambda: result
+
+    if align:
+        _align_quiet_window(clock, pause, force_next_minute=attempt > 0)
+    # Nest the two sampling intervals. No download, object listing or offline
+    # SQLite replay between the two snapshots of the busy platform database.
+    first = {role: prepare(role, data, 'backup') for role in ('email', 'platform')}
+    second = {role: prepare(role, checks, 'sourcecheck') for role in ('platform', 'email')}
+    databases = {role: finish() for role, finish in first.items()}
     for role in ('email', 'platform'):
-        latest = exporter(api, config[role]['database']['id'], role, checks, phase='sourcecheck' + suffix)
+        latest = second[role]()
         prove_preserved(databases[role]['witness'], latest['path'], exact=True)
     require(digest(business_inventory(store)) == digest(inventory), 'EASYEMAIL_SOURCE_OBJECTS_CHANGED')
     return databases, objects
 
 
-def capture_backup(api, store, source, key, directory, *, exporter=export_database, attempts=1,
+def capture_backup(api, store, source, key, directory, *, exporter=None, attempts=1,
                    clock=time.time, pause=time.sleep, part_size=MAX_PART_PLAIN):
     require(type(attempts) is int and 1 <= attempts <= 4, 'EASYEMAIL_SNAPSHOT_SOURCE_INVALID')
     directory = private_directory(directory)
