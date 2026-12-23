@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from boundary import DeploymentError, digest, require
+from d1_sql import executable_sql
 
 
 MAX_SQL = 268435456
@@ -30,14 +31,14 @@ def execute_dump(database, path):
         target = 512 * 1024
         while lines := source.readlines(target):
             pending += ''.join(lines)
-            if '\x00' in pending: raise ValueError('NUL')
-            if sqlite3.complete_statement(pending):
-                database.executescript(pending)
+            # Mask only for boundary detection; never execute or persist the probe.
+            if sqlite3.complete_statement(pending.replace('\x00', '_')):
+                database.executescript(executable_sql(pending))
                 pending = ''
                 target = 512 * 1024
             else:
                 target *= 2
-        if pending: database.executescript(pending)
+        if pending: database.executescript(executable_sql(pending))
 
 
 def open_snapshot(path):

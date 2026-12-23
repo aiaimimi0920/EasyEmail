@@ -5,12 +5,13 @@ import sqlite3
 
 from boundary import DeploymentError, require
 from d1_snapshot import INTERNAL_FILTER, MAX_SQL, sequences, sql_name, witness, witness_database
+from d1_sql import text_literal
 
 
 def literal(value):
     if value is None: return 'NULL'
     if isinstance(value, bytes): return "X'" + value.hex() + "'"
-    if isinstance(value, str): return "CAST(X'" + value.encode('utf8').hex() + "' AS TEXT)"
+    if isinstance(value, str): return text_literal(value)
     if isinstance(value, int): return str(value)
     require(isinstance(value, float), 'EASYEMAIL_RESTORE_VALUE_INVALID')
     return repr(value) if math.isfinite(value) else ('-9.0e999' if value < 0 else '9.0e999')

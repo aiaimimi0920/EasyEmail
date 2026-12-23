@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from boundary import DeploymentError
 from cloud_transport import CloudApi, OperationState
 from d1_snapshot import export_database, open_snapshot, prove_preserved, witness
+from d1_restore import write_restore_sql
 from test_cloud_transport import Response
 
 
@@ -98,6 +99,32 @@ class D1SnapshotTests(unittest.TestCase):
         db = open_snapshot(path)
         try: self.assertTrue(db.execute('SELECT body FROM mail').fetchone() == (payload,))
         finally: db.close()
+
+    def test_native_nul_text_preserves_bytes_witness_and_restore_across_blocks(self):
+        payload = "\x00a''); -- /*\x00" + '多行;\r\n' * 110000 + '📬\x00'
+        sql = ("BEGIN; CREATE TABLE mail(body); -- 'ignored\n/* ' */ INSERT INTO mail VALUES('" +
+               payload.replace("'", "''") + "'),('ok'),('b\x00c');\nCOMMIT;")
+        path = self.root / 'native.sql'; path.write_bytes(sql.encode('utf8'))
+        restored = self.root / 'restore.sql'
+        db = open_snapshot(path)
+        try:
+            value = db.execute('SELECT typeof(body),body,hex(body) FROM mail ORDER BY rowid').fetchall()
+            self.assertTrue(value == [('text', s, s.encode('utf8').hex().upper()) for s in (payload, 'ok', 'b\x00c')])
+            write_restore_sql(db, restored)
+        finally: db.close()
+        self.assertTrue(path.read_bytes() == sql.encode('utf8'))
+        expected = witness(path)
+        prove_preserved(expected, restored, exact=True)
+        path.write_bytes(sql.replace('b\x00c', 'b\x00d').encode('utf8'))
+        with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED'):
+            prove_preserved(expected, path)
+
+    def test_native_nul_outside_complete_text_values_is_not_rewritten(self):
+        for index, token in enumerate(["-- 'a\x00'\n1", "/* 'a\x00' */1", "X'AA\x00'", "'unclosed\x00",
+                                       '"a\x00"', '`a\x00`', '[a\x00]', "'ok'\x00", "'a\x00' || 'b'"]):
+            sql = 'CREATE TABLE mail(body); INSERT INTO mail VALUES(' + token + ');'
+            with self.subTest(index=index), self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_SNAPSHOT_SQL_INVALID'):
+                open_snapshot(self.sql(f'bad-{index}.sql', sql))
 
     def test_invalid_native_export_reports_role_and_safe_category_without_sql(self):
         opener = ExportOpener([export_response('complete'), Binary(b"CREATE TABLE mail(body); INSERT INTO mail VALUES('private'\x00);")])
