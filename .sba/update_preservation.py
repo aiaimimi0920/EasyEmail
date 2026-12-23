@@ -58,11 +58,63 @@ def address_activity(database):
     return values
 
 
+SYNC_FIELDS = ('id', 'synced_at', 'sync_revision', 'status', 'paused', 'disabled_at', 'released_at',
+               'expired_at', 'sync_token', 'sync_lease_until', 'sync_error', 'sync_missing')
+
+
+def mailbox_progress(database):
+    info = database.execute('PRAGMA table_info(mailboxes)').fetchall()
+    if [row[1] for row in info if row[5]] != ['id']:
+        raise PreservationMismatch('mailboxes', 'rows')
+    values = {}
+    for key, stamp, revision, *state in database.execute('SELECT ' + ','.join(SYNC_FIELDS) + ' FROM mailboxes'):
+        if not isinstance(key, str) or not key or key in values:
+            raise PreservationMismatch('mailboxes', 'rows')
+        values[key] = (stamp, revision, state)
+    return values
+
+
+def prove_mailbox_sync(before, original, path, start):
+    # mailbox-sync.ts commits these two counters together, under a per-user 20/min quota.
+    entry = before['tables']['mailboxes']
+    if not set(SYNC_FIELDS) <= set(entry['columns']):
+        raise PreservationMismatch('mailboxes', 'rows')
+    protected = [name for name in entry['columns'] if name not in ('synced_at', 'sync_revision')]
+    with closing(open_snapshot(original)) as previous:
+        if row_hashes(previous, 'mailboxes', entry['columns']) != entry['rows']:
+            raise PreservationMismatch('mailboxes', 'rows')
+        old = mailbox_progress(previous)
+        stable = row_hashes(previous, 'mailboxes', protected)
+    with closing(open_snapshot(path)) as current:
+        new = mailbox_progress(current)
+    end = int(time.time())
+    if not 0 <= end - start <= 3600 or not old.keys() <= new.keys():
+        raise PreservationMismatch('mailboxes', 'rows')
+    for key, (prior, revision, state) in old.items():
+        stamp, advanced, current_state = new[key]
+        if (type(stamp) is type(prior) and stamp == prior and
+                type(advanced) is type(revision) and advanced == revision):
+            continue
+        if not (state == current_state == ['active', 0, None, None, None, None, None, None, 0]
+                and type(stamp) is int and start <= stamp <= end
+                and (prior is None or (type(prior) is int and 0 <= prior < stamp))
+                and type(advanced) is int and type(revision) is int and 0 <= revision < advanced
+                and advanced - revision <= 20 * (stamp // 60 - start // 60 + 1)):
+            raise PreservationMismatch('mailboxes', 'rows')
+    entry.update(columns=protected, rows=stable)
+    prove_preserved(before, path)
+
+
 def prove_database_update(before, path, role, original, upgrade_started, checks):
     try:
         prove_preserved(before, path)
         return
     except PreservationMismatch as error:
+        if (role, error.table, error.kind) == ('platform', 'mailboxes', 'rows') and upgrade_started is not None:
+            prove_mailbox_sync(before, original, path, upgrade_started)
+            if checks is not None:
+                checks.append({'id': 'mailbox-sync-progress-verified', 'passed': True})
+            return
         if (role, error.table, error.kind) != ('email', 'address', 'rows') or upgrade_started is None:
             raise
         entry = before['tables']['address']
@@ -70,7 +122,7 @@ def prove_database_update(before, path, role, original, upgrade_started, checks)
             raise
         # Listing the first page touches address.updated_at via datetime('now').
         # Bind each timestamp to its own id, then re-prove all other typed cells, including that id.
-        with closing(open_snapshot(original / 'email.sql')) as previous, closing(open_snapshot(path)) as current:
+        with closing(open_snapshot(original)) as previous, closing(open_snapshot(path)) as current:
             if row_hashes(previous, 'address', entry['columns']) != entry['rows']:
                 raise
             old = address_activity(previous)
@@ -118,7 +170,8 @@ def prove_update_preserved(backup, api, store, config, directory, *, exporter=ex
                 finally: database.close()
         current = exporter(api, config[role]['database']['id'], role, directory, phase='postupdate')
         try:
-            prove_database_update(before, current['path'], role, original, upgrade_started, checks)
+            source = original / 'email.sql' if role == 'email' else Path(backup.get('platformSql', original / 'platform.sql'))
+            prove_database_update(before, current['path'], role, source, upgrade_started, checks)
         except PreservationMismatch as error:
             if checks is not None:
                 label = error.table.replace('_', '-') if error.table in RECEIPT_TABLES else 'other'

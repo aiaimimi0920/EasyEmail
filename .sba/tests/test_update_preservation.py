@@ -58,6 +58,38 @@ class UpdatePreservationTests(unittest.TestCase):
         with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED'):
             self.prove('no-window', base + touch)
 
+    def test_completed_sync_requires_paired_progress_and_unchanged_mailbox_business_cells(self):
+        import time
+        now = int(time.time())
+        base = self.platform + ''' CREATE TABLE mailboxes(id TEXT PRIMARY KEY, user_id TEXT, address TEXT,
+            credential_cipher TEXT, status TEXT, paused INTEGER, disabled_at INTEGER, released_at INTEGER,
+            expired_at INTEGER, sync_token TEXT, sync_lease_until INTEGER, sync_error TEXT, sync_missing INTEGER,
+            next_page INTEGER, synced_at INTEGER, sync_revision INTEGER);'''
+        def row(stamp, rev):
+            return f" INSERT INTO mailboxes VALUES('box','owner','address','cipher','active',0,NULL,NULL,NULL,NULL,NULL,NULL,0,2,{stamp},{rev});"
+        original = self.root / 'mailbox-snapshot'
+        original.mkdir()
+        self.backup['platformSql'] = original / 'platform.sql'
+        self.manifest['databases']['platform'] = exported_sql(self.backup['platformSql'], base + row(now - 60, 4))
+        current = base + row(now - 1, 6)
+        checks = []
+        self.prove('valid-sync', platform=current, checks=checks, upgrade_started=now - 30)
+        self.assertIn({'id': 'mailbox-sync-progress-verified', 'passed': True}, checks)
+        for index, sql in enumerate([
+            base, base + row(now - 1, 4), base + row(now - 1, 3), base + row(now - 1, 10000),
+            base + row(now - 60, 5), base + row(now - 45, 5), base + row(now + 3600, 5),
+            current.replace('owner', 'another'), current.replace("'cipher'", "'replaced'"),
+            current.replace("'address'", "'different'"), current + ' UPDATE mailboxes SET paused=1;',
+            current + " UPDATE mailboxes SET sync_token='busy';", current + ' UPDATE mailboxes SET next_page=3;',
+            current + ' DELETE FROM users;',
+        ]):
+            checks = []
+            with self.subTest(index=index), self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED'):
+                self.prove('bad-sync-' + str(index), platform=sql, checks=checks, upgrade_started=now - 30)
+            self.assertFalse(checks[-1]['passed'])
+        with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED'):
+            self.prove('no-sync-window', platform=current)
+
     def test_mismatches_fail_closed_with_only_bounded_schema_labels(self):
         cases = [
             (self.email.split('CREATE TABLE raw_mails')[0], None, 'email-raw-mails-table'),
