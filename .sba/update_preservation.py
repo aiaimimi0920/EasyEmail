@@ -1,12 +1,13 @@
 """Upgrade preservation policy: all old business cells, plus independently checked version metadata."""
 import copy
 import time
-from contextlib import closing
+from contextlib import ExitStack, closing
 from datetime import datetime, timezone
 from pathlib import Path
 
 from boundary import digest, require
 from d1_snapshot import PreservationMismatch, export_database, open_snapshot, prove_preserved, row_hashes
+from normal_inbox_preservation import prove_normal_sync
 from object_snapshot import business_inventory, read_business_objects
 from snapshot_bundle import private_directory
 
@@ -74,21 +75,12 @@ def mailbox_progress(database):
     return values
 
 
-def prove_mailbox_sync(before, original, path, start):
+def prove_mailbox_sync(previous, current, columns, start, end):
     # mailbox-sync.ts commits these two counters together, under a per-user 20/min quota.
-    entry = before['tables']['mailboxes']
-    if not set(SYNC_FIELDS) <= set(entry['columns']):
+    if not set(SYNC_FIELDS) <= set(columns):
         raise PreservationMismatch('mailboxes', 'rows')
-    protected = [name for name in entry['columns'] if name not in ('synced_at', 'sync_revision')]
-    with closing(open_snapshot(original)) as previous:
-        if row_hashes(previous, 'mailboxes', entry['columns']) != entry['rows']:
-            raise PreservationMismatch('mailboxes', 'rows')
-        old = mailbox_progress(previous)
-        stable = row_hashes(previous, 'mailboxes', protected)
-    with closing(open_snapshot(path)) as current:
-        new = mailbox_progress(current)
-    end = int(time.time())
-    if not 0 <= end - start <= 3600 or not old.keys() <= new.keys():
+    old, new = mailbox_progress(previous), mailbox_progress(current)
+    if not old.keys() <= new.keys():
         raise PreservationMismatch('mailboxes', 'rows')
     for key, (prior, revision, state) in old.items():
         stamp, advanced, current_state = new[key]
@@ -101,51 +93,81 @@ def prove_mailbox_sync(before, original, path, start):
                 and type(advanced) is int and type(revision) is int and 0 <= revision < advanced
                 and advanced - revision <= 20 * (stamp // 60 - start // 60 + 1)):
             raise PreservationMismatch('mailboxes', 'rows')
-    entry.update(columns=protected, rows=stable)
-    prove_preserved(before, path)
+    return ('synced_at', 'sync_revision')
 
 
-def prove_database_update(before, path, role, original, upgrade_started, checks):
-    try:
-        prove_preserved(before, path)
-        return
-    except PreservationMismatch as error:
-        if (role, error.table, error.kind) == ('platform', 'mailboxes', 'rows') and upgrade_started is not None:
-            prove_mailbox_sync(before, original, path, upgrade_started)
-            if checks is not None:
-                checks.append({'id': 'mailbox-sync-progress-verified', 'passed': True})
-            return
-        if (role, error.table, error.kind) != ('email', 'address', 'rows') or upgrade_started is None:
-            raise
-        entry = before['tables']['address']
-        if not {'id', 'updated_at'} <= set(entry['columns']):
-            raise
-        # Listing the first page touches address.updated_at via datetime('now').
-        # Bind each timestamp to its own id, then re-prove all other typed cells, including that id.
-        with closing(open_snapshot(original)) as previous, closing(open_snapshot(path)) as current:
-            if row_hashes(previous, 'address', entry['columns']) != entry['rows']:
-                raise
-            old = address_activity(previous)
-            new = address_activity(current)
+def prove_address_activity(previous, current, columns, start, end):
+    # Listing the first page touches address.updated_at via datetime('now').
+    if not {'id', 'updated_at'} <= set(columns):
+        raise PreservationMismatch('address', 'rows')
+    old, new = address_activity(previous), address_activity(current)
+    if not old.keys() <= new.keys():
+        raise PreservationMismatch('address', 'rows')
+    for key, stamp in old.items():
+        if type(stamp) is type(new[key]) and stamp == new[key]:
+            continue
+        prior, updated = activity_second(stamp), activity_second(new[key])
+        if prior is None or updated is None or not (prior < updated and start <= updated <= end):
+            raise PreservationMismatch('address', 'rows')
+    return ('updated_at',)
+
+
+def prove_database_update(before, path, role, original, start, checks, additions):
+    verified = []
+    with ExitStack() as stack:
+        previous = None
+
+        def verify_progress(current, table, entry):
+            nonlocal previous
             end = int(time.time())
-            if not 0 <= end - upgrade_started <= 3600 or not old.keys() <= new.keys():
-                raise
-            for key, stamp in old.items():
-                if type(stamp) is type(new[key]) and stamp == new[key]:
-                    continue
-                prior, updated = activity_second(stamp), activity_second(new[key])
-                if prior is None or updated is None or not (prior < updated and upgrade_started <= updated <= end):
-                    raise
-            columns = [name for name in entry['columns'] if name != 'updated_at']
-            entry.update(columns=columns, rows=row_hashes(previous, 'address', columns))
-        prove_preserved(before, path)
-        if checks is not None:
-            checks.append({'id': 'address-activity-verified', 'passed': True})
+            if type(start) is not int or not 0 <= end - start <= 3600 or (role, table) not in (
+                    ('email', 'address'), ('platform', 'mailboxes'), ('platform', 'normal_inbox_state')):
+                raise PreservationMismatch(table, 'rows')
+            if previous is None:
+                previous = stack.enter_context(closing(open_snapshot(original)))
+            columns = entry['columns']
+            if row_hashes(previous, table, columns) != entry['rows']:
+                raise PreservationMismatch(table, 'rows')
+            if table == 'address':
+                changed = prove_address_activity(previous, current, columns, start, end)
+                verified.append('address-activity-verified')
+            elif table == 'mailboxes':
+                changed = prove_mailbox_sync(previous, current, columns, start, end)
+                verified.append('mailbox-sync-progress-verified')
+            else:
+                changed = prove_normal_sync(previous, current, columns, start, end, additions)
+                verified.append('normal-inbox-sync-verified')
+            protected = [name for name in columns if name not in changed]
+            return protected, row_hashes(previous, table, protected)
+
+        prove_preserved(before, path, verify_progress=verify_progress if start is not None else None)
+    if checks is not None:
+        checks.extend({'id': label, 'passed': True} for label in verified)
+
+
+def prove_objects(store, objects, additions):
+    inventory = {bucket: [row['source'] for row in objects if row['bucket'] == bucket] for bucket in ('INBOX', 'OUTBOX')}
+    current = business_inventory(store)
+    expected = list(objects)
+    if additions:
+        old = {row['key'] for row in inventory['INBOX']}
+        added = {row['key']: row for row in current['INBOX'] if row['key'] not in old}
+        require(added.keys() == additions.keys(), 'EASYEMAIL_UPDATE_OBJECTS_NOT_PRESERVED')
+        for key, (size, checksum) in additions.items():
+            require(added[key]['size'] == size, 'EASYEMAIL_UPDATE_OBJECTS_NOT_PRESERVED')
+            inventory['INBOX'].append(added[key])
+            expected.append({'bucket': 'INBOX', 'source': added[key], 'sha256': checksum})
+    for rows in inventory.values():
+        rows.sort(key=lambda row: row['key'])
+    require(digest(current) == digest(inventory), 'EASYEMAIL_UPDATE_OBJECTS_NOT_PRESERVED')
+    read_business_objects(store, expected)
+    require(digest(business_inventory(store)) == digest(inventory), 'EASYEMAIL_UPDATE_OBJECTS_NOT_PRESERVED')
 
 
 def prove_update_preserved(backup, api, store, config, directory, *, exporter=export_database, checks=None, upgrade_started=None):
     directory = private_directory(directory)
     manifest, original = backup['manifest'], Path(backup['directory'])
+    additions = {}
     for role in ('email', 'platform'):
         before = copy.deepcopy(manifest['databases'][role]['witness'])
         if role == 'email':
@@ -171,14 +193,10 @@ def prove_update_preserved(backup, api, store, config, directory, *, exporter=ex
         current = exporter(api, config[role]['database']['id'], role, directory, phase='postupdate')
         try:
             source = original / 'email.sql' if role == 'email' else Path(backup.get('platformSql', original / 'platform.sql'))
-            prove_database_update(before, current['path'], role, source, upgrade_started, checks)
+            prove_database_update(before, current['path'], role, source, upgrade_started, checks, additions)
         except PreservationMismatch as error:
             if checks is not None:
                 label = error.table.replace('_', '-') if error.table in RECEIPT_TABLES else 'other'
                 checks.append({'id': f'preserve-{role}-{label}-{error.kind}', 'passed': False})
             raise
-    inventory = {bucket: sorted([row['source'] for row in manifest['objects'] if row['bucket'] == bucket], key=lambda row: row['key'])
-                 for bucket in ('INBOX', 'OUTBOX')}
-    require(digest(business_inventory(store)) == digest(inventory), 'EASYEMAIL_UPDATE_OBJECTS_NOT_PRESERVED')
-    read_business_objects(store, manifest['objects'])
-    require(digest(business_inventory(store)) == digest(inventory), 'EASYEMAIL_UPDATE_OBJECTS_NOT_PRESERVED')
+    prove_objects(store, manifest['objects'], additions)

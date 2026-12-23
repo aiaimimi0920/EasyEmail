@@ -122,7 +122,7 @@ class PreservationMismatch(DeploymentError):
         self.kind = kind
 
 
-def prove_preserved(before, path, exact=False):
+def prove_preserved(before, path, exact=False, *, verify_progress=None):
     database = open_snapshot(path)
     try:
         if exact:
@@ -140,7 +140,12 @@ def prove_preserved(before, path, exact=False):
                 raise PreservationMismatch(table, 'columns')
             after = row_hashes(database, table, entry['columns'])
             if Counter(entry['rows']) - Counter(after):
-                raise PreservationMismatch(table, 'rows')
+                if verify_progress is None:
+                    raise PreservationMismatch(table, 'rows')
+                # An upgrade may prove individual transitions. Still compare every other typed cell.
+                protected, expected = verify_progress(database, table, entry)
+                if not protected or Counter(expected) - Counter(row_hashes(database, table, protected)):
+                    raise PreservationMismatch(table, 'rows')
     except sqlite3.Error:
         raise DeploymentError('EASYEMAIL_SNAPSHOT_SQL_INVALID') from None
     finally:
