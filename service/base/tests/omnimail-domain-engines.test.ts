@@ -337,6 +337,18 @@ describe("OmniMail-inspired shared domain engines", () => {
     expect(blocked.html).toContain('data-ee-remote-src="https://cdn.example/unbalanced.png"');
   });
 
+  it("keeps dark newsletter copy readable despite isolated dark backgrounds or partial dark-mode rules", () => {
+    const copy = '<div style="color:#222"><p>Release checklist</p></div>';
+    const footer = '<footer style="background:#181818;color:white">Footer</footer>';
+    const partial = '<style>@media (prefers-color-scheme: dark) { .logo { display:none } }</style>';
+    for (const html of [copy + footer, partial + copy, partial + '<font color="#333333">Update</font>',
+      '<style>p {color:rgb(34,34,34)}</style><p>Update</p>' + footer]) {
+      const safe = sanitizeSafeMailHtml(html);
+      expect(detectMailReaderScheme(safe.html, safe.css)).toBe("document-light");
+    }
+    expect(detectMailReaderScheme('<div style="background:#181818;color:white">Night</div>')).toBe("adaptive-dark");
+  });
+
   it("auto-selects document-light for branded/light HTML emails, preserves font colors, and guards light surfaces in dark mode", () => {
     const googleCard = `
       <table width="100%" border="0" cellspacing="0" cellpadding="0">

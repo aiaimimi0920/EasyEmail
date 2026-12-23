@@ -56,11 +56,21 @@ export function extractCssColorToken(value: string): string {
 
 export function detectMailReaderScheme(rawHtml: string, sanitizedCss = ""): MailReaderThemeMode {
   if (!rawHtml.trim()) return "adaptive-dark";
-  if (sanitizedCss.includes('data-ee-reader-scheme="adaptive-dark"')) return "adaptive-dark";
-
   let hasLightBg = false;
   let hasDarkBg = false;
-  let hasDarkText = false;
+
+  // A dark footer or a dark-mode rule for a logo says nothing about the canvas
+  // behind hard-coded body text. Keep authored surfaces, but use light paper underneath.
+  for (const m of rawHtml.matchAll(/\b(?:text|color)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi)) {
+    const lum = parseCssColorLuminance(m[1] ?? m[2] ?? m[3] ?? "");
+    if (lum !== null && lum <= 0.45) return "document-light";
+  }
+  const combinedStyles = `${rawHtml}\n${sanitizedCss}`;
+  for (const m of combinedStyles.matchAll(/(?:^|[;{"'\s])color\s*:\s*([^;"'}<>]{1,80})/gi)) {
+    const lum = parseCssColorLuminance(extractCssColorToken(m[1] ?? ""));
+    if (lum !== null && lum <= 0.45) return "document-light";
+  }
+  if (sanitizedCss.includes('data-ee-reader-scheme="adaptive-dark"')) return "adaptive-dark";
 
   for (const m of rawHtml.matchAll(/\bbgcolor\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi)) {
     const lum = parseCssColorLuminance(m[1] ?? m[2] ?? m[3] ?? "");
@@ -70,12 +80,6 @@ export function detectMailReaderScheme(rawHtml: string, sanitizedCss = ""): Mail
     }
   }
 
-  for (const m of rawHtml.matchAll(/\b(?:text|color)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi)) {
-    const lum = parseCssColorLuminance(m[1] ?? m[2] ?? m[3] ?? "");
-    if (lum !== null && lum <= 0.45) hasDarkText = true;
-  }
-
-  const combinedStyles = `${rawHtml}\n${sanitizedCss}`;
   for (const m of combinedStyles.matchAll(/(?:^|[;{"'\s])background(?:-color)?\s*:\s*([^;"'}<>]{1,120})/gi)) {
     const lum = parseCssColorLuminance(extractCssColorToken(m[1] ?? ""));
     if (lum !== null) {
@@ -84,13 +88,7 @@ export function detectMailReaderScheme(rawHtml: string, sanitizedCss = ""): Mail
     }
   }
 
-  for (const m of combinedStyles.matchAll(/(?:^|[;{"'\s])color\s*:\s*([^;"'}<>]{1,80})/gi)) {
-    const lum = parseCssColorLuminance(extractCssColorToken(m[1] ?? ""));
-    if (lum !== null && lum <= 0.45) hasDarkText = true;
-  }
-
   if (hasLightBg) return "document-light";
-  if (hasDarkText && !hasDarkBg) return "document-light";
   if (hasDarkBg) return "adaptive-dark";
   if (/<\s*table\b/i.test(rawHtml)) return "document-light";
   if (/<\s*img\b(?![^>]*(?:width\s*=\s*["']?[01]["']?|data-ee-tracking-blocked))/i.test(rawHtml)) {
@@ -379,7 +377,9 @@ export function buildReaderBaseThemeCss(): string {
     ':where(.ee-mail-root > table, .ee-mail-root > div > table, .ee-mail-root > center > table, .ee-mail-root > table > tbody > tr > td:only-child > table, .ee-mail-root > table > tr > td:only-child > table, .ee-mail-root tr[align="center"] > td > table, .ee-mail-root td[align="center"] > table, .ee-mail-root div[align="center"] > table) { margin-left: auto; margin-right: auto; }',
     ':where(.ee-mail-root > div[style*="max-width"], .ee-mail-root > div[style*="width:"], .ee-mail-root > table > tbody > tr > td:only-child > div[style*="max-width"]) { margin-left: auto; margin-right: auto; }',
     ":where(.ee-mail-root img) { max-width: 100%; height: auto; }",
-    ":where(.ee-mail-root table) { max-width: 100%; }",
+    // Preserve intrinsic word widths in auto-layout columns, except for long URLs and code.
+    ":where(.ee-mail-root table) { max-width: 100%; word-break: normal; }",
+    ":where(.ee-mail-root table a, .ee-mail-root table code) { overflow-wrap: anywhere; }",
     ":where(.ee-mail-root pre, .ee-mail-root code) { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }",
     ":where(.ee-mail-root pre) { overflow-x: auto; padding: 10px 12px; border-radius: 6px; background: rgba(127,138,154,0.12); }",
     ":where(.ee-mail-root blockquote) { margin: 8px 0; padding-left: 12px; border-left: 3px solid rgba(127,138,154,0.45); }",

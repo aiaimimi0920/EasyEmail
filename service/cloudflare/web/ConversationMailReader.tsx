@@ -120,8 +120,8 @@ export function ConversationMailReader({
   );
 
   const readerScheme = useMemo<MailReaderThemeMode>(
-    () => (sanitized ? detectMailReaderScheme(html, sanitized.css) : "adaptive-dark"),
-    [html, sanitized],
+    () => (sanitized ? detectMailReaderScheme(sanitized.purified, sanitized.css) : "adaptive-dark"),
+    [sanitized],
   );
 
   const htmlSrcDoc = useMemo(() => {

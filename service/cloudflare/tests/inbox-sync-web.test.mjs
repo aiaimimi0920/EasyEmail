@@ -6,6 +6,15 @@ import { normalSyncFixture } from "./normal-sync-fixture.mjs";
 import { allocate, cfMail, providerFixture } from "./provider-fixture.mjs";
 
 const encoder = new TextEncoder();
+function workflowCard(width, cell) {
+  return `<table width="${width}" cellspacing="0"><tr><td>
+    <table width="100%"><tr><${cell} width="1%"><strong>Status</strong></${cell}>
+      <${cell} width="100%">Job</${cell}><${cell}>Annotations</${cell}></tr>
+      <tr><td>×</td><td>Validate / validate / validate</td><td>1</td></tr></table>
+    <a href="https://example.test/">https://example.test/${"x".repeat(100)}</a>
+  </td></tr></table>`;
+}
+
 function rfc822OtpMail(to, subject, text, messageId) {
   return encoder.encode(
     `From: Auth Service <no-reply@example.test>\r\n` +
@@ -53,6 +62,18 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
       ...cfMail(box.address, 2, "", nowIso),
       subject: "Truncated Html Snippet Mail",
       html: `${"<style>".concat("a{color:#222}".repeat(310))}</style><td class="alert alert-warning" style="font-family: 'Helvetica Neue', Arial, sans-serif; color: #333`,
+      attachments: [],
+    }, {
+      ...cfMail(box.address, 3, "Workflow results", nowIso),
+      subject: "Workflow results",
+      html: workflowCard(512, "th") + workflowCard(300, "td"),
+      attachments: [],
+    }, {
+      ...cfMail(box.address, 4, "Newsletter checklist", nowIso),
+      subject: "Newsletter checklist",
+      html: `<style>@media (prefers-color-scheme: dark) { .logo { display:none } }</style>
+        <div style="color:#222"><p>Check the launch date</p></div>
+        <div style="background:#181818;color:white">Footer</div>`,
       attachments: [],
     }]);
 
@@ -126,6 +147,21 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
       });
     });
 
+    const mailFrame = page.frameLocator('iframe[title="安全邮件正文"]');
+    await inbox.getByRole("button", { name: "Workflow results", exact: true }).click();
+    await mailFrame.getByText("Status", { exact: true }).first().waitFor();
+    const cards = await mailFrame.locator(".ee-mail-root > table").evaluateAll(tables => tables.map(table => {
+      const label = table.querySelector("strong");
+      return [table.offsetWidth, label.getClientRects().length];
+    }));
+    assert.deepEqual(cards, [[512, 1], [300, 1]], "Keep status labels on one line and wrap long links inside both cards");
+
+    await inbox.getByRole("button", { name: "Newsletter checklist", exact: true }).click();
+    await mailFrame.getByText("Check the launch date").waitFor();
+    assert.equal(await mailFrame.locator(".ee-mail-root").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(255, 255, 255)");
+    assert.equal(await mailFrame.locator("p").evaluate(el => getComputedStyle(el).color), "rgb(34, 34, 34)");
+    assert.equal(await mailFrame.getByText("Footer").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(24, 24, 24)");
+
     await platformRow.click();
     await inbox.getByTestId("mail-body").waitFor();
     // Redundant reading-pane OTP banner and low-frequency auxiliary toggles are removed
@@ -137,7 +173,6 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
     assert.equal(await auxToolbar.getByRole("button", { name: /纸张浅底/ }).count(), 0);
 
     // HTML remote images are loaded by default inside the sandboxed reader iframe, using document-light for branded tables
-    const mailFrame = page.frameLocator('iframe[title="安全邮件正文"]');
     await mailFrame.locator('img[src="https://cdn.example.test/logo.png"]').waitFor({ state: "attached" });
     assert.equal(await mailFrame.locator("html").getAttribute("data-ee-reader-scheme"), "document-light");
     const bodyTextColor = await mailFrame.locator("p").evaluate(el => getComputedStyle(el).color);
