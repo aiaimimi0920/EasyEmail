@@ -23,11 +23,28 @@ class UpdatePreservationTests(unittest.TestCase):
         self.backup = {'manifest': self.manifest, 'directory': self.root}
         self.store = MemoryStore()
 
-    def prove(self, name, email=None, platform=None):
+    def prove(self, name, email=None, platform=None, checks=None):
         def export(api, database, role, directory, **kwargs):
             self.assertEqual(kwargs, {'phase': 'postupdate'})
             return exported_sql(Path(directory) / (role + '.sql'), (email or self.email) if role == 'email' else (platform or self.platform))
-        prove_update_preserved(self.backup, None, self.store, configuration(), self.root / name, exporter=export)
+        prove_update_preserved(self.backup, None, self.store, configuration(), self.root / name, exporter=export, checks=checks)
+
+    def test_mismatches_fail_closed_with_only_bounded_schema_labels(self):
+        cases = [
+            (self.email.split('CREATE TABLE raw_mails')[0], None, 'email-raw-mails-table'),
+            (None, 'CREATE TABLE users(id TEXT);', 'platform-users-columns'),
+            (None, self.platform.replace('keep-hash', 'new-secret'), 'platform-users-rows'),
+        ]
+        for index, (email, platform, label) in enumerate(cases):
+            checks = []
+            with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED'):
+                self.prove('mismatch-' + str(index), email, platform, checks)
+            self.assertEqual(checks, [{'id': 'preserve-' + label, 'passed': False}])
+        self.manifest['databases']['platform']['witness']['tables']['private_tenant_identifier'] = {'columns': ['x'], 'rows': {}}
+        checks = []
+        with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED'):
+            self.prove('unknown-table', checks=checks)
+        self.assertEqual(checks, [{'id': 'preserve-platform-other-table', 'passed': False}])
 
     def test_only_native_db_version_metadata_can_change_and_new_columns_rows_are_allowed(self):
         email = self.email.replace("'v0.0.8',1", "'v0.0.9',2")

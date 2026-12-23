@@ -110,7 +110,7 @@ def repair_prewrite_update(request, directory):
         verify_settings(config, api, release, material.workers, before['domains'])
         require(managed_state(config, api) == before, 'EASYEMAIL_INSTANCE_CHANGED')
         checks.append({'id': 'unchanged-resources-verified', 'passed': True})
-        prove_update_preserved(backup, api, store, config, directory / 'postupdate')
+        prove_update_preserved(backup, api, store, config, directory / 'postupdate', checks=checks)
         checks.append({'id': 'data-preserved', 'passed': True})
         bind_extra_routing(config, api, extra_routing)
         verify_administrator(config, material, runtime)

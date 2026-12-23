@@ -115,6 +115,13 @@ def witness(path):
         database.close()
 
 
+class PreservationMismatch(DeploymentError):
+    def __init__(self, table, kind):
+        super().__init__('EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED')
+        self.table = table
+        self.kind = kind
+
+
 def prove_preserved(before, path, exact=False):
     database = open_snapshot(path)
     try:
@@ -126,11 +133,14 @@ def prove_preserved(before, path, exact=False):
                 'EASYEMAIL_DATABASE_ALLOCATOR_NOT_PRESERVED')
         tables = {row[0] for row in database.execute(f"SELECT name FROM sqlite_master WHERE type='table' AND {INTERNAL_FILTER}")}
         for table, entry in before['tables'].items():
-            require(table in tables, 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED')
+            if table not in tables:
+                raise PreservationMismatch(table, 'table')
             columns = {row[1] for row in database.execute('PRAGMA table_info(' + sql_name(table) + ')')}
-            require(set(entry['columns']) <= columns, 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED')
+            if not set(entry['columns']) <= columns:
+                raise PreservationMismatch(table, 'columns')
             after = row_hashes(database, table, entry['columns'])
-            require(not Counter(entry['rows']) - Counter(after), 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED')
+            if Counter(entry['rows']) - Counter(after):
+                raise PreservationMismatch(table, 'rows')
     except sqlite3.Error:
         raise DeploymentError('EASYEMAIL_SNAPSHOT_SQL_INVALID') from None
     finally:

@@ -3,7 +3,7 @@ import copy
 from pathlib import Path
 
 from boundary import digest, require
-from d1_snapshot import export_database, open_snapshot, prove_preserved, row_hashes
+from d1_snapshot import PreservationMismatch, export_database, open_snapshot, prove_preserved, row_hashes
 from object_snapshot import business_inventory, read_business_objects
 from snapshot_bundle import private_directory
 
@@ -19,7 +19,20 @@ PLATFORM_TRANSIENT_TABLES = (
 )
 
 
-def prove_update_preserved(backup, api, store, config, directory, *, exporter=export_database):
+# Do not expose arbitrary schema identifiers, values, hashes or counts in public receipts.
+RECEIPT_TABLES = frozenset('''
+    settings address raw_mails raw_mail_resources mail_delete_operations address_delete_operations
+    users sessions api_keys mailboxes messages outgoing_messages provider_health provider_sync_cursors
+    provider_overrides normal_accounts normal_inbox_state normal_inbox_batches normal_inbox_requests
+    normal_inbox_messages normal_inbox_search normal_message_state normal_server_folder_state
+    normal_server_folder_catalogs normal_server_folder_sync_requests normal_inbox_object_deletions
+    google_oauth_grants agent_inbox_automation agent_followups agent_inbox_state agent_inbox_requests
+    agent_inbox_batches agent_incoming_messages agent_google_oauth_grants send_jobs normal_send_jobs
+    agent_send_jobs board_tasks retention_runs mail_ai_result_cache d1_migrations
+'''.split())
+
+
+def prove_update_preserved(backup, api, store, config, directory, *, exporter=export_database, checks=None):
     directory = private_directory(directory)
     manifest, original = backup['manifest'], Path(backup['directory'])
     for role in ('email', 'platform'):
@@ -45,7 +58,13 @@ def prove_update_preserved(backup, api, store, config, directory, *, exporter=ex
                                                ' WHERE expires_at > ? AND revoked_at IS NULL', (cutoff,))
                 finally: database.close()
         current = exporter(api, config[role]['database']['id'], role, directory, phase='postupdate')
-        prove_preserved(before, current['path'])
+        try:
+            prove_preserved(before, current['path'])
+        except PreservationMismatch as error:
+            if checks is not None:
+                label = error.table.replace('_', '-') if error.table in RECEIPT_TABLES else 'other'
+                checks.append({'id': f'preserve-{role}-{label}-{error.kind}', 'passed': False})
+            raise
     inventory = {bucket: sorted([row['source'] for row in manifest['objects'] if row['bucket'] == bucket], key=lambda row: row['key'])
                  for bucket in ('INBOX', 'OUTBOX')}
     require(digest(business_inventory(store)) == digest(inventory), 'EASYEMAIL_UPDATE_OBJECTS_NOT_PRESERVED')
