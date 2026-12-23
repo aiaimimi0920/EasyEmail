@@ -1,6 +1,7 @@
 aiosmtpd==1.4.6
-pydantic-settings==2.13.1
-Twisted==25.5.0
+pydantic-settings==2.16.4
+Twisted==26.10.0
 httpx==0.28.1
-pyOpenSSL==26.0.0
-service-identity==24.2.0
+pyOpenSSL==26.5.1
+cryptography==51.0.1
+service-identity==26.1.0

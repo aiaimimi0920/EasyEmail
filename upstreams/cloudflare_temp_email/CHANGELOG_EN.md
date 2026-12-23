@@ -22,6 +22,7 @@
 
 ### Bug Fixes
 
+- fix: |Security| Update Vitest, HTML sanitization and build dependencies in the standalone frontend, plus Twisted, settings and TLS dependencies in the mail proxy. Stop logging raw IMAP traffic, SMTP credentials, addresses and message bodies, and keep backend error bodies out of SMTP replies
 - fix: |Dependencies| Align the email Worker and address authentication tests on Hono 4.13.26, including the 4.13.16 middleware security fixes; scope ws, cross-spawn and minimatch updates to test and lint tooling
 - fix: |Sending| Decode base64 HTTP attachments into binary content before the native binding and reject invalid encodings before dispatch; prevent literal base64 delivery without weakening download digest checks
 - fix: |Receive| Reject database storage failures and stop forwarding/auto-reply instead of reporting success; use EmailMessage consistently in test and production auto-reply

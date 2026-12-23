@@ -14,8 +14,7 @@ from imap_http_client import BackendClient
 from imap_mailbox import SimpleMailbox
 
 _logger = logging.getLogger(__name__)
-_logger.setLevel(logging.DEBUG)
-logging.basicConfig(level=logging.DEBUG)
+_logger.setLevel(logging.INFO)
 
 
 class SimpleIMAPServer(imap4.IMAP4Server):
@@ -27,26 +26,6 @@ class SimpleIMAPServer(imap4.IMAP4Server):
         imap4.IMAP4Server.__init__(
             self, chal=chal, contextFactory=context_factory
         )
-
-    def lineReceived(self, line):
-        _logger.debug("C: %s", line)
-        return imap4.IMAP4Server.lineReceived(self, line)
-
-    def sendLine(self, line):
-        _logger.debug("S: %s", line)
-        return imap4.IMAP4Server.sendLine(self, line)
-
-    def connectionMade(self):
-        """Wrap transport to log raw data sent to client."""
-        imap4.IMAP4Server.connectionMade(self)
-        real_write_seq = self.transport.writeSequence
-        def logging_write_seq(data):
-            joined = b''.join(data)
-            for line in joined.split(b'\r\n'):
-                if line:
-                    _logger.debug("S-RAW: %s", line[:300])
-            return real_write_seq(data)
-        self.transport.writeSequence = logging_write_seq
 
     def _cbSelectWork(self, mbox, cmdName, tag):
         """Override to add UIDNEXT in SELECT response (RFC 3501)."""

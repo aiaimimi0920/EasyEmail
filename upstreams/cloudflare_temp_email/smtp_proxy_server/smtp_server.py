@@ -28,17 +28,14 @@ class CustomSMTPHandler:
     def authenticator(self, server, session, envelope, mechanism, auth_data):
         fail_nothandled = AuthResult(success=False, handled=False)
         if mechanism not in ("LOGIN", "PLAIN"):
-            _logger.warning(f"Unsupported mechanism {mechanism}")
+            _logger.warning("Unsupported authentication mechanism")
             return fail_nothandled
         if not isinstance(auth_data, LoginPassword):
-            _logger.warning(f"Invalid auth data {auth_data}")
+            _logger.warning("Invalid auth data")
             return fail_nothandled
         return AuthResult(success=True, auth_data=auth_data)
 
     async def handle_DATA(self, server: SMTP, session: Session, envelope: Envelope) -> str:
-        _logger.info(
-            f"handle_DATA from {envelope.mail_from} to {envelope.rcpt_tos}"
-        )
         if not isinstance(session.auth_data, LoginPassword):
             return '530 Authentication required'
         if len(envelope.rcpt_tos) != 1:
@@ -98,7 +95,6 @@ class CustomSMTPHandler:
         )).split(","):
             tmp_to_name, tmp_to_mail = email.utils.parseaddr(to)
             to_mail_map[tmp_to_mail] = tmp_to_name
-        _logger.info(f"Parsed mail from {from_name} to {to_mail_map}")
         # Send mail
         send_body = {
             "token": session.auth_data.password.decode(),
@@ -111,7 +107,6 @@ class CustomSMTPHandler:
             "is_html": body["type"] == "text/html",
             "content": body["value"],
         }
-        _logger.info(f"Send mail {dict(send_body, token='***')}")
         try:
             res = httpx.post(
                 f"{settings.proxy_url}/external/api/send_mail",
@@ -120,13 +115,10 @@ class CustomSMTPHandler:
                 }
             )
             if res.status_code != 200:
-                _logger.error(
-                    "Failed to send mail "
-                    f"code=[{res.status_code}] text=[{res.text}]"
-                )
-                return f'500 Internal server error code=[{res.status_code}] text=[{res.text}]'
-        except Exception as e:
-            _logger.error(e)
+                _logger.error("Failed to send mail code=[%s]", res.status_code)
+                return f'500 Internal server error code=[{res.status_code}]'
+        except (httpx.HTTPError, httpx.InvalidURL) as e:
+            _logger.error("Failed to send mail: %s", type(e).__name__)
             return '500 Internal server error'
 
         return '250 OK'
