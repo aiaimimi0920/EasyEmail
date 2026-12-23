@@ -29,7 +29,7 @@ def prewrite_update_request(error_code='EASYEMAIL_SOURCE_DATABASE_CHANGED'):
 class PrewriteUpdateRepairTests(unittest.TestCase):
     def test_contract_accepts_prewrite_and_result_invalid_errors_and_rejects_wrong_error(self):
         for code in ('EASYEMAIL_SOURCE_DATABASE_CHANGED', 'EASYEMAIL_SOURCE_OBJECTS_CHANGED',
-                     'EASYEMAIL_BUILD_FAILED', 'EASYEMAIL_SNAPSHOT_TOO_LARGE',
+                     'EASYEMAIL_BUILD_FAILED', 'EASYEMAIL_SNAPSHOT_TOO_LARGE', 'EASYEMAIL_SNAPSHOT_SQL_INVALID',
                      'SBA_RESULT_INVALID', 'EASYEMAIL_DATABASE_ROWS_NOT_PRESERVED'):
             value = prewrite_update_request(code)
             with patch('contract.subprocess.check_output', side_effect=ContractTests().git):
@@ -67,6 +67,7 @@ class PrewriteUpdateRepairTests(unittest.TestCase):
                 if failure == 'publish-' + role: raise DeploymentError('EASYEMAIL_SYNTHETIC_FAILURE')
         def backup(*args, **kwargs):
             events.append('backup')
+            if failure == 'backup': raise DeploymentError('EASYEMAIL_SNAPSHOT_SQL_INVALID')
             self.assertEqual(kwargs.get('attempts'), 4)
             self.assertEqual(args[2]['applicationVersion'], active_version)
             self.assertEqual(args[2]['sourceSha'], active_sha)
@@ -120,6 +121,21 @@ class PrewriteUpdateRepairTests(unittest.TestCase):
         self.assertEqual(result['status'], 'failed')
         self.assertEqual(result['errorCode'], 'EASYEMAIL_PARENT_BACKUP_MISSING')
         self.assertNotIn('backup', events)
+
+    def test_invalid_sql_repair_requires_old_live_release_no_parent_backup_and_new_proof(self):
+        code = 'EASYEMAIL_SNAPSHOT_SQL_INVALID'
+        for args in [dict(parent_backup=True), dict(active_version='1.0.17', active_sha='d' * 40)]:
+            result, events = self.run_repair(error_code=code, **args)
+            self.assertEqual(result['status'], 'failed')
+            self.assertNotIn('backup', events)
+            self.assertNotIn('migrations', events)
+        result, events = self.run_repair(error_code=code, failure='backup')
+        self.assertEqual(result['errorCode'], code)
+        self.assertEqual(events.count('backup'), 1)
+        self.assertNotIn('migrations', events)
+        result, events = self.run_repair(error_code=code)
+        self.assertEqual(result['status'], 'succeeded')
+        self.assertLess(events.index('backup'), events.index('migrations'))
 
     def test_post_backup_failure_returns_unknown_without_replay(self):
         for stage in ('migrations', 'publish-email', 'prove_update_preserved', 'verify_administrator'):

@@ -90,6 +90,22 @@ class D1SnapshotTests(unittest.TestCase):
             with self.subTest(sql=sql), self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_SNAPSHOT_SQL_INVALID'):
                 open_snapshot(self.sql(str(index) + '.sql', sql))
 
+    def test_large_native_dump_retains_transaction_and_multiline_values_across_blocks(self):
+        payload = '多行;\r\n' * 110000 + '📬'
+        path = self.root / 'multi.sql'
+        path.write_text("BEGIN;\nCREATE TABLE mail(body);\nINSERT INTO mail VALUES('" + payload + "');\nCOMMIT;\n",
+                        encoding='utf8', newline='')
+        db = open_snapshot(path)
+        try: self.assertTrue(db.execute('SELECT body FROM mail').fetchone() == (payload,))
+        finally: db.close()
+
+    def test_invalid_native_export_reports_role_and_safe_category_without_sql(self):
+        opener = ExportOpener([export_response('complete'), Binary(b"CREATE TABLE mail(body); INSERT INTO mail VALUES('private'\x00);")])
+        api, _ = self.client(opener)
+        with self.assertRaises(DeploymentError) as caught:
+            export_database(api, '11111111-1111-1111-1111-111111111111', 'platform', self.root)
+        self.assertEqual(caught.exception.code, 'EASYEMAIL_PLATFORM_SQL_NUL')
+
     def test_foreign_key_corruption_is_rejected_before_preservation_can_pass(self):
         file = self.sql('corrupt.sql', 'CREATE TABLE parent(id PRIMARY KEY); CREATE TABLE child(id REFERENCES parent(id)); INSERT INTO child VALUES(1);')
         with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_SNAPSHOT_INTEGRITY_FAILED'): witness(file)

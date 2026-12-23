@@ -5,6 +5,8 @@
 
 ## 当前入口与边界
 
+1.0.74 将 D1 离线 SQL 回放改为按完整语句分块，保持显式事务、原始换行与完整性检查。原生导出错误仅回传库角色及固定错误类别。业务对象备份与发布后核验最多并行 8 个 GET，写入仍串行。`EASYEMAIL_SNAPSHOT_SQL_INVALID` 仅可走独立的写前修复：双端必须仍为一致的旧版且无父任务备份，重新生成、持久化并独立回读验证备份后才允许迁移和发布；不跳过任何失败语句。
+
 1.0.73 优化普通邮箱聚合查询：从已授权账号和当前邮件批次范围读取邮件，再按 ID 关联同步回执，避免历史空回执放大查询量；会话按窄行排序分页后再读取摘要。首屏成功后再自动同步，合并短时间内的多源刷新，区分加载失败与空列表并支持重试。构建时预加载入口的静态模块，不提前加载其他工作区。无新增 D1 迁移、权限或部署配置变更。
 
 1.0.72 升级 SBA 备份打包与分片传输以支持多外部邮箱真实容量，并开放 `EASYEMAIL_SNAPSHOT_TOO_LARGE` 的写前修复恢复：原 `easyemail-snapshot-v1` 将全实例 R2 业务对象总量限制在 `128 MiB`（与单外部邮箱上限 `128 MiB` 冲突）、单 D1 SQL 限制在 `64 MiB` 且未压缩单对象上传；现新增 `snapshot_parts.py` 与 `easyemail-snapshot-v2` 压缩分片格式——小快照继续使用原单文件 `v1`，大快照自动改用 `ZIP_DEFLATED` 压缩并按每片 `<= 32 MiB` 切分后以独立上下文绑定（`sha256(id + ":part:" + index)`）AES-256-GCM 逐片加密上传至 `OUTBOX/_easyemail-sba/backups/<id>.part-NNNN.eesba`、最后写入带 `task` 元数据的加密描述符 `<id>.eesba`，并逐片独立回读解密重组核验全部 D1 witness 与 R2 链接（`preview_repair_state.py` 同步支持 `v1`/`v2` 回读，完全兼容既有 `object-control.mjs` 与 Cloudflare 单请求体上限）；同步将总对象上限提升至 `1 GiB`（最多 50,000 对象）、`MAX_SQL` 提升至 `256 MiB`（单表最多 500,000 行）并严防压缩炸弹（流式逐字节核验解压长度）；将写前零变更中止码 `EASYEMAIL_SNAPSHOT_TOO_LARGE` 加入 `complete-prewrite-update` 修复允许名单（继续严格核验原运行版本与无父任务备份写入）。无新增 D1 迁移或运行时配置变更。

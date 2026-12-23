@@ -4,7 +4,7 @@ import time
 
 from boundary import DeploymentError, digest, require
 from d1_snapshot import export_database, prove_preserved
-from object_snapshot import PRIVATE_PREFIX, business_inventory
+from object_snapshot import PRIVATE_PREFIX, business_inventory, read_business_objects
 from snapshot_bundle import MAX_OBJECT_BYTES, crypto_file, file_digest, private_directory, seal_backup, open_backup, open_zip_backup
 from snapshot_links import rebind_outbox
 from snapshot_parts import MAX_PART_PLAIN, persist_and_readback_chunked
@@ -21,12 +21,8 @@ def _sample_consistent_state(api, store, config, directory, exporter, attempt, a
     data = private_directory(directory / ('data' + suffix))
     inventory = business_inventory(store)
     require(sum(row['size'] for rows in inventory.values() for row in rows) <= MAX_OBJECT_BYTES, 'EASYEMAIL_SNAPSHOT_TOO_LARGE')
-    objects = []
-    for bucket, rows in inventory.items():
-        for row in rows:
-            path = data / (str(len(objects)) + '.object')
-            checksum = store.get(bucket, row, path)
-            objects.append({'bucket': bucket, 'source': row, 'path': path, 'sha256': checksum})
+    sources = [{'bucket': bucket, 'source': row} for bucket, rows in inventory.items() for row in rows]
+    objects = read_business_objects(store, sources, data)
     if align:
         _align_quiet_window(clock, pause, force_next_minute=attempt > 0)
     databases = {role: exporter(api, config[role]['database']['id'], role, data, phase='backup' + suffix)

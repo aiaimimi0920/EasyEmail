@@ -4,7 +4,7 @@ from pathlib import Path
 
 from boundary import digest, require
 from d1_snapshot import export_database, open_snapshot, prove_preserved, row_hashes
-from object_snapshot import business_inventory
+from object_snapshot import business_inventory, read_business_objects
 from snapshot_bundle import private_directory
 
 
@@ -49,6 +49,5 @@ def prove_update_preserved(backup, api, store, config, directory, *, exporter=ex
     inventory = {bucket: sorted([row['source'] for row in manifest['objects'] if row['bucket'] == bucket], key=lambda row: row['key'])
                  for bucket in ('INBOX', 'OUTBOX')}
     require(digest(business_inventory(store)) == digest(inventory), 'EASYEMAIL_UPDATE_OBJECTS_NOT_PRESERVED')
-    for row in manifest['objects']:
-        require(store.get(row['bucket'], row['source']) == row['sha256'], 'EASYEMAIL_UPDATE_OBJECTS_NOT_PRESERVED')
+    read_business_objects(store, manifest['objects'])
     require(digest(business_inventory(store)) == digest(inventory), 'EASYEMAIL_UPDATE_OBJECTS_NOT_PRESERVED')

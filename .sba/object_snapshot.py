@@ -6,6 +6,7 @@ import os
 import urllib.error
 import urllib.request
 from contextlib import nullcontext
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -127,6 +128,25 @@ class ObjectStore:
             raise
         except (OSError, ValueError, UnicodeError, urllib.error.URLError):
             raise DeploymentError('EASYEMAIL_OBJECT_WRITE_UNCONFIRMED') from None
+
+
+def read_business_objects(store, objects, directory=None):
+    """Overlap independent GETs only. Keep deterministic paths, order and a bounded queue."""
+    def read(index):
+        item = objects[index]
+        if directory is None:
+            require(store.get(item['bucket'], item['source']) == item['sha256'], 'EASYEMAIL_UPDATE_OBJECTS_NOT_PRESERVED')
+            return
+        path = directory / f'{index}.object'
+        return {**item, 'path': path, 'sha256': store.get(item['bucket'], item['source'], path)}
+
+    results = []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for start in range(0, len(objects), 32):
+            batch = pool.map(read, range(start, min(start + 32, len(objects))))
+            for row in batch:
+                if row is not None: results.append(row)
+    return results
 
 
 def business_inventory(store):

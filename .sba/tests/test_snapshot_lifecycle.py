@@ -2,6 +2,7 @@ import copy
 import os
 import sys
 import tempfile
+import threading
 import unittest
 import zipfile
 from pathlib import Path
@@ -42,6 +43,24 @@ class SnapshotLifecycleTests(unittest.TestCase):
         self.assertEqual({bucket: {key: body for key, (_, body) in target.rows[bucket].items()} for bucket in target.rows},
                          {bucket: {key: body for key, (_, body) in self.source.rows[bucket].items() if not (bucket == 'OUTBOX' and key.startswith('_easyemail-sba/'))} for bucket in target.rows})
         self.assertTrue(restored['platformSql'].is_file())
+
+    def test_concurrent_reads_keep_manifest_order_and_never_publish_a_failed_read(self):
+        exporter = exporter_fixture(self.source)
+        original = self.source.get
+        barrier = threading.Barrier(2, timeout=4)
+        def get(bucket, row, path=None):
+            if path is not None and path.suffix == '.object': barrier.wait()
+            return original(bucket, row, path)
+        self.source.get = get
+        result = self.capture(exporter=exporter)
+        self.assertEqual([row['bucket'] for row in result['manifest']['objects']], ['INBOX', 'OUTBOX'])
+        def failed(bucket, row, path=None):
+            if bucket == 'INBOX': raise DeploymentError('EASYEMAIL_OBJECT_CHANGED')
+            return original(bucket, row, path)
+        self.source.get = failed
+        with self.assertRaisesRegex(DeploymentError, 'EASYEMAIL_OBJECT_CHANGED'):
+            self.capture('broken', exporter=exporter)
+        self.assertEqual(len(self.source.writes), 1)
 
     def test_detected_database_drift_blocks_persistent_backup_without_overwriting_source(self):
         original = exporter_fixture(self.source)

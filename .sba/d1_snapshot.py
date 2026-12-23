@@ -22,10 +22,32 @@ def sql_name(value):
     return '"' + value + '"'
 
 
+def execute_dump(database, path):
+    # D1 writes one or more statements per line. Only SQLite can decide whether a
+    # newline ends a quoted mail body, a trigger, or a complete SQL statement.
+    with path.open('r', encoding='utf8', newline='') as source:
+        pending = ''
+        target = 512 * 1024
+        while lines := source.readlines(target):
+            pending += ''.join(lines)
+            if '\x00' in pending: raise ValueError('NUL')
+            if sqlite3.complete_statement(pending):
+                database.executescript(pending)
+                pending = ''
+                target = 512 * 1024
+            else:
+                target *= 2
+        if pending: database.executescript(pending)
+
+
 def open_snapshot(path):
-    raw = Path(path).read_bytes()
-    require(0 < len(raw) <= MAX_SQL and not raw.startswith(b'\xef\xbb\xbf'), 'EASYEMAIL_SNAPSHOT_SQL_INVALID')
-    database = sqlite3.connect(':memory:')
+    path = Path(path)
+    require(0 < path.stat().st_size <= MAX_SQL, 'EASYEMAIL_SNAPSHOT_SQL_INVALID')
+    with path.open('rb') as source:
+        require(source.read(3) != b'\xef\xbb\xbf', 'EASYEMAIL_SNAPSHOT_SQL_INVALID')
+    # Python 3.12 legacy transaction control commits before each executescript.
+    # Native autocommit preserves explicit BEGIN/COMMIT across read blocks.
+    database = sqlite3.connect(':memory:', autocommit=True)
     database.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_SQL)
     def authorize(operation, first, second, *_):
         if operation in (sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH): return sqlite3.SQLITE_DENY
@@ -41,7 +63,7 @@ def open_snapshot(path):
         return int(steps > 1000000)
     database.set_progress_handler(bounded, 1000)
     try:
-        database.executescript(raw.decode('utf8'))
+        execute_dump(database, path)
         require(database.execute('PRAGMA foreign_key_check').fetchall() == []
                 and database.execute('PRAGMA quick_check').fetchall() == [('ok',)], 'EASYEMAIL_SNAPSHOT_INTEGRITY_FAILED')
         return database
@@ -133,6 +155,23 @@ def live_sequences(api, database):
     return {row['name']: row['seq'] for row in rows}
 
 
+def export_witness(path, role):
+    try:
+        return witness(path)
+    except DeploymentError as error:
+        if error.code != 'EASYEMAIL_SNAPSHOT_SQL_INVALID': raise
+        # Return a fixed category only; SQLite messages can contain private mail or SQL.
+        cause = error.__context__
+        category = 'INVALID'
+        if isinstance(cause, UnicodeDecodeError): category = 'UTF8'
+        elif isinstance(cause, ValueError) and cause.args == ('NUL',): category = 'NUL'
+        elif isinstance(cause, MemoryError): category = 'MEMORY'
+        elif isinstance(cause, sqlite3.Error):
+            category = getattr(cause, 'sqlite_errorname', 'DECODE')
+            if not re.fullmatch(r'[A-Z_0-9]{1,32}', category): category = 'INVALID'
+        raise DeploymentError(f'EASYEMAIL_{role.upper()}_SQL_{category}') from None
+
+
 def export_database(api, database, role, directory, pause=time.sleep, *, phase='backup'):
     require(re.fullmatch(r'(?:backup|postupdate|sourcecheck|sourcefinal|repaircheck|repairready)(?:-[1-9])?', str(phase))
             and role in ('email', 'platform')
@@ -168,7 +207,7 @@ def export_database(api, database, role, directory, pause=time.sleep, *, phase='
                             size += len(block); require(size <= MAX_SQL, 'EASYEMAIL_SNAPSHOT_TOO_LARGE')
                             hashed.update(block); output.write(block)
                         output.flush(); os.fsync(output.fileno())
-                measured = witness(path)
+                measured = export_witness(path, role)
                 require(measured['sequences'] == allocators == live_sequences(api, database), 'EASYEMAIL_SNAPSHOT_ALLOCATOR_NOT_EXPORTED')
                 return {'path': path, 'sha256': hashed.hexdigest(), 'bytes': size, 'witness': measured,
                         'bookmark': value.get('at_bookmark', bookmark)}
