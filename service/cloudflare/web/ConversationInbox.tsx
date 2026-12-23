@@ -203,8 +203,8 @@ export function ConversationInbox({
   }, [list.page, activeAgent, debouncedQuery]);
 
   useEffect(() => {
-    if (!list.pending && !list.error) onCountChange(items.length);
-  }, [items.length, list.pending, list.error, onCountChange]);
+    if (list.page && !list.pending && !list.error) onCountChange(items.length);
+  }, [items.length, list.page, list.pending, list.error, onCountChange]);
 
   useEffect(() => {
     setSelected(previous => {
@@ -300,7 +300,10 @@ export function ConversationInbox({
       <section className="conv-list-col" data-testid="message-list-pane" aria-label="会话列表">
         {list.error && (
           <div className="conv-list-alert">
-            <Notice role="alert" tone="danger">{list.error}</Notice>
+            <Notice role="alert" tone="danger">
+              {list.error}
+              <Button type="button" variant="quiet" compact onClick={onRefresh}>重试加载</Button>
+            </Notice>
           </div>
         )}
 
@@ -321,7 +324,8 @@ export function ConversationInbox({
           })}
         </ul>
 
-        {!list.pending && catalogReady && items.length === 0 && (
+        {list.pending && !list.page && <div className="conv-list-empty" role="status">正在加载会话…</div>}
+        {!list.pending && !list.error && catalogReady && items.length === 0 && (
           <div className="conv-list-empty">
             {unreadyFilteredAccount ? (
               <>

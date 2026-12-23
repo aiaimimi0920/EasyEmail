@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { copyFile, mkdir, rm } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,8 +20,9 @@ export async function buildApplication(output) {
     sourcemap: true,
     logLevel: "info",
   });
-  await build({
+  const { metafile } = await build({
     entryPoints: { app: path.join(root, "web/app.tsx") },
+    metafile: true,
     outdir: path.join(output, "web/assets"),
     splitting: true,
     chunkNames: "chunk-[hash]",
@@ -35,7 +36,15 @@ export async function buildApplication(output) {
     define: { "process.env.NODE_ENV": '"production"' },
     logLevel: "info",
   });
-  await copyFile(path.join(root, "web/index.html"), path.join(output, "web/index.html"));
+  // Discover static dependencies alongside app.js, without fetching lazy workspaces.
+  const entry = Object.values(metafile.outputs).find(asset =>
+    asset.entryPoint && path.resolve(asset.entryPoint) === path.join(root, "web/app.tsx"));
+  if (!entry) throw new Error("Missing web/app.tsx in build metadata");
+  const chunks = new Set(entry.imports.filter(dep => !dep.external && dep.kind === "import-statement")
+    .map(dep => path.basename(dep.path)));
+  const links = [...chunks].map(file => `<link rel="modulepreload" href="/assets/${file}" />`).join("\n    ");
+  const html = await readFile(path.join(root, "web/index.html"), "utf8");
+  await writeFile(path.join(output, "web/index.html"), html.replace("</head>", `  ${links}\n  </head>`));
 }
 
 if (path.resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {

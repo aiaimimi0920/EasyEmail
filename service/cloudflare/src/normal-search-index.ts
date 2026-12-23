@@ -4,8 +4,8 @@ import type { NormalMimeContent } from "./normal-mime-content";
 import { normalContent } from "./normal-inbox-objects";
 import type { NormalStoredMessage } from "./normal-inbox-access";
 import { identityCredentialFence } from "./identity";
-import { normalSearchContexts, normalSearchJoin, normalSearchVisible, type NormalSearchContext, type NormalSearchScope } from "./normal-search-context";
-export { normalSearchContexts, normalSearchJoin, normalSearchVisible, normalSearchSourceColumns, type NormalSearchContext } from "./normal-search-context";
+import { normalSearchContexts, normalSearchFrom, normalSearchJoin, normalSearchVisible, type NormalSearchContext, type NormalSearchScope } from "./normal-search-context";
+export { normalSearchContexts, normalSearchFrom, normalSearchJoin, normalSearchVisible, normalSearchSourceColumns, type NormalSearchContext } from "./normal-search-context";
 export function normalProjection(env: Env, id: string, digest: string, content: NormalMimeContent, fence: string, values: (string | number)[]) {
   return env.DB.prepare(`INSERT INTO normal_inbox_search(message_id,content_sha256,sender,recipient,subject,text_body,html_body)
     SELECT ?,?,?,?,?,?,? WHERE ${fence} ON CONFLICT(message_id) DO UPDATE SET content_sha256=excluded.content_sha256,
@@ -18,7 +18,7 @@ export async function assertNormalSearchCurrent(env: Env, identity: Identity, co
 }
 export async function ensureNormalSearch(env: Env, identity: Identity, contexts: NormalSearchContext[], accountId = "", scope: NormalSearchScope = "all") {
   if (!contexts.length) return;
-  const sql = `SELECT m.* FROM normal_inbox_messages m ${normalSearchJoin(contexts)}
+  const sql = `SELECT m.* FROM ${normalSearchFrom(contexts)}
     LEFT JOIN normal_inbox_search p ON p.message_id=m.id AND p.content_sha256=m.content_sha256
     WHERE ${normalSearchVisible} AND p.message_id IS NULL ORDER BY m.id LIMIT 6`;
   const bindings = [JSON.stringify(contexts), identity.userId];

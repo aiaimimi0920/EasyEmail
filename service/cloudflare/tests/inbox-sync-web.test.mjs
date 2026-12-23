@@ -64,6 +64,13 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
     page.setDefaultTimeout(15000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
+    let listReads = 0;
+    let syncCalls = 0;
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (path === "/api/v1/conversations") listReads++;
+      if (path.endsWith("/sync")) syncCalls++;
+    });
 
     await page.goto(t.h.baseUrl.href);
     await page.getByLabel("用户名", { exact: true }).fill(t.alice.username);
@@ -77,6 +84,8 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
     const platformRow = inbox.getByRole("button", { name: "Platform Login Code", exact: true });
     await imapRow.waitFor();
     await platformRow.waitFor();
+    assert.equal(syncCalls, 2);
+    assert.equal(listReads, 2, "Both sources should share a single post-sync refresh");
     assert.ok((await imapRow.textContent()).includes("639482"), "External IMAP row must render OTP pill 639482");
     assert.ok((await imapRow.textContent()).includes("vmjcv666@example.test"));
     assert.ok((await platformRow.textContent()).includes("518204"), "Platform mailbox row must render OTP pill 518204");
@@ -242,6 +251,30 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
     await inbox.getByRole("button", { name: "前往账户认证", exact: true }).click();
     await page.getByRole("region", { name: "账户", exact: true }).waitFor();
 
+    // A broken list must not be mistaken for an empty inbox or trigger a sync storm.
+    await page.route("**/api/v1/conversations?*", route => route.fulfill({
+      status: 500, json: { error: { code: "internal_error" } },
+    }), { times: 1 });
+    const previousSyncs = syncCalls;
+    await page.reload();
+    await inbox.getByRole("alert").filter({ hasText: "服务暂时无法处理请求" }).waitFor();
+    await switcherReady(page);
+    assert.equal(syncCalls, previousSyncs);
+    assert.equal(await inbox.getByText("暂无会话", { exact: true }).count(), 0);
+    const beforeRetry = listReads;
+    await page.route("**/api/v1/*/*/sync", route => route.fulfill({
+      status: 500, json: { error: { code: "internal_error" } },
+    }));
+    const resumed = Promise.all(["normal-accounts", "mailboxes"].map(source =>
+      page.waitForResponse(response => response.url().includes(`/${source}/`) && response.url().endsWith("/sync"))));
+    await inbox.getByRole("button", { name: "重试加载", exact: true }).click();
+    await resumed;
+    await secondRow.waitFor();
+    await page.getByText("同步失败，当前显示缓存邮件", { exact: true }).waitFor();
+    await page.waitForFunction(() => document.querySelector('[aria-label="刷新会话"]')?.disabled === false);
+    assert.equal(syncCalls, previousSyncs + 2);
+    assert.equal(listReads, beforeRetry + 1, "Failed automatic sync must not reload the list again");
+
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
@@ -249,3 +282,10 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
     await pf.close();
   }
 });
+
+async function switcherReady(page) {
+  const toggle = page.getByRole("button", { name: "切换邮箱或 Agent", exact: true });
+  await toggle.click();
+  await page.getByRole("listbox").locator(".topbar-pop-item", { hasText: "pending@example.test" }).waitFor();
+  await toggle.click();
+}

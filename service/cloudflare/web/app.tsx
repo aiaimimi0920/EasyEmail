@@ -72,6 +72,12 @@ function App() {
   const [inboxFilter, setInboxFilter] = useState<InboxScopeFilter>({ kind: "all" });
   const [inboxQuery, setInboxQuery] = useState("");
   const [inboxCount, setInboxCount] = useState(0);
+  const [loadedInboxOwner, setLoadedInboxOwner] = useState<string>();
+  const inboxReady = !!user && loadedInboxOwner === user.id;
+  const handleInboxLoaded = useCallback((count: number) => {
+    setInboxCount(count);
+    setLoadedInboxOwner(user?.id);
+  }, [user?.id]);
   const [inboxRevision, setInboxRevision] = useState(0);
 
   const [taskAgentFilter, setTaskAgentFilter] = useState("all");
@@ -103,7 +109,7 @@ function App() {
   const inboxSync = useInboxSync({
     userId: user?.id,
     visible: view === "inbox",
-    catalogReady: sidebar.catalogReady,
+    catalogReady: sidebar.catalogReady && inboxReady,
     filter: inboxFilter,
     mailboxes: sidebar.mailboxes,
     accounts: sidebar.accounts,
@@ -179,6 +185,7 @@ function App() {
     setView("inbox");
     setSettingsTab("ai");
     setInboxFilter({ kind: "all" });
+    setLoadedInboxOwner(undefined);
     setInboxQuery("");
     setTaskAgentFilter("all");
     setTaskQuery("");
@@ -236,7 +243,7 @@ function App() {
       onOpenCreate={() => sidebar.setCreateOpen(true)}
       onOpenBindMail={() => setQuickMailBindOpen(true)}
       onOpenBindAgent={() => setAgentBindModal({ open: true, editing: null })}
-      onRefresh={() => void inboxSync.syncNow({ manual: true })}
+      onRefresh={() => inboxReady ? void inboxSync.syncNow({ manual: true }) : refreshInbox()}
       syncing={inboxSync.syncing}
       onCopied={address => pushToast(`已复制 ${address}`, "success")}
     />
@@ -306,7 +313,7 @@ function App() {
               accounts={sidebar.accounts}
               agents={agents}
               sendSources={sendSources}
-              onCountChange={setInboxCount}
+              onCountChange={handleInboxLoaded}
               onRefresh={refreshInbox}
               onSync={() => void inboxSync.syncNow({ manual: true })}
               syncing={inboxSync.syncing}

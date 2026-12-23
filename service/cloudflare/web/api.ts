@@ -46,6 +46,7 @@ export async function verifyLogin(user: User) {
 }
 
 const ERRORS: Record<string, string> = {
+  internal_error: "服务暂时无法处理请求",
   invalid_mailbox_recovery_request: '邮箱地址、供应商或访问凭据格式无效',
   mailbox_recovery_unavailable: '此供应商、域名或上游版本不支持有效凭据恢复',
   mailbox_proof_invalid: '上游返回的邮箱身份、地址或期限不匹配，未保存凭据',

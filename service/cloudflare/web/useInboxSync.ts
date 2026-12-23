@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorMessage, type Mailbox } from "./api";
 import type { InboxScopeFilter } from "./InboxTopTools";
 import { mailboxExpired } from "./mailbox-expiry";
+import { sessionRetired } from "./session-transport";
 import type { NormalSyncRequest } from "./normal-inbox";
 import type { NormalAccount } from "./normal-accounts";
 
@@ -63,7 +64,7 @@ export function useInboxSync({
     lastSyncAtRef.current = 0;
   }, [userId]);
 
-  const syncAccount = useCallback(async (acc: NormalAccount, extraBatch = false): Promise<{ inserted: number; failure?: SyncFailure }> => {
+  const syncAccount = useCallback(async (acc: NormalAccount, changed: () => void, extraBatch = false): Promise<{ inserted: number; failure?: SyncFailure }> => {
     let total = 0;
     const maxBatches = extraBatch ? 2 : 1;
     for (let step = 0; step < maxBatches; step++) {
@@ -78,7 +79,7 @@ export function useInboxSync({
         if (req.state === "committed") {
           const stored = req.result?.stored ?? 0;
           total += stored;
-          if (stored > 0) latestRef.current.onSynced();
+          if (stored > 0 || req.result?.reset) changed();
           if (req.result?.complete || stored < 3) break;
           continue;
         }
@@ -100,14 +101,13 @@ export function useInboxSync({
     try {
       const res = await api<{ sync?: { inserted?: number } }>(`/mailboxes/${box.id}/sync`, "POST", {});
       const inserted = res.sync?.inserted ?? 0;
-      if (inserted > 0) latestRef.current.onSynced();
       return { inserted };
     } catch (err) {
       return { inserted: 0, failure: { address: box.address, message: errorMessage(err) } };
     }
   }, []);
 
-  const syncNow = useCallback(async (opts?: { manual?: boolean; filterOverride?: InboxScopeFilter; singleAccount?: NormalAccount }) => {
+  const syncNow = useCallback(async (opts?: { manual?: boolean; poll?: boolean; filterOverride?: InboxScopeFilter; singleAccount?: NormalAccount }) => {
     const manual = Boolean(opts?.manual);
     if (busyRef.current) {
       if (manual) queuedManualRef.current = true;
@@ -135,8 +135,10 @@ export function useInboxSync({
     } else if (activeFilter.kind === "account") {
       const raw = curAccs.find(a => a.id === activeFilter.accountId && !a.deleted);
       if (raw && (!raw.enabled || !raw.credentialConfigured)) {
-        if (manual) reportError(`${raw.emailAddress} 尚未完成授权或已停用，请前往右上角「账户」完成邮箱认证`);
-        refresh();
+        if (manual) {
+          reportError(`${raw.emailAddress} 尚未完成授权或已停用，请前往右上角「账户」完成邮箱认证`);
+          refresh();
+        }
         return;
       }
       if (raw) { targetAccs = [raw]; singleLabel = raw.emailAddress; }
@@ -165,7 +167,7 @@ export function useInboxSync({
     }
 
     if (targetBoxes.length === 0 && targetAccs.length === 0) {
-      refresh();
+      if (manual || opts?.poll) refresh();
       if (manual) notify("已是最新", "info");
       return;
     }
@@ -175,28 +177,39 @@ export function useInboxSync({
     if (manual) reportError("");
     let insertedTotal = 0;
     const failures: SyncFailure[] = [];
+    // Coalesce fast completions, but don't hide new OTPs behind a slow provider.
+    let pendingRefresh: number | undefined;
+    let refreshed = false;
+    const changed = () => {
+      pendingRefresh ??= window.setTimeout(() => {
+        pendingRefresh = undefined;
+        refreshed = true;
+        if (!sessionRetired()) refresh();
+      }, 1000);
+    };
 
     try {
       const extraBatch = activeFilter.kind === "account" || Boolean(opts?.singleAccount);
       const tasks: (() => Promise<void>)[] = [
         ...targetAccs.map(acc => async () => {
           syncedAccIdsRef.current.add(acc.id);
-          const out = await syncAccount(acc, extraBatch);
+          const out = await syncAccount(acc, changed, extraBatch);
           insertedTotal += out.inserted;
           if (out.failure) failures.push(out.failure);
         }),
         ...targetBoxes.map(box => async () => {
           syncedBoxIdsRef.current.add(box.id);
           const out = await syncMailbox(box);
+          if (out.inserted > 0) changed();
           insertedTotal += out.inserted;
           if (out.failure) failures.push(out.failure);
         }),
       ];
       await runPool(tasks, 3, fn => fn());
+      if (sessionRetired()) return;
       lastSyncAtRef.current = Date.now();
-      refresh();
-
       const reportManual = manual || queuedManualRef.current;
+      if (pendingRefresh !== undefined || (!refreshed && (reportManual || opts?.poll))) refresh();
       queuedManualRef.current = false;
       if (reportManual) {
         if (failures.length > 0 && insertedTotal === 0) {
@@ -208,8 +221,11 @@ export function useInboxSync({
         } else {
           notify(singleLabel ? `${singleLabel} 已是最新` : "所有邮箱已是最新", "info");
         }
+      } else if (!opts?.poll && failures.length === tasks.length && insertedTotal === 0) {
+        notify("同步失败，当前显示缓存邮件", "warning");
       }
     } finally {
+      window.clearTimeout(pendingRefresh);
       busyRef.current = false;
       setSyncing(false);
     }
@@ -244,11 +260,11 @@ export function useInboxSync({
     if (!userId || !visible || !catalogReady) return;
     const onVis = () => {
       if (!document.hidden && Date.now() - lastSyncAtRef.current >= 15_000) {
-        void syncNow({ manual: false });
+        void syncNow({ poll: true });
       }
     };
     const timer = window.setInterval(() => {
-      if (!document.hidden) void syncNow({ manual: false });
+      if (!document.hidden) void syncNow({ poll: true });
     }, 45_000);
     document.addEventListener("visibilitychange", onVis);
     return () => {

@@ -4,8 +4,7 @@ import { normalConversationFixture, normalThreadMail, expect } from "./normal-co
 
 test("ordinary conversations connect late parents and bridge headers atomically without touching receipt identity", async () => {
   const messages = new Map([[1, normalThreadMail("<child@example.test>", "<ROOT@Example.Test>", "Needle")],
-    [2, normalThreadMail("<other@example.test>", "", "Other")], [3, normalThreadMail("<ROOT@example.test>", "", "Late")],
-    [4, normalThreadMail("<bridge@example.test>", "<ROOT@example.test> <other@example.test>", "Bridge")]]);
+    [2, normalThreadMail("<other@example.test>", "", "Other")], [3, normalThreadMail("<ROOT@example.test>", "", "Late")]]);
   const t = await normalConversationFixture({ messages });
   try {
     await t.receiveAll(3);
@@ -16,6 +15,8 @@ test("ordinary conversations connect late parents and bridge headers atomically 
     const members = expect(await t.members(group.items[0].id)); assert.equal(members.items.length, 2);
     assert.ok(members.items.every(row => row.sourceKind === "normal" && row.accountId === t.id));
     assert.deepEqual(await t.state(), state); assert.deepEqual((await t.h.db.prepare("SELECT id,uid,content_sha256,raw_sha256 FROM normal_inbox_messages ORDER BY id").all()).results, rows);
+    // Recent-first sync would otherwise fetch the bridge in the initial three messages.
+    t.scenario({ messages: new Map(messages).set(4, normalThreadMail("<bridge@example.test>", "<ROOT@example.test> <other@example.test>", "Bridge")), uidNext: 5 });
     await t.receive(); const merged = expect(await t.list()); assert.equal(merged.items.length, 1); assert.equal(merged.items[0].messageCount, 4);
     assert.equal(merged.items[0].basis, "headers"); assert.equal(merged.items[0].unreadCount, 4); assert.equal(t.opens.length, 2);
     await t.h.restart(); assert.equal(expect(await t.list()).items[0].messageCount, 4); assert.equal(t.opens.length, 2);

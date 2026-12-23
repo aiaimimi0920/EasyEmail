@@ -52,12 +52,27 @@ export async function normalSearchContexts(env: Env, identity: Identity, account
   });
 }
 
+// Drive bulk reads from the authorized (account, epoch) pairs. Starting at
+// purged_at IS NULL instead would scan every user's live mail even for one box.
+export function normalSearchFrom(contexts: NormalSearchContext[]) {
+  return `json_each(?) c CROSS JOIN normal_accounts a ON a.id=json_extract(c.value,'$.id') AND a.revision=json_extract(c.value,'$.revision')
+    JOIN users u ON u.id=a.user_id
+    CROSS JOIN normal_inbox_messages m ON m.account_id=a.id AND m.epoch_id=json_extract(c.value,'$.epochId')
+    ${batchAndStateJoin(contexts)}`;
+}
+
 export function normalSearchJoin(contexts: NormalSearchContext[]) {
-  const inbox = "s.account_id=a.id AND s.epoch_id=m.epoch_id AND s.source_hash=json_extract(c.value,'$.sourceHash') AND s.cache_generation=json_extract(c.value,'$.cacheGeneration')";
-  const expanded = contexts.some(context => context.folderSchema);
   return `JOIN normal_accounts a ON a.id=m.account_id JOIN users u ON u.id=a.user_id
     JOIN json_each(?) c ON json_extract(c.value,'$.id')=a.id AND json_extract(c.value,'$.revision')=a.revision AND json_extract(c.value,'$.epochId')=m.epoch_id
-    JOIN normal_inbox_batches b ON b.id=m.batch_id AND b.account_id=a.id AND b.epoch_id=m.epoch_id AND b.source_hash=json_extract(c.value,'$.sourceHash')
+    ${batchAndStateJoin(contexts)}`;
+}
+
+function batchAndStateJoin(contexts: NormalSearchContext[]) {
+  const inbox = "s.account_id=a.id AND s.epoch_id=m.epoch_id AND s.source_hash=json_extract(c.value,'$.sourceHash') AND s.cache_generation=json_extract(c.value,'$.cacheGeneration')";
+  const expanded = contexts.some(context => context.folderSchema);
+  // SQLite must look up each message's batch by id, not scan every committed
+  // receipt (including empty syncs) and revisit the entire epoch for each one.
+  return `CROSS JOIN normal_inbox_batches b ON b.id=m.batch_id AND b.account_id=a.id AND b.epoch_id=m.epoch_id AND b.source_hash=json_extract(c.value,'$.sourceHash')
     ${expanded ? `LEFT JOIN normal_inbox_state s ON ${inbox}
     LEFT JOIN normal_server_folder_state fs ON fs.account_id=a.id AND fs.server_folder_id=m.server_folder_id AND fs.epoch_id=m.epoch_id
       AND fs.wire_name=json_extract(c.value,'$.wireName') AND fs.source_hash=json_extract(c.value,'$.sourceHash') AND fs.cache_generation=json_extract(c.value,'$.cacheGeneration')

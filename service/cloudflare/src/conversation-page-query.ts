@@ -14,13 +14,19 @@ type Window = { time: number; id: string } | null;
 export async function conversationRows<T>(env: Env, selection: ConversationSelection, limit: number, cursor: Window) {
   const { visible, values, matches, matchValues, partition, summary } = selection;
   const group = [...partition.map(column => `m.${column}`), CONVERSATION_KEY].join(",");
-  return (await env.DB.prepare(`WITH ${visible},ranked AS (SELECT ${summary},${CONVERSATION_TIME} AS sortTime,COALESCE(m.thread_basis,'single') AS basis,
-    ROW_NUMBER() OVER(PARTITION BY ${group} ORDER BY ${CONVERSATION_TIME} DESC,m.id DESC) AS position,
-    COUNT(*) OVER(PARTITION BY ${group}) AS messageCount,SUM(1-m.is_read) OVER(PARTITION BY ${group}) AS unreadCount,
-    MAX(m.starred) OVER(PARTITION BY ${group}) AS anyStarred,MAX(m.thread_limited) OVER(PARTITION BY ${group}) AS limited,
-    MAX(CASE WHEN ${matches} THEN 1 ELSE 0 END) OVER(PARTITION BY ${group}) AS matched FROM visible m)
+  // Rank narrow rows and compute previews only for the winning page in the
+  // same snapshot. A hit on an older member must still show the latest one.
+  return (await env.DB.prepare(`WITH ${visible},ranked AS (SELECT m.id,${CONVERSATION_TIME} AS sortTime,
+    ROW_NUMBER() OVER thread AS position,COUNT(*) OVER thread AS messageCount,
+    SUM(1-m.is_read) OVER thread AS unreadCount,MAX(m.starred) OVER thread AS anyStarred,
+    MAX(m.thread_limited) OVER thread AS limited,MAX(CASE WHEN ${matches} THEN 1 ELSE 0 END) OVER thread AS matched
+    FROM visible m WINDOW thread AS (PARTITION BY ${group} ORDER BY ${CONVERSATION_TIME} DESC,m.id DESC
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)),page AS MATERIALIZED (
     SELECT * FROM ranked WHERE position=1 AND matched=1 ${cursor ? "AND (sortTime<? OR (sortTime=? AND id<?))" : ""}
-    ORDER BY sortTime DESC,id DESC LIMIT ?`).bind(...values, ...matchValues,
+    ORDER BY sortTime DESC,id DESC LIMIT ?)
+    SELECT ${summary},COALESCE(m.thread_basis,'single') AS basis,pag.sortTime,pag.position,pag.messageCount,
+      pag.unreadCount,pag.anyStarred,pag.limited,pag.matched
+    FROM page pag CROSS JOIN visible m ON m.id=pag.id ORDER BY pag.sortTime DESC,pag.id DESC`).bind(...values, ...matchValues,
       ...(cursor ? [cursor.time, cursor.time, cursor.id] : []), limit + 1).all<T & ConversationStats>()).results;
 }
 export async function conversationMemberRows<T>(env: Env, selection: ConversationSelection, anchor: string, limit: number, cursor: Window) {

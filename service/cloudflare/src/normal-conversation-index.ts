@@ -2,13 +2,13 @@ import type { Env, Identity } from "./contracts";
 import { HttpError } from "./http";
 import { normalContent } from "./normal-inbox-objects";
 import type { NormalStoredMessage } from "./normal-inbox-access";
-import { assertNormalSearchCurrent, normalProjection, normalSearchJoin, normalSearchVisible, type NormalSearchContext } from "./normal-search-index";
+import { assertNormalSearchCurrent, normalProjection, normalSearchFrom, normalSearchJoin, normalSearchVisible, type NormalSearchContext } from "./normal-search-index";
 import { normalThreadStatements } from "./normal-thread-store";
 import { identityCredentialFence } from "./identity";
 
 export async function ensureNormalConversations(env: Env, identity: Identity, contexts: NormalSearchContext[], accountId = "") {
   if (!contexts.length) return;
-  const sql = `SELECT m.* FROM normal_inbox_messages m ${normalSearchJoin(contexts)}
+  const sql = `SELECT m.* FROM ${normalSearchFrom(contexts)}
     WHERE ${normalSearchVisible} AND m.thread_version=0 ORDER BY m.id LIMIT 6`;
   const bindings = [JSON.stringify(contexts), identity.userId];
   const rows = (await env.DB.prepare(sql).bind(...bindings).all<NormalStoredMessage>()).results, statements = [];

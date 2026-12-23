@@ -5,6 +5,8 @@
 
 ## 当前入口与边界
 
+1.0.73 优化普通邮箱聚合查询：从已授权账号和当前邮件批次范围读取邮件，再按 ID 关联同步回执，避免历史空回执放大查询量；会话按窄行排序分页后再读取摘要。首屏成功后再自动同步，合并短时间内的多源刷新，区分加载失败与空列表并支持重试。构建时预加载入口的静态模块，不提前加载其他工作区。无新增 D1 迁移、权限或部署配置变更。
+
 1.0.72 升级 SBA 备份打包与分片传输以支持多外部邮箱真实容量，并开放 `EASYEMAIL_SNAPSHOT_TOO_LARGE` 的写前修复恢复：原 `easyemail-snapshot-v1` 将全实例 R2 业务对象总量限制在 `128 MiB`（与单外部邮箱上限 `128 MiB` 冲突）、单 D1 SQL 限制在 `64 MiB` 且未压缩单对象上传；现新增 `snapshot_parts.py` 与 `easyemail-snapshot-v2` 压缩分片格式——小快照继续使用原单文件 `v1`，大快照自动改用 `ZIP_DEFLATED` 压缩并按每片 `<= 32 MiB` 切分后以独立上下文绑定（`sha256(id + ":part:" + index)`）AES-256-GCM 逐片加密上传至 `OUTBOX/_easyemail-sba/backups/<id>.part-NNNN.eesba`、最后写入带 `task` 元数据的加密描述符 `<id>.eesba`，并逐片独立回读解密重组核验全部 D1 witness 与 R2 链接（`preview_repair_state.py` 同步支持 `v1`/`v2` 回读，完全兼容既有 `object-control.mjs` 与 Cloudflare 单请求体上限）；同步将总对象上限提升至 `1 GiB`（最多 50,000 对象）、`MAX_SQL` 提升至 `256 MiB`（单表最多 500,000 行）并严防压缩炸弹（流式逐字节核验解压长度）；将写前零变更中止码 `EASYEMAIL_SNAPSHOT_TOO_LARGE` 加入 `complete-prewrite-update` 修复允许名单（继续严格核验原运行版本与无父任务备份写入）。无新增 D1 迁移或运行时配置变更。
 
 1.0.71 修复 NMail 会话阅读器 HTML 对比度渲染异常与页面视觉重量失衡，并同步清洗列表截断标签摘要与误检群号验证码：在 `mail-safe-css-engine.ts` 新增 `detectMailReaderScheme` 与 `document-light` 浅色阅读画布模式（自动为含浅色背景、深色字色、表格卡片或品牌图片的富 HTML 邮件提供完整浅色纸面 `#FFFFFF` / `#1F2328`，纯语义 HTML 与支持 `prefers-color-scheme: dark` 的邮件保持与工作台一致的 `#0E1218` 深色画布），基础样式改用零优先级 `:where(...)` 避免覆盖邮件自身 `body`/`a` 样式，保留安全校验后的 `<font color/face/size>` 与 `<center>` 并在深色模式下对浅色表面单元格加装 `data-ee-surface="light"` 对比度兜底；保持严格 `sandbox=""` 隔离的同时移除失效的 `520px` 固定高度，改为 Flex 撑满可用阅读高度并匹配主题细滚动条；移除阅读区头部、辅助栏、正文画布与底部回复栏的多处左对齐 `780px` 截断，统一 `24px` 左右对齐基准、居中独立固定宽度邮件卡片、将纯文本邮件面板化并将桌面列表宽度调整为 `clamp(320px, 25vw, 396px)`；同时在 `message-preview.ts` 与前端清洗被截断的未闭合 HTML 标签摘要，并在 `otp.ts` 过滤 9 位 QQ 群号等无语境长数字误判。无新增 D1 迁移或部署配置变更。

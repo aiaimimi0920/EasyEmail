@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { normalConversationFixture } from "./normal-conversations-fixture.mjs";
 import { conversationFixture, conversations, expect, members, sync, threadMail } from "./conversations-fixture.mjs";
 import { naccountFixture } from "./naccount-auth-fixture.mjs";
 import { createHarness } from "./runtime-harness.mjs";
@@ -54,6 +57,49 @@ test("performance indexes cover unindexed thread backfills, normal timelines, us
   } finally {
     await h.close();
   }
+});
+
+test("ordinary conversation reads do not grow with empty historical sync receipts", async () => {
+  const t = await normalConversationFixture();
+  try {
+    await t.receiveAll();
+    const { db, directory } = t.h;
+    const outfile = path.join(directory, "unified-query.mjs");
+    await build({ entryPoints: [fileURLToPath(new URL("../src/unified-conversations.ts", import.meta.url))],
+      outfile, bundle: true, format: "esm", platform: "node" });
+    const { unifiedConversations } = await import(pathToFileURL(outfile).href);
+    const credentialId = await db.prepare("SELECT token_hash FROM sessions WHERE user_id=?").bind(t.alice.id).first("token_hash");
+    const identity = { userId: t.alice.id, credentialId, kind: "session" };
+    const list = async (query) => {
+      let reads = 0;
+      const DB = { prepare(sql) {
+        const statement = db.prepare(sql);
+        if (!sql.includes("normal_inbox_messages")) return statement;
+        return { bind: (...args) => ({ all: async () => {
+          const result = await statement.bind(...args).all();
+          reads += result.meta.rows_read;
+          return result;
+        } }) };
+      } };
+      const page = await unifiedConversations(new Request(`https://example.test/api/v1/conversations?${query}`), { DB }, identity);
+      assert.ok(reads > 0);
+      return { reads, page };
+    };
+    const queries = ["sources=all&folder=all", `sources=normal&accountId=${t.id}&folder=all&q=Needle`];
+    const before = [];
+    for (const query of queries) before.push(await list(query));
+    assert.deepEqual(before.map(result => result.page.items.length), [2, 1]);
+    await db.prepare(`WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<512)
+      INSERT INTO normal_inbox_batches(id,account_id,account_revision,source_hash,from_version,epoch_id,uid_validity,
+        after_uid,reset,complete,item_count,storage_bytes,manifest,status,created_at,committed_at)
+      SELECT 'empty-'||i,account_id,account_revision,source_hash,from_version+i,epoch_id,uid_validity,
+        after_uid,0,1,0,0,'{"items":[]}',status,created_at,committed_at FROM seq CROSS JOIN (SELECT * FROM normal_inbox_batches LIMIT 1)`).run();
+    for (const [index, query] of queries.entries()) {
+      const { reads, page } = await list(query);
+      assert.deepEqual(page, before[index].page);
+      assert.ok(reads <= before[index].reads + 10, `History amplified reads: ${before[index].reads} -> ${reads}`);
+    }
+  } finally { await t.close(); }
 });
 
 test("conversations omit unused body columns on default listing while preserving text/html search and multi-mail rule sync", async () => {
@@ -160,6 +206,16 @@ test("orch mailboxes batch-loads SMTP state and web build produces split chunks"
     const assetFiles = await fs.readdir(path.join(of.h.directory, "web/assets"));
     assert.ok(assetFiles.includes("app.js"));
     assert.ok(assetFiles.includes("app.css"));
+    const html = await fs.readFile(path.join(of.h.directory, "web/index.html"), "utf8");
+    const entry = await fs.readFile(path.join(of.h.directory, "web/assets/app.js"), "utf8");
+    const preloads = [...html.matchAll(/rel="modulepreload" href="\/assets\/([^"]+)"/g)].map(match => match[1]);
+    assert.ok(preloads.length > 0);
+    assert.equal(new Set(preloads).size, preloads.length);
+    for (const chunk of preloads) {
+      assert.ok(assetFiles.includes(chunk));
+      assert.ok(entry.includes(`"./${chunk}"`));
+      assert.ok(!entry.includes(`import("./${chunk}")`), "Lazy workspace loaded on startup");
+    }
     assert.ok(assetFiles.some(name => name.startsWith("chunk-") && name.endsWith(".js")), `Expected lazy chunks in ${assetFiles.join(", ")}`);
     const entryStat = await fs.stat(path.join(of.h.directory, "web/assets/app.js"));
     assert.ok(entryStat.size < 450_000, `Expected split entry app.js < 450KB, got ${entryStat.size}`);
