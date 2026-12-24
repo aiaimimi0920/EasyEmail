@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from boundary import DeploymentError
 from configuration import inventory
 from contract import validate_context, validated_request
-from fixtures import repair_request, request
+from fixtures import repair_request, contract_request as request
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,7 +35,7 @@ class ContractTests(unittest.TestCase):
 
     def test_update_requires_both_newer_version_and_different_source(self):
         candidate = request('update')
-        candidate['previous'] = {'sourceSha': 'a' * 40, 'applicationVersion': '1.0.82'}
+        candidate['previous'] = {'sourceSha': 'a' * 40, 'applicationVersion': '1.0.83'}
         with patch('contract.subprocess.check_output', side_effect=self.git):
             self.assertEqual(validated_request(candidate, ROOT), candidate)
             for field in ('applicationVersion', 'sourceSha'):

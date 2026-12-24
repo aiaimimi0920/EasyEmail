@@ -18,7 +18,7 @@ SCRATCH = Path(os.environ.get('EASYEMAIL_TEST_ROOT', tempfile.gettempdir()))
 
 
 class InitialDeployTests(unittest.TestCase):
-    def deploy(self, stage=None, mutation=False, production=False, routing=True):
+    def deploy(self, stage=None, mutation=False, production=False, routing=True, planned=False):
         root = Path(tempfile.mkdtemp(prefix='sba-deploy-', dir=SCRATCH)); events = []
         value = request()
         if production: value['configuration'] = production_configuration()
@@ -27,7 +27,8 @@ class InitialDeployTests(unittest.TestCase):
         before = {'id': 'c' * 32} if value['configuration']['routing'] else None
 
         def step(name, result=None):
-            def run(*args):
+            def run(*args, **kwargs):
+                if planned and name == 'verify_public': self.assertEqual(kwargs['expected_markers'], Process.markers)
                 events.append(name)
                 if stage == name: raise DeploymentError('EASYEMAIL_SYNTHETIC_FAILURE')
                 return result
@@ -38,6 +39,7 @@ class InitialDeployTests(unittest.TestCase):
             step('recheck-' + role)()
 
         class Process:
+            markers = {'email': {}, 'platform': {}}
             def __init__(self, request, release, directory, state, material): self.state = state
             def verify_seal(self): events.append('seal')
             def initialize_databases(self):
@@ -47,6 +49,13 @@ class InitialDeployTests(unittest.TestCase):
 
         with ExitStack() as stack:
             stack.enter_context(patch.dict(os.environ, secret_environment()))
+            if planned:
+                value['executionPlan'] = {'skip': []}
+                mailbox = root / 'checkpoints'; mailbox.mkdir()
+                stack.enter_context(patch.dict(os.environ, {'SBA_CHECKPOINT_DIR': str(mailbox)}))
+                stack.enter_context(patch('progress.observe', return_value='a' * 64))
+                stack.enter_context(patch('progress.wait_ack', side_effect=lambda path, deadline: path.touch(exist_ok=False)))
+                stack.enter_context(patch.object(initial_deploy, 'verify_uploaded_worker', side_effect=step('download')))
             stack.enter_context(patch.object(initial_deploy, 'prepare_release', return_value=root / 'build/release'))
             stack.enter_context(patch.object(initial_deploy, 'DeploymentProcess', Process))
             stack.enter_context(patch.object(initial_deploy, 'CloudApi'))
@@ -58,6 +67,16 @@ class InitialDeployTests(unittest.TestCase):
                 stack.enter_context(patch.object(initial_deploy, name, side_effect=step(name, result)))
             result = initial_deploy.deploy(value, root / 'operation')
         return result, events
+
+    def test_promoted_deploy_requires_both_downloads_and_public_proof(self):
+        result, events = self.deploy(planned=True)
+        self.assertEqual(result['status'], 'succeeded')
+        self.assertEqual(events.count('download'), 2)
+        self.assertTrue({'plan-applied', 'modules-verified'} <= {row['id'] for row in result['checks']})
+        for stage in ('download', 'verify_public'):
+            result, events = self.deploy(planned=True, stage=stage)
+            self.assertEqual(result['status'], 'unknown')
+            self.assertNotIn('bind_routing', events)
 
     def test_success_requires_initialization_publish_bootstrap_and_public_verification(self):
         result, events = self.deploy()

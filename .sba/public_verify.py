@@ -69,12 +69,15 @@ def json_body(body):
         raise DeploymentError(VERIFY_ERROR) from None
 
 
-def verify_public(request, read=None):
+def verify_public(request, read=None, *, expected_markers=None):
     read = read or ReleaseReader().read
     config, checks = request['configuration'], []
     for component in ('email', 'platform'):
         base = config[component]['origin']
-        assets = marker(json_body(read(base + RELEASE_PATH, limit=65536)), request, component)
+        remote = json_body(read(base + RELEASE_PATH, limit=65536))
+        assets = marker(remote, request, component)
+        if expected_markers is not None:
+            require(remote == expected_markers.get(component), VERIFY_ERROR)
         checks.append({'id': component + '-release-matched', 'passed': True})
         for asset in assets:
             body = read(base + asset.get('verificationPath', asset['path']), limit=asset['bytes'])

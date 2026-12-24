@@ -8,6 +8,7 @@ from boundary import DeploymentError, digest, exact, matches, name, require, ver
 from configuration import configuration, inventory, isolated
 from build_environment import local_git_environment
 from cleanup_repair import validate_cleanup
+from pipeline import validate_plan
 
 
 def validate_repair(request, manifest):
@@ -82,7 +83,11 @@ def validated_request(value, root):
     fields = ['schemaVersion', 'taskId', 'action', 'repository', 'sourceSha', 'applicationId', 'applicationVersion', 'environment', 'configuration', 'previous']
     if value.get('action') in ('preview', 'destroy-preview', 'repair'):
         fields.append('context')
+    if 'pipeline' in manifest and value.get('action') in ('deploy', 'update'):
+        fields.append('executionPlan')
     exact(value, fields)
+    if 'executionPlan' in value:
+        validate_plan(value['executionPlan'], manifest)
     require(value['schemaVersion'] == 3 and value['action'] in manifest['actions'])
     require(value['repository'] == 'aiaimimi0920/EasyEmail' and value['applicationId'] == manifest['id'] and value['applicationVersion'] == manifest['version'])
     require(re.fullmatch(r'dc-[a-f0-9]{32}', value['taskId']) and re.fullmatch(r'[a-f0-9]{40}', value['sourceSha']))

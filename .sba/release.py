@@ -8,6 +8,7 @@ from boundary import digest, exact, matches, require
 from build_environment import BuildRunner
 from configuration import descriptor, preview_configuration, release_providers, unrestricted_self_send
 from contract import validated_request
+from private_files import runner_directory
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +29,10 @@ def prepare_release(request, output, *, fetch_source=False):
     """The entrypoint must pass the request returned by validated_request(), before any build outputs exist."""
     output = Path(output).resolve()
     require(not output.is_relative_to(ROOT) and not output.exists(), 'EASYEMAIL_BUILD_PATH_INVALID')
+    modules = None
+    if 'executionPlan' in request:
+        directory = runner_directory('SBA_BUILD_DIR', 'EASYEMAIL_BUILD_PATH_INVALID')
+        modules = {'directory': str(directory), 'artifacts': request['executionPlan']['artifacts']}
     runner = BuildRunner(output)
     git, node = runner.executable('git'), runner.executable('node')
     require(runner.output([node, '--version'], output).startswith('v22.'), 'EASYEMAIL_TOOLCHAIN_UNAVAILABLE')
@@ -55,7 +60,8 @@ def prepare_release(request, output, *, fetch_source=False):
     runner.run([node, design / 'scripts/build.mjs', '--library', '--theme', 'neuro'], design, 'design-build')
     platform, email = source / 'service/cloudflare', source / 'upstreams/cloudflare_temp_email/worker'
     runner.run([node, npm, 'ci', '--no-audit', '--no-fund'], platform, 'platform-install')
-    runner.run([node, pnpm, 'install', '--frozen-lockfile'], email, 'email-install')
+    if modules is None:
+        runner.run([node, pnpm, 'install', '--frozen-lockfile'], email, 'email-install')
     preview = request['action'] == 'preview' or request['action'] == 'repair' and 'preview' in request['context']
     runtime_config = preview_configuration(request['configuration']) if preview else request['configuration']
     public_input = {'descriptor': descriptor(runtime_config), 'providers': release_providers(runtime_config),
@@ -64,6 +70,7 @@ def prepare_release(request, output, *, fetch_source=False):
     if not preview and unrestricted_self_send(runtime_config):
         public_input['unrestrictedSelfSend'] = True
     if preview: public_input['preview'] = True
+    if modules is not None: public_input['modules'] = modules
     input_path = output / 'release-input.json'
     input_path.write_text(json.dumps(public_input, ensure_ascii=False) + '\n', encoding='utf8')
     runner.run([node, source / '.sba/prepare.mjs', input_path, output / 'release'], source, 'release-prepare')

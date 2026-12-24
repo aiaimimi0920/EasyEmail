@@ -1,0 +1,99 @@
+name: EasyEmail SBA Preflight
+
+'on': workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Require the protected commit tag and a first attempt
+        run: |
+          if ($env:GITHUB_REPOSITORY -cne 'aiaimimi0920/EasyEmail' -or $env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$' -or
+              $env:GITHUB_REF -cne "refs/tags/sba-preflight-$env:GITHUB_SHA" -or $env:GITHUB_RUN_ATTEMPT -ne '1') {
+            throw 'Expected the first dispatch on an exact SBA preflight tag'
+          }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.ref }}
+          path: EasyEmail
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: aiaimimi0920/NeuroDesign
+          ref: 7e36ef4287f53208073ae305020537b6c2847171
+          path: NeuroDesign
+          persist-credentials: false
+      - name: Verify both checkouts before running repository code
+        run: |
+          if ((git -C EasyEmail rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Source mismatch' }
+          $deps = Get-Content EasyEmail/.sba/dependencies.json -Raw | ConvertFrom-Json
+          if ((git -C NeuroDesign rev-parse HEAD) -cne $deps.neuroDesign.commit -or
+              $deps.neuroDesign.repository -cne 'https://github.com/aiaimimi0920/NeuroDesign.git' -or
+              $deps.npm -cne '11.21.1' -or $deps.pnpm -cne '10.10.0') { throw 'Dependency mismatch' }
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.22.2'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install pinned tools
+        run: npm install --global --ignore-scripts --no-audit --no-fund npm@11.21.1 pnpm@10.10.0
+      - name: Build the fixed design dependency
+        working-directory: NeuroDesign
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/build.mjs --library --theme neuro
+      - name: Validate the release contract and both dependency locks
+        working-directory: EasyEmail
+        run: |
+          python -B .sba/pipeline.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm --prefix service/cloudflare ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm --dir upstreams/cloudflare_temp_email/worker install --frozen-lockfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm --prefix service/cloudflare run typecheck
+      - name: Run deployment and preservation tests without credentials
+        working-directory: EasyEmail
+        env:
+          EASYEMAIL_TEST_ROOT: ${{ runner.temp }}/easyemail-sba-tests
+        run: |
+          New-Item -ItemType Directory -Path $env:EASYEMAIL_TEST_ROOT | Out-Null
+          python -B -m unittest discover -s .sba/tests -p 'test_*.py'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test --test-concurrency=1 ".sba/tests/*.test.mjs"
+      - name: Build and verify the selected production modules
+        working-directory: EasyEmail
+        run: |
+          $output = "$env:RUNNER_TEMP/easyemail-preflight"
+          node .sba/preflight.mjs $env:GITHUB_SHA $output
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($role in 'email', 'platform') {
+            node service/cloudflare/node_modules/wrangler/bin/wrangler.js deploy --dry-run --config "$output/promoted/publish/$role/wrangler.json" --outdir "$output/$role-dry-run"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (!(Test-Path -LiteralPath "$output/$role-dry-run/sba-entry.mjs" -PathType Leaf)) { throw 'Missing stamped entry' }
+          }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          path: ${{ runner.temp }}/easyemail-preflight/modules/module-email
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          path: ${{ runner.temp }}/easyemail-preflight/modules/module-platform
+          archive: false
+          if-no-files-found: error
+          retention-days: 2

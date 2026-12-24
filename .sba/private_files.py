@@ -6,6 +6,14 @@ from pathlib import Path
 from boundary import DeploymentError, require
 
 
+def runner_directory(name, error):
+    path = Path(os.environ.get(name, ''))
+    require(path.is_absolute() and not str(path).startswith('\\\\') and path.is_dir()
+            and not path.is_symlink() and not path.is_junction() and path.resolve(strict=True) == path
+            and not path.is_relative_to(Path(__file__).resolve().parents[1]), error)
+    return path
+
+
 def protect_directory(directory, environment):
     directory = Path(directory)
     if os.name != 'nt':

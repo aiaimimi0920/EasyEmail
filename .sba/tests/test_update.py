@@ -1,4 +1,5 @@
 import os
+import json
 import sys
 import tempfile
 import unittest
@@ -14,9 +15,10 @@ from test_deploy_secrets import secret_environment
 
 
 class UpdateTests(unittest.TestCase):
-    def update(self, fail=None, mutation=False, drift=False):
+    def update(self, fail=None, mutation=False, drift=False, mailbox=None, lost=None, planned=False):
         root = Path(tempfile.mkdtemp(prefix='sba-update-', dir=os.environ['EASYEMAIL_TEST_ROOT']))
         value = request('update'); value['applicationVersion'] = '1.0.1'; value['sourceSha'] = 'c' * 40
+        if planned: value['executionPlan'] = {'skip': []}
         events = []
         def step(name, result=None):
             def run(*args, **kwargs):
@@ -25,6 +27,7 @@ class UpdateTests(unittest.TestCase):
                 return result
             return run
         class Process:
+            markers = {'email': {}, 'platform': {}}
             def __init__(self, request, release, directory, state, material): self.state = state
             def verify_seal(self): events.append('seal')
             def migrate_platform(self):
@@ -37,7 +40,7 @@ class UpdateTests(unittest.TestCase):
             args[1].state.before_write('snapshot-archive-persisted')
             if fail == 'backup-partial': raise DeploymentError('EASYEMAIL_SYNTHETIC_FAILURE')
             return {'manifest': {'synthetic': True}, 'directory': root, 'id': 'a' * 64, 'createdAt': 1,
-                    'object': {'key': '_easyemail-sba/backups/synthetic'}}
+                    'object': {'key': '_easyemail-sba/backups/synthetic', 'version': 'verified-version'}}
         state = {'resources': 'a' * 64, 'domains': {}, 'routing': None}
         def managed(*args):
             events.append('managed')
@@ -45,6 +48,16 @@ class UpdateTests(unittest.TestCase):
             return {**state, 'resources': 'b' * 64} if drift and events.count('managed') > 1 else state
         with ExitStack() as stack:
             stack.enter_context(patch.dict(os.environ, secret_environment()))
+            if mailbox:
+                def accept(path, deadline):
+                    event = json.loads(path.with_suffix('.json').read_bytes())
+                    events.append(event['id'] + ':' + event['status'])
+                    if event['sequence'] == lost: raise DeploymentError('EASYEMAIL_CHECKPOINT_UNCONFIRMED')
+                    path.touch(exist_ok=False)
+                stack.enter_context(patch.dict(os.environ, {'SBA_CHECKPOINT_DIR': str(mailbox)}))
+                stack.enter_context(patch('progress.wait_ack', side_effect=accept))
+                stack.enter_context(patch('progress.observe', return_value='a' * 64))
+            stack.enter_context(patch('update_deploy.verify_uploaded_worker', side_effect=step('download')))
             stack.enter_context(patch.object(update_deploy, 'prepare_release', return_value=root / 'release'))
             stack.enter_context(patch.object(update_deploy, 'DeploymentProcess', Process))
             stack.enter_context(patch.object(update_deploy, 'CloudApi'))
@@ -57,11 +70,42 @@ class UpdateTests(unittest.TestCase):
             stack.enter_context(patch.object(update_deploy, 'ObjectStore', side_effect=store))
             for name in ('verify_settings', 'email_version', 'migrate_email', 'verify_database_initialization', 'prove_update_preserved', 'verify_administrator'):
                 stack.enter_context(patch.object(update_deploy, name, side_effect=step(name)))
-            def public(request):
+            def public(request, *, expected_markers=None):
+                if planned and request['sourceSha'] != 'b' * 40: self.assertIsNotNone(expected_markers)
                 return step('old-public' if request['sourceSha'] == 'b' * 40 else 'new-public', [{'id': 'public-proof', 'passed': True}])()
             stack.enter_context(patch.object(update_deploy, 'verify_public', side_effect=public))
             result = update_deploy.update(value, root / 'operation')
         return result, events
+
+    def test_checkpoints_fence_writes_and_retain_authenticated_stage_boundaries(self):
+        def run(**kw):
+            box = Path(tempfile.mkdtemp(dir=os.environ['EASYEMAIL_TEST_ROOT']))
+            return self.update(mailbox=box, **kw)
+        result, events = run(planned=True)
+        self.assertEqual(result['status'], 'succeeded')
+        self.assertEqual(events.count('download'), 2)
+        self.assertTrue({'plan-applied', 'modules-verified'} <= {row['id'] for row in result['checks']})
+        self.assertLess(events.index('backup:started'), events.index('backup'))
+        self.assertLess(events.index('backup:succeeded'), events.index('migrations'))
+        self.assertLess(events.index('email-publish:succeeded'), events.index('platform'))
+        self.assertEqual(result['diagnostics']['stages'][-1]['id'], 'public-verify')
+        for lost, status, absent in [(1, 'failed', 'backup'), (2, 'unknown', 'migrations'), (3, 'unknown', 'migrations')]:
+            result, events = run(lost=lost)
+            self.assertEqual(result['status'], status)
+            self.assertNotIn(absent, events)
+            self.assertFalse(result['diagnostics']['retryable'])
+        result, events = run(mutation=True)
+        self.assertEqual(events[-1], 'platform-migrate:unknown')
+        self.assertEqual(result['diagnostics']['effects'], 'POSSIBLE')
+        result, events = run(fail='download', planned=True)
+        self.assertEqual(result['status'], 'unknown')
+        self.assertNotIn('modules-verified', {row['id'] for row in result['checks']})
+        result, _ = run(fail='new-public', planned=True)
+        self.assertEqual(result['status'], 'unknown')
+        self.assertEqual(result['diagnostics']['effects'], 'COMMITTED')
+        result, _ = run(fail='new-public')
+        self.assertEqual(result['status'], 'deployed-unverified')
+        self.assertEqual(result['checks'][-1]['passed'], False)
 
     def test_backup_precedes_all_upgrade_writes_and_preservation_precedes_success(self):
         result, events = self.update()

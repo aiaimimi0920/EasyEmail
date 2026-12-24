@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 
 
-APPLICATION_VERSION = json.loads((Path(__file__).resolve().parents[1] / 'manifest.json').read_text(encoding='utf8'))['version']
+MANIFEST = json.loads((Path(__file__).resolve().parents[1] / 'manifest.json').read_text(encoding='utf8'))
+APPLICATION_VERSION = MANIFEST['version']
 
 
 def configuration():
@@ -31,6 +32,14 @@ def request(action='deploy'):
         'environment': 'test-123456abcdef', 'configuration': configuration(),
         'previous': None if action == 'deploy' else {'sourceSha': 'b' * 40, 'applicationVersion': '1.0.25'},
     })
+
+
+def contract_request(action='deploy'):
+    value = request(action)
+    if 'pipeline' in MANIFEST and action in ('deploy', 'update'):
+        value['executionPlan'] = {'buildKey': 'a'*64, 'runId': 12, 'skip': [], 'observationDigest': None,
+                                  'artifacts': [{'id': role, 'sha256': 'b'*64, 'size': 3} for role in ('email', 'platform')]}
+    return value
 
 
 def repair_request():

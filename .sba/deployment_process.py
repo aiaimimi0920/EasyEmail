@@ -27,7 +27,11 @@ class DeploymentProcess:
         self.metadata = {**{key: request[key] for key in ('applicationId', 'applicationVersion', 'sourceSha')},
                          'configurationDigest': digest(request['configuration'])}
         self.proof = self.release / 'sba-release.json'
-        self.proof_digest = hashlib.sha256(self.proof.read_bytes()).hexdigest()
+        proof = self.proof.read_bytes()
+        self.proof_digest = hashlib.sha256(proof).hexdigest()
+        if 'executionPlan' in request:
+            self.markers = json.loads(proof)['markers']
+            require(isinstance(self.markers, dict) and set(self.markers) == {'email', 'platform'}, 'EASYEMAIL_RELEASE_CHANGED')
         self.expected_path = self.directory / 'expected-metadata.json'
         self.expected_path.write_text(json.dumps(self.metadata) + '\n', encoding='utf8')
 

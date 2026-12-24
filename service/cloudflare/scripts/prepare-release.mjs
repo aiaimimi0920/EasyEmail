@@ -17,7 +17,7 @@ function copyTree(from, to) {
 }
 const writeJson = (file, value) => fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
 
-export async function prepareRelease(descriptor, output) {
+export async function prepareRelease(descriptor, output, materialize = null) {
   const plan = await deploymentPlan(descriptor);
   assert.ok(path.isAbsolute(output), 'An absolute new output directory is required');
   assert.ok(!fs.existsSync(output), 'Output already exists; nothing will be overwritten');
@@ -35,12 +35,20 @@ export async function prepareRelease(descriptor, output) {
     if (result.error || result.status !== 0) throw Error(`Release ${name} failed; inspect isolated evidence logs`);
   };
   try {
-    const platformBuild = path.join(evidence, 'platform-build'), emailBuild = path.join(evidence, 'email-build'); await buildApplication(platformBuild);
-    execute('email-build', [path.join(workspace, 'upstreams/cloudflare_temp_email/worker/scripts/build-local.mjs'), emailBuild], evidence);
-    const platform = path.join(candidate, 'platform'), email = path.join(candidate, 'email'); fs.mkdirSync(platform); fs.mkdirSync(email);
-    copyTree(path.join(platformBuild, 'worker.mjs'), path.join(platform, 'server/worker.mjs')); copyTree(path.join(platformBuild, 'worker.mjs.map'), path.join(platform, 'server/worker.mjs.map'));
-    copyTree(path.join(platformBuild, 'web'), path.join(platform, 'web')); copyTree(path.join(packageRoot, 'migrations'), path.join(platform, 'migrations'));
-    copyTree(path.join(emailBuild, 'bundle'), path.join(email, 'bundle')); copyTree(path.join(workspace, 'upstreams/cloudflare_temp_email/db/schema.sql'), path.join(email, 'schema.sql'));
+    const platform = path.join(candidate, 'platform'), email = path.join(candidate, 'email');
+    if (materialize !== null) {
+      await materialize(candidate);
+    } else {
+      const platformBuild = path.join(evidence, 'platform-build'), emailBuild = path.join(evidence, 'email-build');
+      await buildApplication(platformBuild);
+      execute('email-build', [path.join(workspace, 'upstreams/cloudflare_temp_email/worker/scripts/build-local.mjs'), emailBuild], evidence);
+      copyTree(path.join(platformBuild, 'worker.mjs'), path.join(platform, 'server/worker.mjs'));
+      copyTree(path.join(platformBuild, 'worker.mjs.map'), path.join(platform, 'server/worker.mjs.map'));
+      copyTree(path.join(platformBuild, 'web'), path.join(platform, 'web'));
+      copyTree(path.join(emailBuild, 'bundle'), path.join(email, 'bundle'));
+    }
+    copyTree(path.join(packageRoot, 'migrations'), path.join(platform, 'migrations'));
+    copyTree(path.join(workspace, 'upstreams/cloudflare_temp_email/db/schema.sql'), path.join(email, 'schema.sql'));
     for (const component of ['email', 'platform']) writeJson(path.join(candidate, component, 'wrangler.json'), plan[component]);
     writeJson(path.join(candidate, 'target.json'), descriptor); writeJson(path.join(candidate, 'required-secrets.json'), { required: plan.requiredSecrets, optional: plan.optionalSecrets });
     const require = createRequire(path.join(packageRoot, 'package.json')), meta = require.resolve('wrangler/package.json'), cli = path.join(path.dirname(meta), JSON.parse(fs.readFileSync(meta, 'utf8')).bin.wrangler);

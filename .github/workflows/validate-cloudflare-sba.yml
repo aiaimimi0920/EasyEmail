@@ -5,6 +5,7 @@ on:
     paths:
       - '.sba/**'
       - '.github/workflows/validate-cloudflare-sba.yml'
+      - '.github/workflows/sba-preflight.yml'
       - 'service/cloudflare/**'
       - 'service/base/src/**'
       - 'upstreams/cloudflare_temp_email/worker/**'

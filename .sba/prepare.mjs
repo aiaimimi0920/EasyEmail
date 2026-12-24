@@ -8,6 +8,7 @@ import { prepareRelease } from '../service/cloudflare/scripts/prepare-release.mj
 import { deploymentPlan } from '../service/cloudflare/scripts/deployment-config.mjs';
 import { sha256 } from '../service/cloudflare/scripts/release-artifacts.mjs';
 import { stampRelease, verifyStampedRelease } from './release-stamp.mjs';
+import { materializeModules } from './modules.mjs';
 
 const root = fileURLToPath(new URL('../service/cloudflare/', import.meta.url));
 const { build } = createRequire(new URL('../service/cloudflare/package.json', import.meta.url))('esbuild');
@@ -42,7 +43,8 @@ export async function prepare(input, output) {
   const plan = await validateRuntime(descriptor, providers, unrestrictedSelfSend);
   if (input.preview) assert.equal(plan.mode, 'isolated-acceptance');
   await fs.mkdir(output);
-  await prepareRelease(descriptor, path.join(output, 'base'));
+  await prepareRelease(descriptor, path.join(output, 'base'), input.modules === undefined ? null :
+    candidate => materializeModules(input.modules, candidate, metadata.sourceSha));
   await stampRelease(path.join(output, 'base/candidate'), path.join(output, 'publish'), metadata,
     { providers, unrestrictedSelfSend, preview: input.preview ? descriptor.email.origin : null });
   const proof = path.join(output, 'sba-release.json');

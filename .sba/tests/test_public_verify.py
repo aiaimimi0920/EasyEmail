@@ -60,6 +60,13 @@ class PublicVerifyTests(unittest.TestCase):
         self.assertTrue(all(row['passed'] for row in checks))
         self.assertEqual(len(self.calls), 7)
 
+    def test_self_consistent_remote_assets_cannot_replace_promoted_assets(self):
+        expected = json.loads(json.dumps(self.markers))
+        self.script += b'changed'
+        self.markers['platform']['assets'][1].update(bytes=len(self.script), sha256=hashlib.sha256(self.script).hexdigest())
+        with self.assertRaises(DeploymentError):
+            verify_public(self.request, self.read, expected_markers=expected)
+
     def test_wrong_source_configuration_or_role_fails(self):
         for field, value in [('sourceSha', 'd' * 40), ('applicationVersion', '9.0.0'),
                              ('configurationDigest', 'c' * 64), ('component', 'email')]:

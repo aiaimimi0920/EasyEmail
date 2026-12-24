@@ -2,6 +2,12 @@
 
 [应用清单](manifest.json)声明动作、运行环境、超时和可接受的修复来源。[入口脚本](springbok.ps1)接收平台任务，操作前先看[部署与升级步骤](../docs/cloudflare-springbok.md)。不要手工拼出来源记录或绕过干净源码校验。
 
+## SpringBok v3 接口
+
+- [预检](preflight.mjs)用合成生产配置构建，随后用[模块读写器](modules.mjs)从两个制品重新装配，对比运行文件和 Web 清单。`module-email` 仅含邮件入口，`module-platform` 含平台入口及 Web。制品绑定源码提交，不含实例描述、数据库、备份、密钥或独立 source map。
+- [构建合同](pipeline.py)从锁文件、工具和构建脚本、资源声明、迁移及兼容输入计算摘要。默认清单不声明 `pipeline`；启用顺序见[运维步骤](../docs/cloudflare-springbok.md)。声明后只有 `deploy`、`update` 必须收到完整的 `executionPlan`、`SBA_BUILD_DIR` 和 `SBA_CHECKPOINT_DIR`。不得在公开配置里提供目录或制品 URL。
+- [检查点](progress.py)由正式新建和升级入口使用。写阶段按顺序上报 `started` 和结束事件，每次最多等 30 秒并为退出预留时间。只上传资源键和版本摘要；D1 是结构见证而非全表内容证明，R2 备份包含已回读对象的版本见证。保全验证和本地防重放日志仍独立执行。旧执行器没有邮箱目录时，仅非制品模式维持旧回执。
+
 ## 部署输入
 
 [构建器](release.py)核对应用与设计库的提交，并在源码树外准备候选。[公开配置](configuration.py)与[保险库秘密](deployment_secrets.py)分开校验。以下五项是单行输入，每项最多 512 个 UTF-8 字节：
@@ -40,8 +46,9 @@ $env:PYTHONDONTWRITEBYTECODE = '1'
 $env:EASYEMAIL_TEST_ROOT = Join-Path $env:TEMP ("easyemail-sba-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $env:EASYEMAIL_TEST_ROOT | Out-Null
 npm --prefix service/cloudflare run typecheck
+python -B .sba/pipeline.py
 python -m unittest discover -s .sba/tests -p 'test_*.py' -v
 node --test --test-concurrency=1 ".sba/tests/*.test.mjs"
 ```
 
-[CI](../.github/workflows/validate-cloudflare-sba.yml) 使用本地夹具和打包运行时，不配置云端秘密。发布输入按 Git 跟踪清单取文件，删除文件后应在包含这些删除的候选快照上复验。真实云资源、公开访问和邮件投递仍需[分别验收](../docs/cloudflare-production.md)。
+[CI](../.github/workflows/validate-cloudflare-sba.yml) 使用本地夹具和打包运行时，不配置云端秘密。干净候选可另运行 `node .sba/preflight.mjs (git rev-parse HEAD) (Join-Path $env:EASYEMAIL_TEST_ROOT 'preflight')`，输出目录必须尚不存在。此命令不生成平台预检证明。真实云资源、公开访问和邮件投递仍需[分别验收](../docs/cloudflare-production.md)。
