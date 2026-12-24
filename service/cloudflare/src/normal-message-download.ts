@@ -2,7 +2,7 @@ import type { Env, Identity } from "./contracts";
 import { HttpError } from "./http";
 import { requireScope } from "./identity";
 import { attachmentDisposition, downloadable } from "./attachment-policy";
-import { normalInboxContext, normalStoredMessage, assertNormalInboxCurrent } from "./normal-inbox-access";
+import { normalInboxContext } from "./normal-inbox-access";
 import { normalContent, normalObject } from "./normal-inbox-objects";
 import { normalMimeHash, parseNormalMimeParts } from "./normal-mime-content";
 import { rateLimit } from "./rate-limits";

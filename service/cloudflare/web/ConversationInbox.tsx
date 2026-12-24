@@ -128,7 +128,6 @@ export function ConversationInbox({
   onAccountsChanged,
   onForwardToTask,
   onOpenTaskCode,
-  onSentReply,
   onNotice,
 }: {
   visible: boolean;
@@ -151,7 +150,6 @@ export function ConversationInbox({
   onAccountsChanged?: () => void;
   onForwardToTask: (prefill: { title: string; prompt: string; agentId?: string }) => void;
   onOpenTaskCode: (code: string) => void;
-  onSentReply: () => void;
   onNotice: (msg: string) => void;
 }) {
   const [selected, setSelected] = useState<Conversation | null>(null);
@@ -384,7 +382,6 @@ export function ConversationInbox({
             onAccountsChanged={onAccountsChanged}
             onForwardToTask={onForwardToTask}
             onOpenTaskCode={onOpenTaskCode}
-            onSentReply={onSentReply}
             onNotice={onNotice}
           />
         ) : (

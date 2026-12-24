@@ -82,7 +82,6 @@ function App() {
 
   const [taskAgentFilter, setTaskAgentFilter] = useState("all");
   const [taskQuery, setTaskQuery] = useState("");
-  const [outgoingRevision, setOutgoingRevision] = useState(0);
 
   const [agents, setAgents] = useState<AgentService[]>([]);
   const [agentRev, setAgentRev] = useState(0);
@@ -92,7 +91,7 @@ function App() {
   const [composeModal, setComposeModal] = useState<{ open: boolean; prefill: UnifiedComposePrefill | null }>({ open: false, prefill: null });
 
   const refreshInbox = useCallback(() => setInboxRevision(v => v + 1), []);
-  const sidebar = useMailSidebar(user?.id, outgoingRevision, refreshInbox);
+  const sidebar = useMailSidebar(user?.id, refreshInbox);
 
   const { authConfig, loading, setLoading } = useAppBootstrap({
     loadAttempt,
@@ -139,7 +138,7 @@ function App() {
   const boardTasks = useBoardTasks({
     userId: user?.id,
     active: view === "tasks",
-    onOutgoingChanged: () => { setOutgoingRevision(v => v + 1); refreshInbox(); },
+    onOutgoingChanged: refreshInbox,
   });
 
   const activeTaskCount = useMemo(
@@ -323,7 +322,6 @@ function App() {
               onAccountsChanged={() => { sidebar.refreshAccounts(); setMailBindingsRevision(v => v + 1); }}
               onForwardToTask={prefill => openComposeModal({ tab: "task", ...prefill })}
               onOpenTaskCode={code => { setView("tasks"); void boardTasks.openTask(code); }}
-              onSentReply={() => setOutgoingRevision(v => v + 1)}
               onNotice={msg => pushToast(msg, msg.endsWith("已是最新") ? "info" : "success")}
             />
           </div>
@@ -396,7 +394,7 @@ function App() {
               onOpenBindAgent={() => setAgentBindModal({ open: true, editing: null })}
               onAccountsChanged={() => { sidebar.refreshAccounts(); setMailBindingsRevision(v => v + 1); }}
               onCreateTask={boardTasks.createTask}
-              onMailSent={() => { pushToast("邮件已发送", "success"); setOutgoingRevision(v => v + 1); refreshInbox(); }}
+              onMailSent={() => { pushToast("邮件已发送", "success"); refreshInbox(); }}
               onTaskCreated={() => { pushToast("任务已创建", "success"); setView("tasks"); }}
             />
           </Suspense>

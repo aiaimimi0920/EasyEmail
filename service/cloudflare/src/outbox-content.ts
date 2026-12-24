@@ -1,6 +1,6 @@
 import { unixNow, type Env, type Identity } from "./contracts";
 import { HttpError } from "./http";
-import { assetView, assertAssetReady, outboxStorage, type OutboxAsset } from "./outbox-model";
+import { assertAssetReady, outboxStorage, type OutboxAsset } from "./outbox-model";
 import { boundedAssetBytes, bytesDigest } from "./outbox-bytes";
 import { ownedAsset } from "./outbox-store";
 import { cleanAssetObject } from "./outbox-cleanup";

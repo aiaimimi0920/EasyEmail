@@ -1,5 +1,7 @@
 # Cloudflare 条件远端邮件删除（M3j）
 
+> 历史协议笔记：以下范围、示例和验收结论属于当时的实现。当前入口见[功能索引](cloudflare-feature-scope.md)，升级前核对[迁移检查](cloudflare-migration.md)。
+
 本切片只在隔离 worktree、本地 workerd/D1 和合成邮件上开发验证。
 不访问、删除生产邮箱，不部署，不改变旧 NAS 服务。远端邮箱地址删除和 Temporam 删除不在本切片内。
 

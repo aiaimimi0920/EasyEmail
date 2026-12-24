@@ -1,5 +1,7 @@
 # M3f 平台自动到期与数据保留
 
+> 历史协议笔记：以下范围、示例和验收结论属于当时的实现。当前入口见[功能索引](cloudflare-feature-scope.md)，升级前核对[迁移检查](cloudflare-migration.md)。
+
 ## 范围与默认值
 
 此切片仅在独立迁移工作区实现 Cloudflare EasyEmail 的平台访问期限和数据保留。

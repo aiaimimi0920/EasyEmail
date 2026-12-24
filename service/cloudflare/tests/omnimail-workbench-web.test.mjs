@@ -53,7 +53,7 @@ test(
       const nav = page.getByRole("navigation", { name: "邮件工作台", exact: true });
       await nav.waitFor();
 
-      // 1. Create an active inbound rule via @neuro/ui InboxRulesPanel
+      // 1. Create an active inbound rule through the workbench.
       await navigateWorkbench(page, "收件规则");
       await page.getByRole("heading", { name: "多条件收件规则与 30 天只读 Dry-Run 预览", exact: true }).waitFor();
       await page.getByLabel("规则名称", { exact: true }).fill("自动已读通知");

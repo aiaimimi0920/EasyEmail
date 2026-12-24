@@ -58,6 +58,8 @@ Assert-MinimumNodeVersion -MinimumVersion $minimumNodeVersion
 
 Write-Host "Validating effective code line policy..."
 Invoke-InDirectory $repoRoot { & node --test scripts/tests/effective-code-lines.test.mjs }
+Invoke-InDirectory $repoRoot { & node --test scripts/tests/validation-scope.test.mjs }
+Invoke-InDirectory $repoRoot { & node scripts/verify-docs-fast.mjs --links-only }
 
 $effectiveLineReportPath = Join-Path $repoRoot '.tmp/effective-code-lines.json'
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $effectiveLineReportPath) | Out-Null

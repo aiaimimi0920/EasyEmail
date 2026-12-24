@@ -20,15 +20,15 @@ export function useOutboxUpload(onUploaded: (asset: OutboxAsset) => void, onLock
     upload.asset = (await reserveUpload(upload.metadata, upload.key)).attachment;
     return upload.asset;
   }
-  async function finish(upload: Upload, asset: OutboxAsset) {
+  async function finish(asset: OutboxAsset) {
     if (asset.state !== "ready") throw new ApiError(409, "outbox_attachment_unavailable");
     if (active.current) { callbacks.current.onUploaded(asset); job.current = null; callbacks.current.onLock(false); }
   }
   async function send(upload: Upload) {
     const asset = await reserve(upload);
-    if (asset.state === "ready") return finish(upload, asset);
+    if (asset.state === "ready") return finish(asset);
     if (asset.state !== "reserved") throw new ApiError(409, "outbox_attachment_unavailable");
-    await finish(upload, await uploadContent(asset.id, upload.file));
+    await finish(await uploadContent(asset.id, upload.file));
   }
   function start(file: File) {
     if (job.current || busy.current) return;
@@ -39,7 +39,7 @@ export function useOutboxUpload(onUploaded: (asset: OutboxAsset) => void, onLock
     retry: () => action(send),
     check: () => action(async upload => {
       const asset = await reserve(upload);
-      await finish(upload, asset.state === "ready" ? asset : (await api<{ attachment: OutboxAsset }>(`${outboxPath(asset.id)}/check`, "POST", {})).attachment);
+      await finish(asset.state === "ready" ? asset : (await api<{ attachment: OutboxAsset }>(`${outboxPath(asset.id)}/check`, "POST", {})).attachment);
     }),
     discard: () => action(async upload => {
       // Resolve the original key before deletion even when the metadata response was lost.

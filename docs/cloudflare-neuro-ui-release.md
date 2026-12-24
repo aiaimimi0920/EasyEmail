@@ -1,4 +1,6 @@
-# Neuro UI：选择性提交与生产发布
+# 历史验收：Neuro UI 首次选择性发布
+
+以下为当时分支和发布环境的记录。当前集成方式见 [Neuro UI 开发](cloudflare-neuro-ui.md)，升级流程见 [SpringBok](cloudflare-springbok.md)。
 
 ## 已发布范围
 

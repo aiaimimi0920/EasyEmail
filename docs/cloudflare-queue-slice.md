@@ -1,5 +1,7 @@
 # W9：持久发送队列、定时与取消
 
+> 历史协议笔记：以下范围、示例和验收结论属于当时的实现。当前入口见[功能索引](cloudflare-feature-scope.md)，升级前核对[迁移检查](cloudflare-migration.md)。
+
 实现位于 `service/cloudflare`，新增 `0022_send_jobs.sql`，不重建旧表或改写旧发送 hash。
 这是本地迁移候选；独立验证依据为证据目录的 `queue-final-r2/verification.json` 和 `queue-platform/verification.json`，仅以实际 `status` 为准。
 W8 及更早收据不覆盖新源码；没有生产部署、真实资源创建或公网投递验收。

@@ -27,7 +27,6 @@ export function ConversationReplyDock({
   onClearInjectedDraft,
   onAccountsChanged,
   onHandoffToTask,
-  onSentReply,
   onRefresh,
   onNotice,
 }: {
@@ -43,7 +42,6 @@ export function ConversationReplyDock({
   onClearInjectedDraft?: () => void;
   onAccountsChanged?: () => void;
   onHandoffToTask: () => void;
-  onSentReply: () => void;
   onRefresh: () => void;
   onNotice: (msg: string) => void;
 }) {
@@ -169,7 +167,6 @@ export function ConversationReplyDock({
       setReplyText("");
       setExpanded(false);
       onNotice("回复已发送");
-      onSentReply();
       onRefresh();
     } catch (failure) {
       setReplyError(errorMessage(failure));

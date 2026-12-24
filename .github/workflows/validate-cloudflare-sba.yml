@@ -11,11 +11,19 @@ on:
       - 'upstreams/cloudflare_temp_email/db/**'
       - 'apps/desktop/src/components/AppIcons.tsx'
   push:
-    branches: [main, migration/cloudflare-web]
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/**/*.md'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: sba-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   local-contract:
@@ -32,7 +40,6 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           path: EasyEmail
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -59,6 +66,8 @@ jobs:
           npm --prefix service/cloudflare ci --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm --dir upstreams/cloudflare_temp_email/worker install --frozen-lockfile
+      - name: Type-check Worker and Web
+        run: npm --prefix service/cloudflare run typecheck
       - name: Validate the application contract and packaged local runtime without cloud secrets
         env:
           EASYEMAIL_TEST_ROOT: ${{ runner.temp }}/easyemail-sba-tests
@@ -66,10 +75,13 @@ jobs:
           New-Item -ItemType Directory -Force -Path $env:EASYEMAIL_TEST_ROOT | Out-Null
           python -m unittest discover -s .sba/tests -p 'test_*.py' -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --test --test-concurrency=1 .sba/tests/release-stamp.test.mjs .sba/tests/release-runtime.test.mjs .sba/tests/archive-crypto.test.mjs .sba/tests/object-control.test.mjs .sba/tests/preview-network.test.mjs .sba/tests/preview-runtime.test.mjs .sba/tests/preview-vault.test.mjs .sba/tests/preview-copy.test.mjs .sba/tests/preview-lifecycle.test.mjs .sba/tests/cleanup-resume-runtime.test.mjs
+          node --test --test-concurrency=1 ".sba/tests/*.test.mjs"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code
+      # Push and PR events already run these checks in Validate.
+      - name: Verify line policy on standalone runs
+        if: github.event_name == 'workflow_dispatch'
+        run: |
           node --test scripts/tests/effective-code-lines.test.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/effective-code-lines.mjs --mode ratchet
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git diff --check

@@ -1,98 +1,25 @@
-# Cross-Repo Development Workflow
+# 开发和持续集成
 
-This document records the shared development workflow for the EasyAiMi service
-repositories in this workspace.
+## 先用最小环境复现
 
-## Active Development Repositories
+- 平台 Web / Worker：按[本地启动](../README.md#本地启动)构建，按[测试分组](cloudflare-test-gate.md)选择夹具。设计库有改动时在 `service/cloudflare` 执行 `npm run ui:sync`，一并检查锁文件。
+- Node 服务、客户端和桌面：按[组件入口](quickstart.md)安装对应依赖。服务测试为 `npm --prefix service/base test`，桌面综合检查为 `npm --prefix apps/desktop run verify`。
+- 部署器：改动 `.sba`、自营邮件 Worker、备份格式或迁移时，除业务回归外执行 [SBA 测试](../.sba/README.md)。本地验证不需要提供生产密钥。
 
-Only develop in these repositories:
+先写能复现错误的用例。移除模块前检查静态导入、动态加载、文件路径读取、测试夹具和打包脚本；未进入 Web 包本身不构成删除理由。文档中的路径使用仓库相对链接，示例使用占位值，不记录个人目录、令牌或生产账号。
 
-- `C:\Users\Public\nas_home\AI\GameEditor\EasyProxy`
-- `C:\Users\Public\nas_home\AI\GameEditor\EasyEmail`
-- `C:\Users\Public\nas_home\AI\GameEditor\EasyProtocol`
-- `C:\Users\Public\nas_home\AI\GameEditor\EasyBrowser`
-- `C:\Users\Public\nas_home\AI\GameEditor\EasyRegister`
+## GitHub Actions 做什么
 
-Legacy repositories remain reference-only. They may be used for code
-borrowing, migration comparison, and behavior lookup, but they are not write
-targets for ongoing implementation work.
+| 入口 | 触发与职责 |
+| --- | --- |
+| [Validate](../.github/workflows/validate.yml) | 主干推送、PR、手动；委托[可复用验证](../.github/workflows/reusable-validate.yml)。 |
+| [Cloudflare SBA Local Contract](../.github/workflows/validate-cloudflare-sba.yml) | 相关路径的 PR、非纯说明文档的主干推送、手动。构建设计库，安装两个 Worker 的依赖，检查平台类型并跑 SBA 合同，不写云端。 |
+| [Release EasyEmail](../.github/workflows/release-easyemail.yml) | 标签或手动发布，统一预检后按目标调用分发流程；桌面发布单独选择 `desktop-ui`。不等于 SpringBok 对现有实例做 `update`。 |
 
-## Architecture Contract
+同一 PR 的新提交会取消较早的同类验证。主干与发布不采用此取消策略。`Validate` 的[快速路径](../scripts/validation-scope.mjs)仅适用于可确定差异且只改根 `README.md`、`CONTRIBUTING.md` 或 `docs/` 下 Markdown 的 PR / 主干推送。修改 JSON 合同、移动代码到文档目录、无法读取基准或手动运行均走完整检查。两条路径都校验发布合同。
 
-- `EasyProxy`, `EasyEmail`, `EasyProtocol`, `EasyBrowser`, and
-  `EasyRegister` are capability services on the private `EasyAiMi` Docker
-  network.
-- Services request capabilities from other services over the private container
-  network instead of embedding downstream implementations locally.
-- Inter-container traffic inside this private host-local network does not
-  require extra service-to-service authentication.
-- `EasyRegister` acts as an orchestrator and caller. It should request mailbox,
-  proxy, protocol, and browser capabilities from the network.
-- When a behavior fails, first identify which service actually owns the
-  failing capability, then patch the corresponding new repository.
+## 本地复核
 
-## Temporary Build And Test Assets
+[贡献指南](../CONTRIBUTING.md)列出通用检查。`node scripts/verify-docs-fast.mjs` 检查相对文件链接和有效行数，不验证外站、标题锚点或指令真实性。更新操作说明时还应在隔离环境实际走一遍关键步骤。
 
-Use `C:\Users\Public\nas_home\AI\GameEditor\linshi` as the shared workspace
-root for temporary local validation assets, including:
-
-- temporary image build contexts
-- temporary compose files
-- temporary env files
-- exported image tarballs
-- throwaway logs and runtime artifacts
-
-Do not spread short-lived local test assets across the main repositories when
-they are not meant to be kept long term.
-
-## Current Program Goal
-
-The current migration milestone is to run the three historical DST flows on the
-new stack:
-
-- `main`
-- `continue`
-- `team`
-
-Work should be prioritized toward getting these flows running end to end in the
-new architecture before polishing secondary concerns.
-
-## Daily Iteration Workflow
-
-Use this loop for normal development:
-
-1. Edit the owning new repository locally.
-2. Build locally.
-3. Test locally.
-4. Run isolated local Docker validation against the new stack.
-
-During rapid iteration, do not use GitHub Actions as the primary test loop.
-
-When local validation requires containers, prefer isolated test containers,
-ports, names, and output directories so existing long-running stacks are not
-disturbed.
-
-## Final Release Validation
-
-After local build, test, and runtime validation are stable, run one final
-release-grade verification:
-
-1. Build through GitHub Actions.
-2. Publish to GHCR.
-3. Pull the GHCR images locally.
-4. Run the target scenario locally from the pulled images.
-5. Confirm the result is acceptable.
-
-A migration or flow change is only considered fully validated after this final
-GHCR-based verification passes.
-
-## Legacy Reference Rule
-
-Legacy repositories remain available for:
-
-- logic comparison
-- migration audits
-- missing behavior lookup
-- code borrowing during reconstruction
-
-Legacy repositories are not the place for forward development in this program.
+需要复现完整 `Validate` 时，按可复用工作流准备 Windows、Node、Python、Rust、Corepack、各子项目依赖和测试配置，在干净的测试工作区执行 `./scripts/test-all.ps1`。该脚本不是 Cloudflare 全部分组的别名。发布前另读[发布合同](release-contract.md)。

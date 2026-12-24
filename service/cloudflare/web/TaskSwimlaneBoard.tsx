@@ -1,6 +1,6 @@
 import { Button, Notice } from "@neuro/ui";
 import { useMemo, useState } from "react";
-import { formatBoardSchedule, type BoardTask, type BoardTaskStatus } from "./board-tasks-api";
+import { formatBoardSchedule, type BoardTaskStatus } from "./board-tasks-api";
 import type { BoardTasksController } from "./useBoardTasks";
 import { TaskDetailDrawer } from "./TaskDetailDrawer";
 

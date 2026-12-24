@@ -1,5 +1,7 @@
 # 普通邮箱显式服务器已读与星标（W14a）
 
+> 历史协议笔记：以下范围、示例和验收结论属于当时的实现。当前入口见[功能索引](cloudflare-feature-scope.md)，升级前核对[迁移检查](cloudflare-migration.md)。
+
 本切片把旧桌面单 UID 的 `\Seen` / `\Flagged` 操作迁移到 Cloudflare Web/API。
 平台本地已读、星标、归档和回收站语义不变；阅读邮件不自动写远端。
 W14a 当时仅覆盖 INBOX；后续[多目录远端标记（W14c3）](cloudflare-normal-folder-flags-slice.md)扩展到精确非 INBOX 目录。不包含 MOVE/COPY、删除、EXPUNGE、批量 flags 或 Agent 远端写，不代表整个普通邮箱或迁移已完成。

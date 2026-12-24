@@ -133,7 +133,6 @@ export function ConversationThreadReader({
   onAccountsChanged,
   onForwardToTask,
   onOpenTaskCode,
-  onSentReply,
   onNotice,
 }: {
   conversation: Conversation;
@@ -148,7 +147,6 @@ export function ConversationThreadReader({
   onAccountsChanged?: () => void;
   onForwardToTask: (prefill: { title: string; prompt: string; agentId?: string }) => void;
   onOpenTaskCode: (code: string) => void;
-  onSentReply: () => void;
   onNotice: (msg: string) => void;
 }) {
   const anchorIdRef = useRef(conversation.id);
@@ -355,7 +353,6 @@ export function ConversationThreadReader({
         onClearInjectedDraft={() => setInjectedDraft(null)}
         onAccountsChanged={onAccountsChanged}
         onHandoffToTask={handoffToTask}
-        onSentReply={onSentReply}
         onRefresh={onRefresh}
         onNotice={onNotice}
       />

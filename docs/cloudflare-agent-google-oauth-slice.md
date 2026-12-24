@@ -1,5 +1,7 @@
 # Agent Google OAuth 纵向切片（W11j）
 
+> 历史协议笔记：以下范围、示例和验收结论属于当时的实现。当前入口见[功能索引](cloudflare-feature-scope.md)，升级前核对[迁移检查](cloudflare-migration.md)。
+
 ## 范围与验收边界
 
 本切片在 `migration/cloudflare-web` 中复用普通邮箱 W10u 的 Google 授权、PKCE、加密 grant、刷新与 HTTP 安全边界，

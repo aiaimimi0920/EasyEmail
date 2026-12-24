@@ -1,31 +1,8 @@
 import { Button } from "@neuro/ui";
 import { useMemo, type ReactNode } from "react";
 
-const HREF_IN_HTML_RE = /\bhref\s*=\s*["'](https?:\/\/[^"'\s<>]+)["']/gi;
 const URL_IN_TEXT_RE = /https?:\/\/[^\s<>"')]+/gi;
 const FOOTER_LINE_RE = /^(?:--\s*$|copyright\s*©|©\s*20\d{2}|此通知会自动发送|此邮件由系统自动发送|unsubscribe\b)/i;
-
-export function extractExternalLinks(text: string, html: string): string[] {
-  const found: string[] = [];
-  const seen = new Set<string>();
-  const push = (raw: string) => {
-    const cleaned = raw.replace(/[.,;:!?)]+$/, "").trim();
-    if (!cleaned || seen.has(cleaned)) return;
-    seen.add(cleaned);
-    found.push(cleaned);
-  };
-  for (const m of html.matchAll(HREF_IN_HTML_RE)) {
-    if (m[1]) push(m[1]);
-    if (found.length >= 25) break;
-  }
-  if (found.length < 25) {
-    for (const m of text.matchAll(URL_IN_TEXT_RE)) {
-      if (m[0]) push(m[0]);
-      if (found.length >= 25) break;
-    }
-  }
-  return found;
-}
 
 function shortLinkLabel(rawUrl: string): { host: string; tail: string } {
   try {

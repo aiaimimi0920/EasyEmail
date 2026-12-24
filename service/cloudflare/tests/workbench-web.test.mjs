@@ -59,7 +59,7 @@ test("Web workbench: conversation-mode inbox, switcher filter, thread reader, ha
     assert.ok(readBox.width >= 900, "Zero-sidebar Plan B gives full width to reader");
 
     // Handoff to Task opens unified 发信 modal on 编写任务 tab with prefilled title
-    await inbox.getByRole("button", { name: "转给任务委派", exact: true }).click();
+    await inbox.getByRole("button", { name: "委派任务", exact: true }).click();
     const composeDialog = page.getByRole("dialog", { name: "发信", exact: true });
     await composeDialog.waitFor();
     assert.equal(await composeDialog.getByRole("radio", { name: "编写任务", exact: true }).isChecked(), true);

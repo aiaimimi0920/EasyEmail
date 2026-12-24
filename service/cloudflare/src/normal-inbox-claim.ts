@@ -23,8 +23,6 @@ export interface InboxClaim {
 }
 export const inboxAccountFence = `EXISTS (SELECT 1 FROM normal_accounts a JOIN users u ON u.id=a.user_id
   WHERE a.id=? AND a.user_id=? AND a.revision=? AND a.enabled=1 AND a.deleted_at IS NULL AND u.status='active')`;
-export const inboxClaimFence = `EXISTS (SELECT 1 FROM normal_inbox_state s WHERE s.account_id=? AND s.version=?
-  AND s.claim_token=? AND s.claim_revision=? AND s.claim_lease_until>unixepoch()) AND ${inboxAccountFence}`;
 export const receiveStateTable = (claim: InboxClaim) => claim.serverFolder ? "normal_server_folder_state" : "normal_inbox_state";
 export const receiveClaimFence = (claim: InboxClaim) => `EXISTS (SELECT 1 FROM ${receiveStateTable(claim)} s WHERE s.account_id=? AND s.version=?
   AND s.claim_token=? AND s.claim_revision=? AND s.claim_lease_until>unixepoch()${claim.serverFolder ? " AND s.server_folder_id=?" : ""})

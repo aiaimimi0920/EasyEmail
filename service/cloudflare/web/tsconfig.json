@@ -8,6 +8,8 @@
     "types": ["react", "react-dom"],
     "paths": { "react/jsx-runtime": ["../node_modules/@types/react/jsx-runtime.d.ts"] },
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "noEmit": true,
     "skipLibCheck": true
   },

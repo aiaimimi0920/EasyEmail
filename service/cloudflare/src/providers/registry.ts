@@ -4,7 +4,7 @@ import { cloudflareProvider } from "./cloudflare";
 import type { Provider, ProviderConfig } from "./contracts";
 import { temporamProvider } from "./temporam";
 import { validDomain } from "../mail-address";
-import { assertProviderRevision, providerState, providerStates } from "./settings";
+import { assertProviderRevision, providerState } from "./settings";
 import { providerSecret } from "./secrets";
 import { moemailProvider } from "./moemail";
 import { gptmailProvider } from "./gptmail";
@@ -13,10 +13,6 @@ import { guerrillamailProvider } from "./guerrillamail";
 import { im215Provider } from "./im215";
 
 export { validDomain } from "../mail-address";
-
-export async function providerConfigs(env: Env): Promise<ProviderConfig[]> {
-  return (await providerStates(env)).filter((row) => row.config.enabled).map((row) => row.config);
-}
 
 export async function configuredProvider(env: Env, id: string): Promise<ProviderConfig> {
   return (await providerState(env, id)).config;

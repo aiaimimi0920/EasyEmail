@@ -1,5 +1,7 @@
 # 普通邮箱显式 XOAUTH2 认证基础切片（W10t）
 
+> 历史协议笔记：以下范围、示例和验收结论属于当时的实现。当前入口见[功能索引](cloudflare-feature-scope.md)，升级前核对[迁移检查](cloudflare-migration.md)。
+
 本文记录 W10t 当时的范围。后续 Web/API 授权实现及仍未完成的真实验收见 [Google OAuth 纵向切片](cloudflare-google-oauth-slice.md)。
 
 ## 范围

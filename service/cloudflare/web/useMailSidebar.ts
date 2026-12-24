@@ -25,7 +25,7 @@ async function fetchAllPages<T>(basePath: string): Promise<T[]> {
   return items;
 }
 
-export function useMailSidebar(userId: string | undefined, outgoingRevision: number, onInboxRefresh: () => void) {
+export function useMailSidebar(userId: string | undefined, onInboxRefresh: () => void) {
   const [providers, setProviders] = useState<InboxProviderInfo[]>([]);
   const [mailboxes, setMailboxes] = useState<Mailbox[]>([]);
   const [accounts, setAccounts] = useState<NormalAccount[]>([]);

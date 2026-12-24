@@ -1,5 +1,7 @@
 # W11i1：Agent 持续收件容量前置修复
 
+> 历史协议笔记：以下范围、示例和验收结论属于当时的实现。当前入口见[功能索引](cloudflare-feature-scope.md)，升级前核对[迁移检查](cloudflare-migration.md)。
+
 ## 范围与实际问题
 
 仅在 `C:/Users/Public/nas_home/EasyEmail` 的 `migration/cloudflare-web` 分支开发，原目录及 NAS 不变。

@@ -136,7 +136,7 @@ export function useInboxSync({
       const raw = curAccs.find(a => a.id === activeFilter.accountId && !a.deleted);
       if (raw && (!raw.enabled || !raw.credentialConfigured)) {
         if (manual) {
-          reportError(`${raw.emailAddress} 尚未完成授权或已停用，请前往右上角「账户」完成邮箱认证`);
+          reportError(`${raw.emailAddress} 未授权或已停用，请在「账户」中检查邮箱授权和启用状态。`);
           refresh();
         }
         return;

@@ -21,8 +21,8 @@ function walkMarkdownFiles(dir, collected = []) {
 }
 
 const mdFiles = [
-  ...(fs.existsSync(path.join(repoRoot, "README.md")) ? [path.join(repoRoot, "README.md")] : []),
-  ...(fs.existsSync(path.join(repoRoot, "AGENTS.md")) ? [path.join(repoRoot, "AGENTS.md")] : []),
+  ...["README.md", "CONTRIBUTING.md", "AGENTS.md", "service/cloudflare/README.md", ".sba/README.md"]
+    .map(name => path.join(repoRoot, name)),
   ...(fs.existsSync(path.join(repoRoot, "docs")) ? walkMarkdownFiles(path.join(repoRoot, "docs")) : []),
 ];
 
@@ -58,6 +58,10 @@ if (broken.length > 0) {
   console.error(`Broken relative Markdown links (${broken.length}):\n${broken.join("\n")}`);
   process.exit(1);
 }
+
+console.log(`Relative links verified in ${mdFiles.length} Markdown files.`);
+// Full validation already runs the ratchet and publishes the same report.
+if (process.argv[2] === "--links-only") process.exit(0);
 
 fs.mkdirSync(path.join(repoRoot, ".tmp"), { recursive: true });
 execFileSync(

@@ -1,5 +1,7 @@
 # 普通邮箱远端移动／永久删除后端（W14d2）
 
+> 历史协议笔记：以下范围、示例和验收结论属于当时的实现。当前入口见[功能索引](cloudflare-feature-scope.md)，升级前核对[迁移检查](cloudflare-migration.md)。
+
 本阶段在 `migration/cloudflare-web` 工作区接通生产路由的后端实现，不发布到 Cloudflare，不修改 NAS，也未接通网页按钮。协议基础见 [W14d1](cloudflare-normal-mutation-protocol-slice.md)。整体迁移仍未完成。
 
 ## 接口和权限

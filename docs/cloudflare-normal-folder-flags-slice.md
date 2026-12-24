@@ -1,5 +1,7 @@
 # 普通邮箱多目录显式远端标记（W14c3）
 
+> 历史协议笔记：以下范围、示例和验收结论属于当时的实现。当前入口见[功能索引](cloudflare-feature-scope.md)，升级前核对[迁移检查](cloudflare-migration.md)。
+
 在 W14c2 多目录回复之上，把现有单 UID 的 `\Seen` / `\Flagged` 写入接到非 INBOX 目录。
 仍区分平台已读／星标与服务器标记；阅读、刷新、导航、整页重载都不自动写远端。
 本切片不包含 MOVE、COPY、EXPUNGE、远端删除、批量 flags 或 Agent 远端写；整体迁移与生产验收尚未完成。

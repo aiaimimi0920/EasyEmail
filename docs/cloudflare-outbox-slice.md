@@ -1,5 +1,7 @@
 # W8：私有发送附件
 
+> 历史协议笔记：以下范围、示例和验收结论属于当时的实现。当前入口见[功能索引](cloudflare-feature-scope.md)，升级前核对[迁移检查](cloudflare-migration.md)。
+
 本切片迁移真实附件字节的 Web/API 路径，不是桌面本地文件暂存预览。
 实现位于 `service/cloudflare`，使用可选的私有 `OUTBOX` R2 binding 和新增 `0021_outbox_attachments.sql`。
 默认开发配置没有自动创建或绑定真实桶；缺失存储时显式不可用，不降级到 NAS、本地文件或无附件发送。

@@ -16,23 +16,16 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Detect Documentation-Only Changes
-        id: doc_filter
-        shell: pwsh
-        run: |
-          $docsOnly = 'false'
-          if ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $env:GITHUB_BASE_REF) {
-            $changed = @(git diff --name-only "origin/$($env:GITHUB_BASE_REF)...HEAD")
-            if ($changed.Count -gt 0 -and ($changed | Where-Object { $_ -notmatch '^(docs/.*|README\.md|CHANGELOG\.md|LICENSE|.*\.md)$' }).Count -eq 0) {
-              $docsOnly = 'true'
-            }
-          }
-          "docs_only=$docsOnly" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-
       - name: Set Up Node.js
         uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
+
+      - name: Detect Documentation-Only Changes
+        id: doc_filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/validation-scope.mjs
 
       - name: Run Fast Documentation Gate
         if: steps.doc_filter.outputs.docs_only == 'true'
@@ -45,6 +38,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install Python Dependencies
+        if: steps.doc_filter.outputs.docs_only != 'true'
         shell: pwsh
         run: python -m pip install --disable-pip-version-check pyyaml
 

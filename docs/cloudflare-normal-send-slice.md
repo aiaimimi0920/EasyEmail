@@ -1,5 +1,7 @@
 # W10l 普通邮箱授权直接发信
 
+> 历史协议笔记：以下范围、示例和验收结论属于当时的实现。当前入口见[功能索引](cloudflare-feature-scope.md)，升级前核对[迁移检查](cloudflare-migration.md)。
+
 本阶段在 `migration/cloudflare-web` 上扩展普通邮箱 Web/API，不依赖桌面、Userscript、NAS 或实际邮箱密钥。范围是独立 SMTP 应用密码、纯文本 To/CC/BCC 直接发送，以及持久发送记录与原键核对。不是生产部署或真实投递验收。
 
 ## 部署合同与协议边界

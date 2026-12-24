@@ -1,7 +1,7 @@
 import type { Env, Identity } from "./contracts";
 import { HttpError } from "./http";
 import { requireScope, identityCredentialFence } from "./identity";
-import { folderInboxTarget, folderInboxMembership, type FolderInboxTarget } from "./normal-folder-inbox-target";
+import { folderInboxTarget, folderInboxMembership } from "./normal-folder-inbox-target";
 import { inboxAccountFence } from "./normal-inbox-claim";
 import { NORMAL_INBOX_CAPACITY } from "./normal-inbox-capacity";
 import { syncFolderInbox } from "./normal-folder-inbox-sync";

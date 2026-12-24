@@ -1,5 +1,7 @@
 # W15a：凭据证明的临时邮箱访问恢复
 
+> 历史协议笔记：以下范围、示例和验收结论属于当时的实现。当前入口见[功能索引](cloudflare-feature-scope.md)，升级前核对[迁移检查](cloudflare-migration.md)。
+
 ## 范围
 
 在迁移分支接通自营 Cloudflare Email 的只读活体身份验证，以及聚合服务的 Web/API 导入与恢复。

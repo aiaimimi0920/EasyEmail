@@ -1,6 +1,6 @@
 # Gmail OAuth 2.0 接入
 
-## 当前版本（1.0.27）
+## Gmail 权限与配置
 
 NeuroMail 通过 NAccount 登录。连接邮箱是独立的 Google 授权，不改变登录身份。
 只请求 `https://mail.google.com/`，禁用增量合并授权；此权限允许查看、修改、发送、**永久删除** Gmail 邮件。
@@ -31,25 +31,6 @@ OAuth 仍为首选。未获测试资格或无法授权时，若账号支持两�
 - 「账号安全 → 邮件数据与隐私」提交申请，「平台管理」按申请编号受理。当前只登记与受理，**不是自动清库**。先确认身份、关联范围和中止同步，再按单独授权清理相应 D1 索引和缓存、R2 原件及附件，复核草稿、发送快照、Agent 派生数据和备份轮替。保留必要证据，核对清理回执后再答复申请人；未经验证不得声称彻底删除。断开 OAuth 或在 Google 撤销均不代替清理。
 - 默认拦截模型外发，包括免费翻译与自备密钥。只有运营方完成处理协议、禁止训练与留存审核后，才可在独立环境显式配置精确的 HTTPS 基址 `MAIL_AI_REVIEWED_ENDPOINT`。收件分析、翻译与写信润色必须有会话、逐次确认及相同配置版本和目的地。连接测试只发送固定合成文本。
 - 公开 OAuth 与本应用部署分开：核实根域所有权、项目品牌、支持邮箱、最小范围、授权和撤销演示、数据删除流程及适用安全评估。按 [Google Workspace 政策](https://developers.google.com/workspace/workspace-api-user-data-developer-policy) 和 [受限范围验证](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification) 准备审核；本版本不改变 Google 发布状态，不以备用方式替代审核。
-
-### Gmail API 迁移计划（尚未实施）
-
-不要直接替换 IMAP/SMTP 的 scope。另建候选授权和消息来源，先试点普通邮箱 `gmail.readonly`，独立游标、历史去重及刷新测试通过后再试点 `gmail.send`。确有标记或移动需求时评估 `gmail.modify`，不引入永久删除。核实旧缓存、待发幂等与自动任务兼容后再逐户切换；失败不自动退回宽授权，不以同项目下撤销旧客户端作为隔离手段。最后迁移 Agent 与定时任务，受限范围仍须审核。
-
-外部测试模式下该权限的刷新令牌通常 [7 天过期](https://developers.google.com/identity/protocols/oauth2#expiration)。
-正式面向公众前按 [Google 受限权限规定](https://developers.google.com/workspace/gmail/api/auth/scopes) 完成验证和适用的安全评估。
-原始 W10u 的验证记录仅说明当时实现，不代表当前生产授权状态。
-
-## 历史范围与状态（W10u）
-
-在 `migration/cloudflare-web` 中，将 W10t 的内部 XOAUTH2 接缝接入网页授权、公共 API、加密凭据、刷新、IMAP 检查与同步、SMTP 发送。
-不要求安装客户端，不提供手工粘贴 token 的替代入口。普通密码账号及原 `{ token: password }` 密文格式保持兼容。
-本切片的验证状态以 `google-oauth-final5/verification.json` 的实际 `status` 为准；文档本身不是测试收据。
-最终证据沿用 `google-oauth-final4` 的 358/358 后端结果，并逐文件核对后端及依赖哈希未变；之后仅修正两份浏览器测试和本文。
-相关浏览器测试、其余检查及构建在 final5 重新执行，来源记录见 `runtime-evidence-reuse.json`；不宣称 final5 重新执行了后端。
-
-没有读取生产凭据、配置 Google Console、创建云资源或部署。Google 页面、token/userinfo 和邮件服务器均为隔离合成对端；
-本地 workerd、D1、R2、HTTP、Chrome 实际运行，不等于真实 Google 登录、真实 TLS 或公网投递验收。
 
 ## 配置与使用
 

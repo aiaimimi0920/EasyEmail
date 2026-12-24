@@ -3,7 +3,7 @@ import { HttpError } from "./http";
 import { outgoingView, type OutgoingRow } from "./outgoing-store";
 import type { SendInput } from "./send-input";
 import { normalOutgoingView, type NormalOutgoing } from "./normal-outgoing-store";
-import { NORMAL_JOBS, TEMPORARY_JOBS, noJobOutgoing, type JobSource } from "./send-job-source";
+import { NORMAL_JOBS, TEMPORARY_JOBS, type JobSource } from "./send-job-source";
 
 interface JobRecord {
   id: string; user_id: string; request_key: string; request_hash: string;
@@ -19,7 +19,6 @@ export type SendJob = JobRecord & ({ mailbox_id: string; account_id?: never; acc
 export type JobOutgoing = OutgoingRow | NormalOutgoing;
 export const sourceForJob = (row: SendJob): JobSource => row.account_id === undefined ? TEMPORARY_JOBS : NORMAL_JOBS;
 export const JOB_ACTIVE = "state IN ('queued','preparing')";
-export const NO_JOB_OUTGOING = noJobOutgoing(TEMPORARY_JOBS);
 export const jobByKey = (env: Env, identity: Identity, key: string, source: JobSource = TEMPORARY_JOBS) => env.DB.prepare(`SELECT * FROM ${source.table} WHERE user_id=? AND request_key=?`)
   .bind(identity.userId, key).first<SendJob>();
 export async function ownedJob(env: Env, identity: Identity, id: string, source: JobSource = TEMPORARY_JOBS, accountId?: string): Promise<SendJob> {
