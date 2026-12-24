@@ -1,5 +1,10 @@
 """Synthetic SBA requests; no real accounts or credentials."""
 import copy
+import json
+from pathlib import Path
+
+
+APPLICATION_VERSION = json.loads((Path(__file__).resolve().parents[1] / 'manifest.json').read_text(encoding='utf8'))['version']
 
 
 def configuration():
@@ -22,7 +27,7 @@ def request(action='deploy'):
     return copy.deepcopy({
         'schemaVersion': 3, 'taskId': 'dc-' + '1' * 32, 'action': action,
         'repository': 'aiaimimi0920/EasyEmail', 'sourceSha': 'b' * 40,
-        'applicationId': 'easyemail', 'applicationVersion': '1.0.82',
+        'applicationId': 'easyemail', 'applicationVersion': APPLICATION_VERSION,
         'environment': 'test-123456abcdef', 'configuration': configuration(),
         'previous': None if action == 'deploy' else {'sourceSha': 'b' * 40, 'applicationVersion': '1.0.25'},
     })

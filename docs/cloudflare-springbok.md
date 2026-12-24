@@ -12,6 +12,12 @@
 
 ## 升级前
 
+从本机使用 SpringBok 管理 API 时，用其 `src/management-client.mjs` 的 `openManagementClient` 读取由调用方提供的 `origin`、`ownerId` 和 `apiKey`。管理密钥只用于控制面，不放入 EasyEmail 的 `.sba`、应用保险库、命令行或日志。不要把管理密钥交给部署执行器。
+
+1. 通过 `GET /api/v1/admin/deployments/services` 按 `summary.application.repository`、应用 ID 和目标域名定位正式实例，排除预览副本。
+2. 向 `POST /api/v1/admin/deployments/service-state` 传入 `{instanceId, reconcile: false}`，核对当前任务、认证回执和 `canUpdate`。任务状态不明时先核实原任务，不重新提交。
+3. 同实例 `update` 要求清单的 `version` 严格递增且 `sourceSha` 不同，单独推送新提交不够。保留原运行环境、资源身份和绑定。可从 SpringBok 仓库运行 `node pages/check-example.mjs <EasyEmail 仓库绝对路径>` 离线校验声明与入口；它不检查线上版本或执行部署。
+
 从已固定提交、干净源码和匹配的设计库准备候选，先通过[本地检查](../.sba/README.md)。确认没有同一实例的其他运行任务，保留原 SHA、版本、任务 ID 和私有备份定位信息。生产秘密由保险库提供，不写进文档或 workflow。站点能打开不足以证明实例归属和备份可恢复。
 
 ## 一次 update 的实际顺序

@@ -33,6 +33,17 @@ class ContractTests(unittest.TestCase):
                 patch('contract.subprocess.check_output', side_effect=self.git):
             self.assertEqual(validated_request(request(), ROOT), request())
 
+    def test_update_requires_both_newer_version_and_different_source(self):
+        candidate = request('update')
+        candidate['previous'] = {'sourceSha': 'a' * 40, 'applicationVersion': '1.0.82'}
+        with patch('contract.subprocess.check_output', side_effect=self.git):
+            self.assertEqual(validated_request(candidate, ROOT), candidate)
+            for field in ('applicationVersion', 'sourceSha'):
+                invalid = copy.deepcopy(candidate)
+                invalid['previous'][field] = candidate[field]
+                with self.subTest(field=field), self.assertRaises(DeploymentError):
+                    validated_request(invalid, ROOT)
+
     def test_wrong_source_previous_release_and_dirty_index_are_rejected(self):
         selected = request()
         for mutate in [lambda r: r.update(sourceSha='d' * 40), lambda r: r.update(previous={}),
