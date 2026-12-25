@@ -1,25 +1,19 @@
 import { Button, Notice } from "@neuro/ui";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, dateText, type Message } from "./api";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { dateText } from "./api";
 import type { NormalAccount } from "./normal-accounts";
-import { normalMessagePath, type NormalMail, type UnifiedMessageSummary } from "./normal-inbox";
+import type { UnifiedMessageSummary } from "./normal-inbox";
 import type { Conversation } from "./conversations-api";
 import type { AgentSendSource } from "./agent-hub-model";
-import { useConversationPage } from "./useConversationPage";
+import { detailEndpoint, messageKey, type LoadedMail, type useConversationThread } from "./useConversationThread";
 import { extractEmailAddress } from "./agent-hub-model";
 import { parseSender } from "./sender-display";
+import { SenderMark } from "./SenderMark";
 import { AttachmentList } from "./AttachmentList";
 import { ConversationMailReader } from "./ConversationMailReader";
 import { ConversationReplyDock } from "./ConversationReplyDock";
 
-type LoadedMail = Message | NormalMail;
 const TASK_CODE_RE = /#(T-\d{4,9})/i;
-
-function detailEndpoint(msg: UnifiedMessageSummary): string {
-  return msg.sourceKind === "normal"
-    ? normalMessagePath({ accountId: msg.accountId, id: msg.id, serverFolderId: msg.serverFolderId })
-    : `/mailboxes/${msg.mailboxId}/messages/${msg.id}`;
-}
 
 const ConversationMessageItem = memo(function ConversationMessageItem({
   item,
@@ -27,6 +21,8 @@ const ConversationMessageItem = memo(function ConversationMessageItem({
   expanded,
   singleMode,
   loaded,
+  failure,
+  onRetry,
   isLatest,
   onToggle,
 }: {
@@ -35,12 +31,13 @@ const ConversationMessageItem = memo(function ConversationMessageItem({
   expanded: boolean;
   singleMode: boolean;
   loaded: LoadedMail | undefined;
+  failure: string | undefined;
+  onRetry: (key: string) => void;
   isLatest: boolean;
   onToggle: (key: string) => void;
 }) {
   const displaySender = parseSender(item.sender).name;
   const senderEmail = extractEmailAddress(item.sender);
-  const initial = Array.from(displaySender)[0]?.toUpperCase() || "?";
   const attachmentFilenames = useMemo(
     () => loaded?.attachments?.map(a => a.filename),
     [loaded?.attachments],
@@ -67,6 +64,11 @@ const ConversationMessageItem = memo(function ConversationMessageItem({
             />
           )}
         </>
+      ) : failure ? (
+        <Notice role="alert" tone="danger">
+          {failure}
+          <Button type="button" variant="quiet" compact onClick={() => onRetry(cardKey)}>重试读取正文</Button>
+        </Notice>
       ) : (
         <div className="conv-msg-loading" data-testid={isLatest ? "mail-body-loading" : undefined}>
           读取正文中…
@@ -109,9 +111,9 @@ const ConversationMessageItem = memo(function ConversationMessageItem({
         wrap
       >
         <span className="conv-msg-sender">
-          <span className="conv-msg-av" aria-hidden="true">{initial}</span>
-          <span className="conv-msg-name">{displaySender}</span>
-          {senderEmail && <span className="conv-msg-addr">&lt;{senderEmail}&gt;</span>}
+          <SenderMark name={displaySender} />
+          <span className="conv-msg-name" title={displaySender}>{displaySender}</span>
+          {senderEmail && <span className="conv-msg-addr" title={senderEmail}>&lt;{senderEmail}&gt;</span>}
         </span>
         <time className="conv-msg-time">{dateText(item.receivedAt ?? item.observedAt)}</time>
       </Button>
@@ -120,118 +122,48 @@ const ConversationMessageItem = memo(function ConversationMessageItem({
   );
 });
 
-export function ConversationThreadReader({
-  conversation,
-  memberQuery,
-  revision,
-  userId,
-  accounts,
-  sendSources,
-  onClose,
-  onResolvedLatestId,
-  onRefresh,
-  onAccountsChanged,
-  onForwardToTask,
-  onOpenTaskCode,
-  onNotice,
-}: {
+export interface ConversationThreadProps {
   conversation: Conversation;
-  memberQuery: string;
-  revision: number;
+  thread: ReturnType<typeof useConversationThread>;
   userId?: string;
   accounts: readonly NormalAccount[];
   sendSources: readonly AgentSendSource[];
   onClose: () => void;
-  onResolvedLatestId?: (latestId: string) => void;
   onRefresh: () => void;
   onAccountsChanged?: () => void;
   onForwardToTask: (prefill: { title: string; prompt: string; agentId?: string }) => void;
   onOpenTaskCode: (code: string) => void;
-  onNotice: (msg: string) => void;
-}) {
-  const anchorIdRef = useRef(conversation.id);
-  const members = useConversationPage<UnifiedMessageSummary>(
-    `/conversations/${anchorIdRef.current}/messages?${memberQuery}`,
-    revision,
-  );
-  const [details, setDetails] = useState<Record<string, LoadedMail>>({});
-  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
+  onNotice: (msg: string, tone?: "warning") => void;
+}
+
+export function ConversationThreadReader({
+  conversation, thread, userId, accounts, sendSources, onClose, onRefresh,
+  onAccountsChanged, onForwardToTask, onOpenTaskCode, onNotice,
+}: ConversationThreadProps) {
+  const { members, items, latest, totalCount, details, failures, isExpanded, toggleCard, retry } = thread;
   const [injectedDraft, setInjectedDraft] = useState<string | null>(null);
   const [copiedAddr, setCopiedAddr] = useState(false);
   const copyTimer = useRef<number | null>(null);
-  const inFlightKeys = useRef<Set<string>>(new Set());
-  const unmountAbort = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    unmountAbort.current = controller;
-    return () => {
-      controller.abort();
-      unmountAbort.current = null;
-      inFlightKeys.current.clear();
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-    };
+  useEffect(() => () => {
+    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
   }, []);
 
-  const items = members.page?.items ?? [];
-  const totalCount = items.length || conversation.messageCount;
   const isSingleMessage = totalCount <= 1;
-  const latest = items[items.length - 1] ?? conversation.latest;
   const subject = conversation.latest.subject || "（无主题）";
   const mailboxAddress = conversation.latest.mailboxAddress || conversation.latest.mailboxDisplayName || "";
   const latestSenderName = parseSender(latest.sender).name;
   const latestSenderEmail = extractEmailAddress(latest.sender);
-  const latestInitial = Array.from(latestSenderName)[0]?.toUpperCase() || "?";
   const taskMatch = TASK_CODE_RE.exec(subject);
   const linkedTaskCode = taskMatch ? taskMatch[1]!.toUpperCase() : null;
 
-  useEffect(() => {
-    if (!items.length) return;
-    const latestKey = `${latest.sourceKind ?? "temporary"}:${latest.id}`;
-    setExpandedKeys(prev => (prev.size > 0 ? prev : new Set([latestKey])));
-    onResolvedLatestId?.(latest.id);
-  }, [items.length, latest.id, latest.sourceKind, onResolvedLatestId]);
-
-  useEffect(() => {
-    if (!items.length || !unmountAbort.current) return;
-    const signal = unmountAbort.current.signal;
-    const targets = items.filter(m => {
-      const k = `${m.sourceKind ?? "temporary"}:${m.id}`;
-      return (isSingleMessage || expandedKeys.has(k)) && !details[k] && !inFlightKeys.current.has(k);
-    });
-    if (!targets.length) return;
-    for (const m of targets) {
-      const key = `${m.sourceKind ?? "temporary"}:${m.id}`;
-      inFlightKeys.current.add(key);
-      void api<{ message: LoadedMail }>(detailEndpoint(m), "GET", undefined, undefined, signal)
-        .then(res => {
-          if (signal.aborted) return;
-          setDetails(prev => (prev[key] ? prev : { ...prev, [key]: res.message }));
-        })
-        .catch(() => {})
-        .finally(() => { inFlightKeys.current.delete(key); });
-    }
-  }, [items, isSingleMessage, expandedKeys, details]);
-
   const replyToAddress = useMemo(() => {
-    const latestKey = `${latest.sourceKind ?? "temporary"}:${latest.id}`;
-    const loaded = details[latestKey];
+    const loaded = details[messageKey(latest)];
     if (loaded && "replyAddress" in loaded && loaded.replyAddress) return loaded.replyAddress;
     return extractEmailAddress(latest.sender);
   }, [latest, details]);
 
-  const toggleCard = useCallback((key: string) => {
-    setExpandedKeys(prev => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }, []);
-
   function handoffToTask() {
-    const latestKey = `${latest.sourceKind ?? "temporary"}:${latest.id}`;
-    const loaded = details[latestKey];
+    const loaded = details[messageKey(latest)];
     const bodyText = loaded
       ? (loaded.textBody?.trim() || loaded.htmlBody?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() || "")
       : (latest.snippet || "");
@@ -249,7 +181,7 @@ export function ConversationThreadReader({
       if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setCopiedAddr(false), 1500);
       onNotice(`已复制 ${mailboxAddress}`);
-    } catch { /* ignore */ }
+    } catch { onNotice("邮箱地址复制失败", "warning"); }
   }
 
   return (
@@ -279,11 +211,11 @@ export function ConversationThreadReader({
           {isSingleMessage ? (
             <div className="conv-single-byline">
               <div className="conv-single-parties">
-                <span className="conv-msg-av" aria-hidden="true">{latestInitial}</span>
-                <strong className="conv-msg-name">{latestSenderName}</strong>
-                {latestSenderEmail && <span className="conv-msg-addr">&lt;{latestSenderEmail}&gt;</span>}
+                <SenderMark name={latestSenderName} />
+                <strong className="conv-msg-name" title={latestSenderName}>{latestSenderName}</strong>
+                {latestSenderEmail && <span className="conv-msg-addr" title={latestSenderEmail}>&lt;{latestSenderEmail}&gt;</span>}
                 {mailboxAddress && (
-                  <>
+                  <span className="conv-recipient">
                     <span className="conv-byline-arrow" aria-hidden="true">→</span>
                     <Button
                       type="button"
@@ -295,7 +227,7 @@ export function ConversationThreadReader({
                     >
                       {copiedAddr ? `✓ ${mailboxAddress}` : mailboxAddress}
                     </Button>
-                  </>
+                  </span>
                 )}
               </div>
               <time className="conv-msg-time">{dateText(latest.receivedAt ?? latest.observedAt)}</time>
@@ -324,15 +256,17 @@ export function ConversationThreadReader({
         {members.pending && !items.length && <Notice role="status" tone="info">读取会话中…</Notice>}
 
         {items.map((m, idx) => {
-          const key = `${m.sourceKind ?? "temporary"}:${m.id}`;
+          const key = messageKey(m);
           return (
             <ConversationMessageItem
               key={key}
               item={m}
               cardKey={key}
-              expanded={isSingleMessage || expandedKeys.has(key)}
+              expanded={isExpanded(key)}
               singleMode={isSingleMessage && items.length === 1}
               loaded={details[key]}
+              failure={failures[key]}
+              onRetry={retry}
               isLatest={idx === items.length - 1}
               onToggle={toggleCard}
             />

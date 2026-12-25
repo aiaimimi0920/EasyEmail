@@ -1,5 +1,5 @@
 .ee-workbench {
-  --bar-height: 46px;
+  --bar-height: 54px;
   --reading-surface: var(--n-panel);
   --quiet-line: color-mix(in srgb, var(--n-text) 8%, transparent);
   display: flex;
@@ -15,7 +15,7 @@
 .skip-link:focus { top: 8px; }
 .skip-link:not(:focus) { clip-path: inset(50%); }
 
-/* ========== PLAN B: ZERO-SIDEBAR UNIFIED 46px TOPBAR ========== */
+/* Unified workbench toolbar */
 .workbench-topbar {
   flex: 0 0 var(--bar-height);
   height: var(--bar-height);
@@ -58,7 +58,7 @@
 }
 .brand-icon { display: inline-flex; flex-shrink: 0; }
 .workbench-brand-name {
-  font-size: .875rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: -.02em;
   color: var(--n-text);
@@ -76,13 +76,13 @@
   background: var(--n-bg);
 }
 .ee-ui .topbar-seg-btn {
-  height: 24px;
-  min-height: 24px;
+  height: 28px;
+  min-height: 28px;
   padding: 0 10px;
   border-radius: 5px;
   border: 1px solid transparent;
   color: var(--n-muted);
-  font-size: .75rem;
+  font-size: .8125rem;
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
@@ -109,7 +109,7 @@
   font-size: .65625rem;
   color: var(--n-muted);
 }
-.ee-ui .topbar-seg-btn[aria-current="page"] .topbar-seg-cnt { color: var(--n-text); }
+.ee-ui .topbar-seg-btn[aria-current="page"] .topbar-seg-cnt { color: var(--n-signal); }
 
 .topbar-tools {
   display: flex;
@@ -117,14 +117,14 @@
   justify-content: center;
   gap: 6px;
   flex: 1 1 460px;
-  max-width: 520px;
+  max-width: 580px;
   min-width: 0;
 }
 .topbar-pop-anchor { position: relative; flex-shrink: 0; }
 
 .ee-ui .topbar-switcher-btn {
-  height: 28px;
-  min-height: 28px;
+  height: 32px;
+  min-height: 32px;
   padding: 0 9px;
   border-radius: 6px;
   border: 1px solid var(--n-line);
@@ -160,7 +160,7 @@
   position: relative;
   flex: 1 1 180px;
   min-width: 110px;
-  max-width: 240px;
+  max-width: 360px;
   display: flex;
   align-items: center;
 }
@@ -173,21 +173,21 @@
 }
 .ee-ui .topbar-search-input {
   width: 100%;
-  height: 28px;
-  min-height: 28px;
+  height: 32px;
+  min-height: 32px;
   padding: 0 9px 0 28px;
   border-radius: 6px;
   border-color: var(--n-line);
   background: var(--n-panel);
-  font-size: .75rem;
+  font-size: .8125rem;
 }
 
 .ee-ui .topbar-icon-btn,
 .ee-ui .topbar-util-btn {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  min-height: 28px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
   padding: 0;
   border-radius: 6px;
   border: 1px solid transparent;
@@ -217,11 +217,11 @@
   flex-shrink: 0;
 }
 .ee-ui .topbar-compose-btn {
-  height: 28px;
-  min-height: 28px;
-  padding: 0 11px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 14px;
   border-radius: 6px;
-  font-size: .75rem;
+  font-size: .8125rem;
   font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
@@ -233,10 +233,10 @@
   white-space: nowrap;
 }
 .ee-ui .topbar-right .account-trigger {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  min-height: 28px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
   padding: 0;
   border-radius: 7px;
   border: 1px solid transparent;
@@ -435,19 +435,6 @@
   color: var(--n-muted);
 }
 
-/* Auth Page */
-.auth-page { display: grid; align-content: center; gap: 16px; min-height: 100dvh; padding: 32px 20px; background: var(--n-bg); }
-.auth-page > * { width: min(100%, 400px); margin: auto; }
-.auth-page .auth { margin: auto; padding: 32px; border: 1px solid var(--n-line); background: var(--n-panel); box-shadow: var(--n-shadow); }
-.auth-page .auth h1 { margin: 14px 0 4px; font-size: 1.5rem; letter-spacing: -.02em; }
-.auth-page .auth h2 { margin-bottom: 20px; font-size: .9375rem; font-weight: 500; color: var(--n-muted); }
-.auth:not(:has(form)) { text-align: center; }
-.auth .brand-icon svg { width: 44px; height: 44px; }
-.auth form > button, .auth > button { width: 100%; margin-top: 10px; }
-.auth-page:has(.naccount-signin) { background: var(--n-bg); }
-.auth-page .naccount-signin { padding: 20px; border: 0; background: transparent; box-shadow: none; }
-.auth-page .naccount-signin h1 { font-size: 2rem; letter-spacing: -.04em; }
-.naccount-signin button { min-height: 44px; }
 .mail-art { width: min(100%, 266px); }
 
 @media (max-width: 900px) {
@@ -459,7 +446,7 @@
     flex-wrap: wrap;
     row-gap: 6px;
   }
-  .topbar-left { flex-wrap: wrap; gap: 6px; }
+  .topbar-left { gap: 6px; }
   .topbar-sep { display: none; }
   .topbar-tools { flex: 1 1 100%; order: 3; max-width: 100%; }
   .topbar-search-wrap { max-width: none; }
@@ -467,4 +454,20 @@
   [data-view="inbox"] .workbench-content,
   [data-view="tasks"] .workbench-content,
   [data-view="settings"] .workbench-content { padding: 0; }
+}
+@media (max-width: 460px) {
+  .workbench-topbar { padding-inline: 8px; column-gap: 4px; }
+  .topbar-right, .topbar-left { gap: 4px; }
+  .ee-ui .topbar-seg-btn { padding-inline: 7px; }
+  .ee-ui .topbar-compose-btn { padding-inline: 10px; }
+  .ee-ui .topbar-switcher-btn { max-width: 38vw; }
+  .workbench-brand-name { display: none; }
+}
+@media (max-width: 359px) {
+  .ee-ui .topbar-compose-btn .n-button-label > span { display: none; }
+  .ee-ui .topbar-seg-btn { padding-inline: 5px; }
+  .ee-ui .workbench-brand-btn { padding-inline: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ee-ui .topbar-icon-btn.is-spinning svg { animation: none; color: var(--n-signal); }
 }

@@ -65,6 +65,13 @@ test("Workbench: Plan B zero-sidebar NMail topbar, 3-color switcher, 4-lane swim
     const searchInput = page.getByLabel("搜索会话", { exact: true });
     await searchInput.click();
     assert.equal(await searchInput.evaluate(el => getComputedStyle(el).outlineStyle), "none");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    assert.equal(await searchInput.evaluate(el => document.activeElement === el && getComputedStyle(el).outlineStyle !== "none"), true);
+    const emptyState = page.getByText("尚无收信邮箱", { exact: true });
+    await emptyState.waitFor();
+    const [listBox, emptyBox] = await Promise.all([page.getByTestId("message-list-pane").boundingBox(), emptyState.boundingBox()]);
+    assert.ok(Math.abs(emptyBox.y - (listBox.y + listBox.height / 2)) < 75, "An empty list should not push actions below the fold");
 
     // Bind External Mail & Bind External Agent via Switcher popover actions
     await switcher.click();
@@ -133,10 +140,14 @@ test("Workbench: Plan B zero-sidebar NMail topbar, 3-color switcher, 4-lane swim
     await agentAuth.getByText("Meta Muse Ops", { exact: true }).waitFor();
 
     // Desktop & Mobile overflow checks across all views
-    for (const width of [1440, 390]) {
+    for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       for (const viewName of ["收件箱", "任务", "设置", "账户"]) {
         await navigateWorkbench(page, viewName);
+        if (viewName === "收件箱") {
+          const bar = await page.locator(".workbench-topbar").boundingBox();
+          assert.ok(bar.height <= 104, `Header wrapped beyond two rows at ${width}px`);
+        }
         assert.equal(
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
           true,

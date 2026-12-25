@@ -337,6 +337,7 @@
     "tests/omnimail-workbench-runtime.test.mjs",
     "tests/board-tasks-runtime.test.mjs",
     "tests/performance-optimizations.test.mjs",
+    "tests/normal-read-cost.test.mjs",
     "tests/scheduled-schema-probes.test.mjs"
   ],
   "web": [

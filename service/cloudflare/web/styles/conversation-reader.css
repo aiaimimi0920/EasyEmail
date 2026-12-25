@@ -7,6 +7,7 @@
 }
 .conv-read-empty {
   margin: auto;
+  color: var(--n-muted);
   display: grid;
   justify-items: center;
   gap: 12px;
@@ -20,16 +21,18 @@
   flex-direction: column;
 }
 .conv-thread-head {
-  padding: 14px 24px 12px;
+  padding: 18px 24px 14px;
+  max-height: 38%;
+  overflow-y: auto;
   border-bottom: 1px solid var(--quiet-line);
   flex-shrink: 0;
 }
-.conv-thread-lead { width: 100%; min-width: 0; display: grid; gap: 8px; }
+.conv-thread-lead { width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .conv-thread-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .ee-ui .conv-mobile-back { display: none; }
 .conv-thread-title {
   margin: 0;
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   font-weight: 650;
   line-height: 1.35;
   color: var(--n-text);
@@ -74,9 +77,13 @@
   gap: 7px;
   flex-wrap: wrap;
   min-width: 0;
+  max-width: 100%;
 }
+.conv-recipient { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .conv-byline-arrow { color: var(--n-muted); font-size: .75rem; }
 .ee-ui .conv-inline-addr-copy {
+  min-width: 0;
+  max-width: 100%;
   min-height: 22px;
   height: auto;
   padding: 1px 4px;
@@ -159,20 +166,15 @@
   min-width: 0;
 }
 .conv-msg-sender { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
-.conv-msg-av {
-  width: 24px;
-  height: 24px;
-  border-radius: 4px;
-  background: var(--n-control);
-  border: 1px solid var(--n-line);
-  font-size: .75rem;
-  font-weight: 700;
-  color: var(--n-text);
-  display: inline-grid;
-  place-items: center;
-  flex-shrink: 0;
+.conv-thread .sender-mark { --mark-size: 28px; font-size: .8125rem; }
+.conv-msg-name { font-size: .875rem; font-weight: 600; color: var(--n-text); }
+.conv-msg-name, .conv-inline-addr-copy .n-button-label, .conv-reply-trigger .n-button-label {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.conv-msg-name { font-size: .8125rem; font-weight: 600; color: var(--n-text); white-space: nowrap; }
 .conv-msg-addr { font-family: var(--n-mono); font-size: .75rem; color: var(--n-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conv-msg-time { font-size: .75rem; color: var(--n-muted); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 .conv-msg-body { padding: 12px 14px; display: grid; gap: 10px; }
@@ -484,12 +486,15 @@
   box-shadow: none;
 }
 .conv-reply-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.conv-reply-from { font-family: var(--n-mono); font-size: .75rem; color: var(--n-muted); }
+.conv-reply-from { font-family: var(--n-mono); font-size: .75rem; color: var(--n-muted); overflow-wrap: anywhere; }
 .conv-reply-select-wrap { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .conv-reply-btns { display: inline-flex; align-items: center; gap: 6px; }
 
 @media (max-width: 900px) {
   .ee-ui .conv-mobile-back { display: inline-flex; }
+  .conv-thread-title { font-size: 1.0625rem; }
+  .conv-single-byline { gap: 6px; }
+  .conv-single-parties { gap: 6px; }
   .conv-thread-head { padding: 12px 14px; }
   .conv-thread-scroll { padding: 12px 14px; }
   .conv-reply-dock { padding: 8px 14px 10px; }

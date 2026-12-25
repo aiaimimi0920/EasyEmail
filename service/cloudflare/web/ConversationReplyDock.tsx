@@ -89,7 +89,8 @@ export function ConversationReplyDock({
     return acc;
   }, [conversation, accounts, sendSources]);
 
-  const { smtpEndpoints } = useSmtpEndpoints(userId, Boolean(pendingThreadAccount));
+  const isOpen = expanded || Boolean(replyText.trim()) || sending || Boolean(replyError);
+  const { smtpEndpoints } = useSmtpEndpoints(userId, isOpen && Boolean(pendingThreadAccount));
   const pairedThreadSmtp = pendingThreadAccount
     ? matchSmtpEndpointForAccount(pendingThreadAccount, smtpEndpoints)
     : null;
@@ -179,8 +180,6 @@ export function ConversationReplyDock({
     setExpanded(true);
     window.setTimeout(() => textareaRef.current?.focus(), 20);
   }
-
-  const isOpen = expanded || Boolean(replyText.trim()) || sending || Boolean(replyError);
 
   return (
     <footer className="conv-reply-dock">

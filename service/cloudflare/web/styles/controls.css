@@ -7,10 +7,12 @@ body { margin: 0; }
 .ee-ui .n-button {
   transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
 }
-.ee-ui .n-input:focus,
-.ee-ui .n-input:focus-visible {
-  outline: none;
+.ee-ui .n-input:focus {
   border-color: color-mix(in srgb, var(--n-text) 26%, var(--n-line));
+}
+:root[data-modality="keyboard"] .ee-ui .n-input:focus-visible {
+  outline: 2px solid var(--n-signal);
+  outline-offset: 2px;
 }
 .ee-ui .n-input[aria-invalid="true"]:focus,
 .ee-ui .n-input[aria-invalid="true"]:focus-visible {

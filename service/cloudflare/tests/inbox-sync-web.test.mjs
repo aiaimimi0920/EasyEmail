@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
-import { PASSWORD } from "./runtime-harness.mjs";
+import { createHarness, PASSWORD, seedMailbox } from "./runtime-harness.mjs";
 import { normalSyncFixture } from "./normal-sync-fixture.mjs";
 import { allocate, cfMail, providerFixture } from "./provider-fixture.mjs";
 
@@ -83,6 +83,9 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
     });
     page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
     page.setDefaultTimeout(15000);
+    await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async value => { window.syntheticCopied = value; } },
+    }));
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     let listReads = 0;
@@ -107,9 +110,18 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
     await platformRow.waitFor();
     assert.equal(syncCalls, 2);
     assert.equal(listReads, 2, "Both sources should share a single post-sync refresh");
-    assert.ok((await imapRow.textContent()).includes("639482"), "External IMAP row must render OTP pill 639482");
+    const otpButton = (row, code) => row.locator("..")
+      .getByRole("button", { name: `复制验证码 ${code}`, exact: true });
+    assert.equal(await otpButton(imapRow, "639482").textContent(), "639482");
     assert.ok((await imapRow.textContent()).includes("vmjcv666@example.test"));
-    assert.ok((await platformRow.textContent()).includes("518204"), "Platform mailbox row must render OTP pill 518204");
+    assert.equal(await otpButton(platformRow, "518204").textContent(), "518204");
+    await platformRow.focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await otpButton(platformRow, "518204").evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press("Enter");
+    await page.getByText("验证码已复制", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.syntheticCopied), "518204");
+    assert.equal(await platformRow.getAttribute("aria-pressed"), "false", "Copying a code must not open its message");
     assert.ok((await platformRow.textContent()).includes(box.address));
 
     await page.route("**/api/v1/ai/config", route => route.fulfill({
@@ -261,8 +273,8 @@ test("NMail auto-syncs external IMAP and platform mailboxes on entry, extracts u
     const alertRow = inbox.getByRole("button", { name: "[提醒] 从不同 IP 地址登录", exact: true });
     await secondRow.waitFor();
     await alertRow.waitFor();
-    assert.ok((await secondRow.textContent()).includes("904716"), "Newly synced IMAP mail must render OTP pill 904716");
-    assert.equal(await alertRow.locator(".conv-otp-pill").count(), 0, "Security alert with Win64/date must not render false-positive OTP pill");
+    assert.equal(await otpButton(secondRow, "904716").textContent(), "904716");
+    assert.equal(await alertRow.locator("..").locator(".conv-otp-pill").count(), 0, "Security alert with Win64/date must not render false-positive OTP pill");
     assert.equal((await alertRow.textContent()).includes("[image:"), false, "Image placeholder noise must be stripped from snippet");
     await page.getByText("已收取 2 封新邮件").waitFor();
 
@@ -324,3 +336,75 @@ async function switcherReady(page) {
   await page.getByRole("listbox").locator(".topbar-pop-item", { hasText: "pending@example.test" }).waitFor();
   await toggle.click();
 }
+
+test("Inbox foreground polling shares the tab-return cooldown without delaying manual or slow syncs", { timeout: 90000 }, async () => {
+  const h = await createHarness({}, true);
+  const slowSync = Promise.withResolvers();
+  let browser;
+  try {
+    const user = await h.register("foreground-poll");
+    browser = await chromium.launch({
+      executablePath: process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe",
+      headless: true,
+    });
+    const page = await browser.newPage();
+    page.setDefaultTimeout(10000);
+    const [name, value] = user.cookie.split("=");
+    await page.context().addCookies([{ name, value, domain: h.baseUrl.hostname, path: "/", secure: true, httpOnly: true, sameSite: "Strict" }]);
+    const now = Date.now();
+    await page.clock.install({ time: now - 60000 });
+    await page.clock.pauseAt(now);
+    let listReads = 0, syncCalls = 0;
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (path === "/api/v1/conversations") listReads++;
+      if (path.endsWith("/sync")) syncCalls++;
+    });
+    const tabReturn = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    const refresh = () => page.getByRole("button", { name: "刷新会话", exact: true }).click();
+    const waitList = () => page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/conversations");
+    const advance = ms => page.clock.fastForward(ms);
+    await page.goto(h.baseUrl.href);
+    const empty = page.getByText("尚无收信邮箱", { exact: true });
+    await empty.waitFor();
+    await advance(42000);
+    await Promise.all([waitList(), tabReturn()]);
+    await empty.waitFor();
+    await advance(3000);
+    await Promise.all([page.waitForResponse("**/api/v1/me"), tabReturn()]);
+    assert.equal(listReads, 2, "Even without sync targets, returning and the old timer must share one list refresh");
+    await Promise.all([waitList(), refresh()]);
+    assert.equal(listReads, 3, "Manual refresh bypasses the cooldown");
+
+    await seedMailbox(h, user.id, "foreground@example.test");
+    await page.route("**/api/v1/mailboxes/*/sync", async route => {
+      if (syncCalls === 3) await slowSync.promise;
+      await route.fulfill({ json: { sync: { inserted: 0 } } });
+    });
+    await Promise.all([page.waitForResponse("**/sync"), page.reload()]);
+    const ready = page.getByText("暂无会话", { exact: true });
+    await ready.waitFor();
+    await advance(42000);
+    await Promise.all([waitList(), tabReturn()]);
+    await ready.waitFor();
+    await advance(3000);
+    await Promise.all([page.waitForResponse("**/api/v1/me"), tabReturn()]);
+    assert.equal(syncCalls, 2, "Do not repeat a recently completed mailbox sync on the old timer");
+    await Promise.all([page.waitForRequest("**/sync"), advance(42000)]);
+    await advance(40000);
+    await Promise.all([waitList(), slowSync.resolve()]);
+    await ready.waitFor();
+    await advance(5000);
+    await Promise.all([page.waitForResponse("**/api/v1/me"), tabReturn()]);
+    assert.equal(syncCalls, 3, "Cooldown starts at completion, not dispatch");
+    await Promise.all([waitList(), advance(10000)]);
+    await ready.waitFor();
+    assert.equal(syncCalls, 4, "Resume when the cooldown expires rather than skipping an entire poll");
+    await Promise.all([waitList(), refresh()]);
+    assert.equal(syncCalls, 5, "Manual sync bypasses the cooldown");
+  } finally {
+    slowSync.resolve();
+    await browser?.close();
+    await h.close();
+  }
+});

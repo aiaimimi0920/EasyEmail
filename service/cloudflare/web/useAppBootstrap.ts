@@ -80,13 +80,14 @@ export function useAppBootstrap({
       if (meOutcome.status === "fulfilled") {
         const response = meOutcome.value;
         pinSession(response.user?.id);
-        onUserLoaded(response.user);
         if (hasGoogleReturn()) {
           try {
             const result = await completeGoogleReturn(response.user.id);
             if (active) onGoogleAuthorized(result.account.scope);
           } catch (failure) { if (active) onError(errorMessage(failure)); }
         }
+        // The user starts catalog reads; wait for any Google account changes first.
+        if (active && !sessionRetired()) onUserLoaded(response.user);
       } else {
         const failure = meOutcome.reason;
         if (hasGoogleReturn()) {

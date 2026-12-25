@@ -46,7 +46,7 @@ for (const isolated of [false, true]) test(`Chrome ${isolated ? 'planned workers
     const row = button(page.getByRole('region', { name: '聚合邮件' }), 'Verify complete worker');
     const readMail = async () => {
       await row.waitFor();
-      assert.equal(await row.getByTitle('点击复制验证码').textContent(), '724681');
+      assert.equal(await row.locator('..').getByTitle('点击复制验证码').textContent(), '724681');
       await row.click();
       await button(page, '纯文本').click();
       assert.match(await page.getByTestId('mail-body').textContent(), /724681/);

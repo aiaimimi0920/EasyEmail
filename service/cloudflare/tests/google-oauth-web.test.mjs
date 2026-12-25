@@ -249,6 +249,54 @@ test("Chrome: transient session check keeps Google return only in memory and ret
   } finally { await browser?.close(); await f.close(); }
 });
 
+for (const mode of ["normal", "wrong-email"]) {
+  test(`Chrome: Google return loads one inbox catalog after exchange (${mode})`, { timeout: 90000 }, async () => {
+    const f = await googleFixture(true, true);
+    let browser, gate;
+    try {
+      assert.equal((await f.put()).status, 201);
+      const started = await f.start();
+      assert.equal(started.status, 200);
+      const state = new URL(started.body.authorizationUrl).searchParams.get("state");
+      f.mode(mode);
+      gate = f.hold();
+      browser = await chromium.launch({ executablePath: process.env.EASYEMAIL_CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
+      const page = await browser.newPage();
+      page.setDefaultTimeout(10000);
+      const [name, value] = f.alice.cookie.split("=");
+      await page.context().addCookies([{ name, value, domain: f.h.baseUrl.hostname, path: "/", secure: true, httpOnly: true, sameSite: "Strict" }]);
+
+      // The account settings view owns a separate /normal-accounts?limit=100&includeSmtp=1 page.
+      const catalog = ["/providers", "/mailboxes?limit=100", "/normal-accounts?includeSmtp=1&limit=100"];
+      const reads = [], completions = [];
+      page.on("request", request => {
+        const url = new URL(request.url());
+        const path = url.pathname.slice("/api/v1".length) + url.search;
+        if (request.method() === "GET" && catalog.includes(path)) reads.push(path);
+        if (path === "/oauth/google/complete") completions.push(request.headers()["x-expected-user"]);
+      });
+      await page.goto(f.h.appOrigin + `/#ee-google-state=${state}&ee-google-code=synthetic-catalog-code`);
+      await Promise.race([gate.entered, new Promise((_, reject) => {
+        setTimeout(() => reject(new Error("OAuth gate not entered")), 10000).unref();
+      })]);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.deepEqual(reads, [], "Do not load pre-authorization account data");
+      gate.release();
+      if (mode === "normal") {
+        await page.getByRole("region", { name: "账户", exact: true }).waitFor();
+        await page.getByText(/Google 邮箱授权已保存/).waitFor();
+      } else {
+        await page.getByRole("alert").filter({ hasText: "Google 返回的已验证邮箱与当前邮箱地址不一致" }).waitFor();
+        await page.getByTestId("message-list-pane").waitFor();
+      }
+      await page.waitForLoadState("networkidle");
+      assert.deepEqual(completions, [f.alice.id]);
+      assert.deepEqual(reads.sort(), catalog.sort());
+      assert.equal(page.url(), f.h.appOrigin + "/");
+    } finally { gate?.release(); await browser?.close(); await f.close(); }
+  });
+}
+
 test("Chrome: callback fragment is removed without finalization when original session is absent", { timeout: 90000 }, async () => {
   const f = await googleFixture(true); let browser, page;
   try {

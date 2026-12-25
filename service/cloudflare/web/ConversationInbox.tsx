@@ -1,5 +1,5 @@
 import { Button, Notice } from "@neuro/ui";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import type { Mailbox } from "./api";
 import type { NormalAccount } from "./normal-accounts";
 import type { AgentService } from "./agent-services-api";
@@ -7,9 +7,37 @@ import type { AgentSendSource } from "./agent-hub-model";
 import { conversationKey, conversationMemberQuery, type Conversation } from "./conversations-api";
 import { useConversationPage } from "./useConversationPage";
 import { MailArtwork } from "./MailArtwork";
+import { SenderMark } from "./SenderMark";
 import { parseSender } from "./sender-display";
 import type { InboxScopeFilter } from "./InboxTopTools";
-import { ConversationThreadReader } from "./ConversationThreadReader";
+import type { ConversationThreadProps } from "./ConversationThreadReader";
+import { useConversationThread } from "./useConversationThread";
+
+const ConversationThreadReader = lazy(() => import("./ConversationThreadReader")
+  .then(module => ({ default: module.ConversationThreadReader }))
+  .catch(() => ({ default: ({ onClose }: ConversationThreadProps) => (
+    <Notice role="alert" tone="danger">
+      阅读器加载失败，请刷新页面。
+      <Button type="button" variant="quiet" compact onClick={onClose}>返回会话列表</Button>
+    </Notice>
+  ) })));
+
+function ConversationReaderPane({ memberQuery, revision, onResolvedLatestId, ...props }:
+  Omit<ConversationThreadProps, "thread"> & {
+    memberQuery: string;
+    revision: number;
+    onResolvedLatestId: (latestId: string) => void;
+  }) {
+  const thread = useConversationThread(props.conversation, memberQuery, revision, onResolvedLatestId);
+  return (
+    <Suspense fallback={<div className="conv-read-empty" role="status">
+      读取会话中…
+      <Button type="button" variant="quiet" compact onClick={props.onClose}>返回会话列表</Button>
+    </div>}>
+      <ConversationThreadReader {...props} thread={thread} />
+    </Suspense>
+  );
+}
 
 function compactTime(ts: number | null, todayKey: string): string {
   if (!ts) return "";
@@ -72,37 +100,28 @@ const ConversationListRow = memo(function ConversationListRow({
         onClick={() => onSelect(item)}
         wrap
       >
+        <SenderMark name={who} unread={unread} />
         <span className="conv-row-line">
           <span className="conv-row-who">
-            <span className="conv-unread-dot" aria-hidden="true" />
             <span className="conv-who-text">{who}</span>
             {item.messageCount > 1 && <span className="conv-thread-cnt">{item.messageCount}</span>}
           </span>
-          <span className="conv-row-right">
-            {otp && (
-              <span
-                className="conv-otp-pill"
-                role="button"
-                tabIndex={-1}
-                title="点击复制验证码"
-                onClick={e => { e.stopPropagation(); onCopyOtp(otp); }}
-              >
-                {otp}
-              </span>
-            )}
-            <time className="conv-row-time">{compactTime(item.latest.receivedAt ?? item.latest.observedAt, todayKey)}</time>
-          </span>
+          <time className="conv-row-time">{compactTime(item.latest.receivedAt ?? item.latest.observedAt, todayKey)}</time>
         </span>
-        <span className="conv-row-line is-indented">
-          <bdi className="conv-row-subj" title={subject}>{subject}</bdi>
-        </span>
+        <bdi className="conv-row-subj" title={subject}>{subject}</bdi>
         {(snippet || mailboxLabel) && (
-          <span className="conv-row-line is-indented">
+          <span className="conv-row-line">
             <span className="conv-row-snip">{snippet}</span>
             {mailboxLabel && <span className="conv-row-src" title={mailboxLabel}>{mailboxLabel}</span>}
           </span>
         )}
       </Button>
+      {otp && (
+        <Button type="button" variant="quiet" compact className="conv-otp-pill"
+          aria-label={`复制验证码 ${otp}`} title="点击复制验证码" onClick={() => onCopyOtp(otp)}>
+          {otp}
+        </Button>
+      )}
     </li>
   );
 });
@@ -150,7 +169,7 @@ export function ConversationInbox({
   onAccountsChanged?: () => void;
   onForwardToTask: (prefill: { title: string; prompt: string; agentId?: string }) => void;
   onOpenTaskCode: (code: string) => void;
-  onNotice: (msg: string) => void;
+  onNotice: (msg: string, tone?: "warning") => void;
 }) {
   const [selected, setSelected] = useState<Conversation | null>(null);
   const [selectedAnchor, setSelectedAnchor] = useState("");
@@ -267,10 +286,11 @@ export function ConversationInbox({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [visible, items, selected, selectConversation]);
 
-  const copyOtp = useCallback((code: string) => {
-    void navigator.clipboard.writeText(code)
-      .then(() => onNotice(`已复制验证码 ${code}`))
-      .catch(() => {});
+  const copyOtp = useCallback(async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      onNotice("验证码已复制");
+    } catch { onNotice("验证码复制失败", "warning"); }
   }, [onNotice]);
 
   const todayKey = new Date().toDateString();
@@ -332,6 +352,8 @@ export function ConversationInbox({
                   <Button type="button" variant="secondary" compact onClick={onOpenSecurity}>前往账户认证</Button>
                 )}
               </>
+            ) : debouncedQuery ? (
+              <span>没有匹配的会话</span>
             ) : !hasAnySource ? (
               <>
                 <span>尚无收信邮箱</span>
@@ -368,7 +390,7 @@ export function ConversationInbox({
 
       <section className="conv-read-col" data-testid="message-reading-pane" aria-label="会话阅读区">
         {selected ? (
-          <ConversationThreadReader
+          <ConversationReaderPane
             key={`${selectedAnchor || conversationKey(selected)}:${query}`}
             conversation={selected}
             memberQuery={conversationMemberQuery(selected, query)}

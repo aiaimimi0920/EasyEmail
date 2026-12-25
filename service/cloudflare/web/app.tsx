@@ -2,6 +2,7 @@ import { Button, Icon, IconButton, NeuroProvider, Notice, ToastViewport, type To
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { Authentication } from "./Authentication";
+import { BrandIcon } from "./BrandIcon";
 import { api, errorMessage, type ApiKey, type Compose, type Page, type User } from "./api";
 import { useMailSidebar } from "./useMailSidebar";
 import { AccountIdentityBar } from "./AccountIdentityBar";
@@ -65,6 +66,9 @@ function App() {
   const dismissToast = useCallback((id: number) => {
     setToasts(current => current.filter(entry => entry.id !== id));
   }, []);
+  const handleInboxNotice = useCallback((message: string, tone?: "warning") => {
+    pushToast(message, tone ?? (message.endsWith("已是最新") ? "info" : "success"));
+  }, [pushToast]);
   const [keys, setKeys] = useState<Page<ApiKey> | null>(null);
   const [view, setView] = useState<"inbox" | "tasks" | "settings" | "security">("inbox");
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("ai");
@@ -98,8 +102,6 @@ function App() {
     onUserLoaded: setUser,
     onGoogleAuthorized: scope => {
       if (scope !== "agent") setView("security");
-      sidebar.bumpCatalog();
-      setMailBindingsRevision(v => v + 1);
       pushToast("Google 邮箱授权已保存；SMTP 发信仍须单独启用", "info", 6000);
     },
     onError: setError,
@@ -203,7 +205,7 @@ function App() {
     }
   }
 
-  if (loading) return <main><Notice role="status" tone="info">加载中…</Notice></main>;
+  if (loading) return <main className="auth-page"><div className="auth-loading" role="status"><BrandIcon size={32} />加载中…</div></main>;
   if (!authConfig) {
     return (
       <main className="auth-page">
@@ -322,7 +324,7 @@ function App() {
               onAccountsChanged={() => { sidebar.refreshAccounts(); setMailBindingsRevision(v => v + 1); }}
               onForwardToTask={prefill => openComposeModal({ tab: "task", ...prefill })}
               onOpenTaskCode={code => { setView("tasks"); void boardTasks.openTask(code); }}
-              onNotice={msg => pushToast(msg, msg.endsWith("已是最新") ? "info" : "success")}
+              onNotice={handleInboxNotice}
             />
           </div>
 

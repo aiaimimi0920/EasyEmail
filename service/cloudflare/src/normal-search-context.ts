@@ -11,32 +11,36 @@ export interface NormalSearchContext {
   folderSchema?: true; serverFolderId?: string; serverFolderName?: string; wireName?: string; catalogSource?: string;
 }
 export type NormalSearchScope = "all" | "inbox";
-interface SearchAccount extends NormalAccount { source_hash: string | null; epoch_id: string | null; cache_generation: number }
+interface SearchAccount extends NormalAccount {
+  source_hash: string | null; epoch_id: string | null; cache_generation: number | null; folder_schema: number;
+}
 interface SearchFolder {
   account_id: string; server_folder_id: string; wire_name: string; source_hash: string; epoch_id: string;
   cache_generation: number; catalog_source: string; folder: string;
 }
 export async function normalSearchContexts(env: Env, identity: Identity, accountId = "", scope: NormalSearchScope = "all") {
-  const rows = (await env.DB.prepare(`SELECT a.*,s.source_hash,s.epoch_id,s.cache_generation FROM normal_accounts a JOIN users u ON u.id=a.user_id
-    LEFT JOIN normal_inbox_state s ON s.account_id=a.id WHERE a.user_id=? AND a.deleted_at IS NULL AND u.status='active' ORDER BY a.id`)
-    .bind(identity.userId).all<SearchAccount>()).results;
-  if (accountId && !rows.some(row => row.id === accountId)) throw new HttpError(404, "not_found");
-  const accounts = rows.filter(row => !accountId || row.id === accountId);
+  const accounts = (await env.DB.prepare(`SELECT a.*,s.source_hash,s.epoch_id,s.cache_generation,
+    EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='normal_server_folder_state') AS folder_schema
+    FROM normal_accounts a JOIN users u ON u.id=a.user_id LEFT JOIN normal_inbox_state s ON s.account_id=a.id
+    WHERE a.user_id=? ${accountId ? "AND a.id=?" : ""} AND a.deleted_at IS NULL AND u.status='active' ORDER BY a.id`)
+    .bind(identity.userId, ...(accountId ? [accountId] : [])).all<SearchAccount>()).results;
+  if (accountId && !accounts.length) throw new HttpError(404, "not_found");
   if (!accounts.length) return [];
-  const expanded = !!await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='normal_server_folder_state'").first();
+  const expanded = accounts[0]!.folder_schema === 1;
   const contexts: NormalSearchContext[] = [];
-  for (const row of accounts) if (row.epoch_id && row.source_hash === await normalInboxSourceHash(row)) {
+  for (const row of accounts) if (row.epoch_id && row.cache_generation !== null && row.source_hash === await normalInboxSourceHash(row)) {
     contexts.push({ id: row.id, revision: row.revision, epochId: row.epoch_id, sourceHash: row.source_hash,
       cacheGeneration: row.cache_generation, ...(expanded ? { folderSchema: true as const } : {}) });
   }
-  if (expanded && scope === "all" && accounts.length) {
+  if (expanded && scope === "all") {
     const folders = (await env.DB.prepare(`SELECT s.*,c.source_hash AS catalog_source,j.value AS folder FROM normal_server_folder_state s
       JOIN normal_server_folder_catalogs c ON c.account_id=s.account_id,json_each(c.folders) j
       WHERE s.account_id IN (SELECT value FROM json_each(?)) AND s.epoch_id IS NOT NULL
       AND json_extract(j.value,'$.id')=s.server_folder_id AND json_extract(j.value,'$.wireName')=s.wire_name
       AND json_extract(j.value,'$.selectable')=1`).bind(JSON.stringify(accounts.map(row => row.id))).all<SearchFolder>()).results;
     const accountMap = new Map(accounts.map(row => [row.id, row]));
-    const sources = new Map(await Promise.all(accounts.map(async row => [row.id, await serverFolderSource(row)] as const)));
+    const folderAccounts = new Set(folders.map(row => row.account_id));
+    const sources = new Map(await Promise.all([...folderAccounts].map(async id => [id, await serverFolderSource(accountMap.get(id)!)] as const)));
     for (const row of folders) {
       const folder = JSON.parse(row.folder) as ImapFolder, source = sources.get(row.account_id)!;
       if (folder.wireName.toUpperCase() === "INBOX" || row.catalog_source !== source

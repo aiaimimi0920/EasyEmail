@@ -6,6 +6,9 @@ import { sessionRetired } from "./session-transport";
 import type { NormalSyncRequest } from "./normal-inbox";
 import type { NormalAccount } from "./normal-accounts";
 
+const POLL_INTERVAL_MS = 45_000;
+const AUTO_SYNC_COOLDOWN_MS = 15_000;
+
 interface SyncFailure {
   address: string;
   message: string;
@@ -48,7 +51,7 @@ export function useInboxSync({
   const [syncing, setSyncing] = useState(false);
   const busyRef = useRef(false);
   const queuedManualRef = useRef(false);
-  const lastSyncAtRef = useRef(0);
+  const lastSyncRef = useRef<{ startedAt: number; completedAt: number } | null>(null);
   const syncedBoxIdsRef = useRef<Set<string>>(new Set());
   const syncedAccIdsRef = useRef<Set<string>>(new Set());
   const accCursorRef = useRef(0);
@@ -61,7 +64,7 @@ export function useInboxSync({
     syncedAccIdsRef.current.clear();
     accCursorRef.current = 0;
     boxCursorRef.current = 0;
-    lastSyncAtRef.current = 0;
+    lastSyncRef.current = null;
   }, [userId]);
 
   const syncAccount = useCallback(async (acc: NormalAccount, changed: () => void, extraBatch = false): Promise<{ inserted: number; failure?: SyncFailure }> => {
@@ -166,8 +169,12 @@ export function useInboxSync({
       targetBoxes = pickWindow(usableBoxes, syncedBoxIdsRef.current, boxCursorRef, manual ? 12 : 8);
     }
 
+    const startedAt = Date.now();
     if (targetBoxes.length === 0 && targetAccs.length === 0) {
-      if (manual || opts?.poll) refresh();
+      if (manual || opts?.poll) {
+        lastSyncRef.current = { startedAt, completedAt: startedAt };
+        refresh();
+      }
       if (manual) notify("已是最新", "info");
       return;
     }
@@ -207,7 +214,7 @@ export function useInboxSync({
       ];
       await runPool(tasks, 3, fn => fn());
       if (sessionRetired()) return;
-      lastSyncAtRef.current = Date.now();
+      lastSyncRef.current = { startedAt, completedAt: Date.now() };
       const reportManual = manual || queuedManualRef.current;
       if (pendingRefresh !== undefined || (!refreshed && (reportManual || opts?.poll))) refresh();
       queuedManualRef.current = false;
@@ -257,21 +264,31 @@ export function useInboxSync({
 
   // 3. Auto-sync on tab return (OTP workflow) + 45s foreground poll while Inbox is open
   useEffect(() => {
-    if (!userId || !visible || !catalogReady) return;
-    const onVis = () => {
-      if (!document.hidden && Date.now() - lastSyncAtRef.current >= 15_000) {
-        void syncNow({ poll: true });
+    if (!userId || !visible || !catalogReady || syncing) return;
+    // Keep a start-to-start cadence, but give a slow sync its full cooldown after completion.
+    const nextDelay = () => {
+      const last = lastSyncRef.current;
+      if (!last) return POLL_INTERVAL_MS;
+      return Math.max(last.startedAt + POLL_INTERVAL_MS, last.completedAt + AUTO_SYNC_COOLDOWN_MS) - Date.now();
+    };
+    const poll = () => {
+      if (document.hidden) return;
+      window.clearTimeout(timer);
+      const last = lastSyncRef.current;
+      if (last && Date.now() - last.completedAt < AUTO_SYNC_COOLDOWN_MS) {
+        timer = window.setTimeout(poll, nextDelay());
+        return;
       }
+      timer = window.setTimeout(poll, POLL_INTERVAL_MS);
+      void syncNow({ poll: true });
     };
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void syncNow({ poll: true });
-    }, 45_000);
-    document.addEventListener("visibilitychange", onVis);
+    let timer = window.setTimeout(poll, nextDelay());
+    document.addEventListener("visibilitychange", poll);
     return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVis);
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", poll);
     };
-  }, [userId, visible, catalogReady, syncNow]);
+  }, [userId, visible, catalogReady, syncing, syncNow]);
 
   return { syncing, syncNow };
 }

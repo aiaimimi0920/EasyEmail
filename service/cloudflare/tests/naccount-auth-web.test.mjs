@@ -79,10 +79,16 @@ test("Chrome: NAccount-only login, PKCE callback, simplified account bar and log
     await loginButton.waitFor();
     await page.getByRole("link", { name: "隐私政策", exact: true }).waitFor();
     await page.getByRole("heading", { name: /收件箱/ }).first().waitFor();
+    const example = page.getByRole("region", { name: "聚合收件箱示例" });
+    await example.getByText("示例", { exact: true }).waitFor();
+    assert.equal(await example.getByRole("listitem").count(), 3);
+    assert.equal(await example.locator("button, a, [tabindex]").count(), 0);
     await page.screenshot({ path: path.join(f.h.directory, "neuromail-home.png") });
     await page.setViewportSize({ width: 360, height: 740 });
     await page.screenshot({ path: path.join(f.h.directory, "neuromail-mobile.png"), fullPage: true });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const loginBox = await loginButton.boundingBox();
+    assert.ok(loginBox.height >= 44 && loginBox.y + loginBox.height < 740);
     await page.setViewportSize({ width: 1280, height: 900 });
     assert.match(await loginButton.getAttribute("class"), /n-button--primary/);
     assert.equal(await page.getByLabel("用户名", { exact: true }).count(), 0);
